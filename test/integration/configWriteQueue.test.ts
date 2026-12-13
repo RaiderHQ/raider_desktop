@@ -5,16 +5,26 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 const mockSafeExec = vi.hoisted(() => vi.fn())
-vi.mock('electron', () => ({ app: { getPath: vi.fn() } }))
+const mockRefresh = vi.hoisted(() => vi.fn())
+vi.mock('electron', () => ({ app: { getPath: vi.fn() }, BrowserWindow: class {} }))
 vi.mock('fix-path', () => ({ default: vi.fn() }))
 vi.mock('../../src/main/utils/safeExec', () => ({ safeExec: mockSafeExec }))
 vi.mock('../../src/main/handlers/project/setActiveProject', () => ({
-  refreshRecorderSettings: vi.fn()
+  refreshRecorderSettings: mockRefresh
 }))
+vi.mock('../../src/main/handlers/tests/migrateRecordedTests', () => ({
+  migrateRecordedTests: vi.fn()
+}))
+vi.mock('../../src/main/handlers/tests/loadTests', () => ({ loadRecordedTests: vi.fn() }))
 
 import updateTimeout from '../../src/main/handlers/config/updateTimeout'
 import updateBrowserType from '../../src/main/handlers/config/updateBrowserType'
-import { writeRecorderSettings } from '../../src/main/handlers/config/projectSettings'
+import updateRecordingSettings from '../../src/main/handlers/config/updateRecordingSettings'
+import {
+  readRecorderSettings,
+  writeRecorderSettings
+} from '../../src/main/handlers/config/projectSettings'
+import { appState } from '../../src/main/handlers/appState'
 
 const FIXTURE = `browser: chrome
 timeout: 10
@@ -56,6 +66,7 @@ describe('config.yml write queue with gem-backed writers', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks()
+    mockRefresh.mockResolvedValue(undefined)
     reads = []
     holds = []
     mockSafeExec.mockImplementation(fakeGem)
@@ -121,5 +132,49 @@ describe('config.yml write queue with gem-backed writers', () => {
     holds[0].open()
     expect(await next).toMatchObject({ success: true })
     expect(await config()).toMatchObject({ timeout: 10, browser: 'firefox' })
+  })
+
+  it('re-reads the settings after a gem write before a queued direct write runs', async () => {
+    appState.projectPath = dir
+    appState.layout = null
+    // As refreshRecorderSettings: read config.yml, then set the active project's settings.
+    // The read is held open so a direct write could land in between.
+    const refreshRead = gate()
+    const refreshHold = gate()
+    mockRefresh.mockImplementation(async (projectPath: string) => {
+      const settings = await readRecorderSettings(projectPath)
+      refreshRead.open()
+      await refreshHold.wait
+      if (projectPath === appState.projectPath) appState.recorderSettings = settings
+    })
+    try {
+      const gem = updateTimeout({} as never, dir, 30)
+      await until(() => holds.length === 1)
+      holds[0].open()
+      await refreshRead.wait
+
+      let directDone = false
+      const direct = updateRecordingSettings({ explicitWait: 7 }).then((result) => {
+        directDone = true
+        return result
+      })
+      // The direct write waits for the re-read instead of landing under it
+      await new Promise((r) => setTimeout(r, 20))
+      expect(directDone).toBe(false)
+      refreshHold.open()
+
+      expect(await gem).toMatchObject({ success: true })
+      expect(await direct).toEqual({ success: true })
+      expect(appState.recorderSettings).toEqual(await readRecorderSettings(dir))
+      expect(appState.recorderSettings.explicitWait).toBe(7)
+    } finally {
+      appState.projectPath = null
+    }
+  })
+
+  it('does not re-read the settings after a gem write that fails', async () => {
+    mockSafeExec.mockResolvedValueOnce({ stdout: '', stderr: 'bad timeout', exitCode: 1 })
+    expect(await updateTimeout({} as never, dir, 30)).toMatchObject({ success: false })
+    expect(mockRefresh).not.toHaveBeenCalled()
   })
 })

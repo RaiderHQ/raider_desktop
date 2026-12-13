@@ -17,10 +17,13 @@ const handler = async (
     const mode = enabled ? 'on' : 'off'
     const shellCommand = buildShellCommand(projectPath, `raider u headless ${mode}`)
 
-    // The gem rewrites config.yml: queued with every other write to it
-    const result = await queueConfigWrite(projectPath, () =>
-      safeExec(shellCommand, { timeout: 30_000 })
-    )
+    // The gem rewrites config.yml: queued with every other write to it. The re-read is
+    // queued too, so a stale read cannot replace settings a later direct write has set
+    const result = await queueConfigWrite(projectPath, async () => {
+      const run = await safeExec(shellCommand, { timeout: 30_000 })
+      if (run.exitCode === 0) await refreshRecorderSettings(projectPath)
+      return run
+    })
 
     if (result.exitCode !== 0) {
       return {
@@ -29,7 +32,6 @@ const handler = async (
         error: result.stderr.trim()
       }
     }
-    await refreshRecorderSettings(projectPath)
     return { success: true, output: result.stdout.trim() }
   } catch (error) {
     return {
