@@ -138,6 +138,7 @@ describe('schedules-status', () => {
     expect(await call('schedules-status')).toEqual({
       supported: true,
       version: '4.2.0',
+      lockfile: true,
       oldSchedules: false,
       platform: 'darwin'
     })
@@ -164,6 +165,26 @@ describe('schedules-status', () => {
       version: null,
       oldSchedules: false
     })
+  })
+
+  it('tells a project with no Gemfile.lock apart from an old ruby_raider', async () => {
+    await fs.rm(path.join(project, 'Gemfile.lock'))
+    await write('Gemfile', "source 'https://rubygems.org'\ngem 'ruby_raider', '~> 4.2'\n")
+    expect(await call('schedules-status')).toMatchObject({
+      supported: false,
+      version: null,
+      lockfile: false
+    })
+    await write('Gemfile.lock', LOCK('4.1.3'))
+    expect(await call('schedules-status')).toMatchObject({
+      supported: false,
+      version: '4.1.3',
+      lockfile: true
+    })
+    // A lock that doesn't list ruby_raider is bundled, just without it
+    await write('Gemfile.lock', 'GEM\n  specs:\n')
+    expect(await call('schedules-status')).toMatchObject({ supported: false, lockfile: true })
+    expect(deps.runGemCli).not.toHaveBeenCalled()
   })
 
   it('answers no-project without one', async () => {

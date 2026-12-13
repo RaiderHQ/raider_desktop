@@ -61,6 +61,7 @@ const testRows: TestRow[] = [
 const status = (patch: Partial<SchedulesStatus> = {}): SchedulesStatus => ({
   supported: true,
   version: '4.2.0',
+  lockfile: true,
   oldSchedules: false,
   platform: 'darwin',
   ...patch
@@ -133,6 +134,30 @@ describe('SchedulesPanel', () => {
     expect(screen.queryByRole('button', { name: en.schedules.panel.schedule })).toBeNull()
     expect(api.listSchedules).not.toHaveBeenCalled()
     expect(onSupportedChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('without a Gemfile.lock asks for bundle install instead of an update', async () => {
+    api.schedulesStatus.mockResolvedValue(
+      status({ supported: false, version: null, lockfile: false })
+    )
+    const onSupportedChange = vi.fn()
+    await renderPanel({ onSupportedChange })
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(en.schedules.panel.needsInstall)).toBeInTheDocument()
+    expect(screen.queryByText(en.schedules.panel.needsUpdate)).toBeNull()
+    expect(screen.queryByText(en.schedules.panel.updateHint)).toBeNull()
+    expect(screen.queryByRole('button', { name: en.schedules.panel.schedule })).toBeNull()
+    expect(api.listSchedules).not.toHaveBeenCalled()
+    expect(onSupportedChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('without a Gemfile.lock answers ticked files with bundle install', async () => {
+    api.schedulesStatus.mockResolvedValue(status({ supported: false, lockfile: false }))
+    const onPendingTaken = vi.fn()
+    await renderPanel({ pendingFiles: ['spec/login_spec.rb'], onPendingTaken })
+    await waitFor(() => expect(onPendingTaken).toHaveBeenCalled())
+    expect(toast.error).toHaveBeenCalledWith(en.schedules.panel.needsInstall)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('mentions 4.1 schedules when the project still has them', async () => {

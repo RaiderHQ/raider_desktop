@@ -83,6 +83,8 @@ export interface SchedulesStatus {
   supported: boolean
   /** The locked ruby_raider version, or null */
   version: string | null
+  /** The project has a Gemfile.lock; without one its gems were never installed (bundle install) */
+  lockfile: boolean
   /** A 4.1 .raider/flows/schedules.yml is there (the gem removes those on its next call) */
   oldSchedules: boolean
   // process.platform in main ("darwin", "win32", "linux", …)
