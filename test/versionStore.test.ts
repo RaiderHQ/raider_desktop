@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 type VersionModule = typeof import('@foundation/Stores/versionStore')
 
@@ -12,6 +12,9 @@ describe('versionStore', () => {
   beforeEach(() => {
     vi.resetModules()
   })
+
+  // Each import schedules the store's version check; let it run before the next test starts
+  afterEach(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
   it('has no version before the gem has been read', async () => {
     mockRaider(
@@ -86,6 +89,7 @@ describe('versionStore', () => {
     process.on('unhandledRejection', onRejection)
     const g = globalThis as { window?: Window & typeof globalThis }
     const saved = g.window
+    const savedApi = window.api
     try {
       delete (window as { api?: unknown }).api
       await loadStore()
@@ -95,6 +99,7 @@ describe('versionStore', () => {
       await new Promise((resolve) => setImmediate(resolve))
     } finally {
       g.window = saved
+      window.api = savedApi
       process.off('unhandledRejection', onRejection)
       vi.useRealTimers()
     }
