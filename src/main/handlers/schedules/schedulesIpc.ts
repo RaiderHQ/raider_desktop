@@ -4,7 +4,7 @@ import { shell, type IpcMain, type IpcMainInvokeEvent } from 'electron'
 import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
 import { listedFiles } from '../tests/projectTestIpc'
-import { rubyRaiderVersion, supportsSchedules } from '../logins/rubyRaiderVersion'
+import { rubyRaiderPin, rubyRaiderVersion, supportsSchedules } from '../logins/rubyRaiderVersion'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
 import { runGemCli, type GemCliResult } from '../gem/gemCli'
 import { parseScheduleList, plainText } from '../gem/gemJson'
@@ -173,11 +173,18 @@ export async function schedulesStatusHandler(
   if (!projectPath) return { error: 'no-project' }
   const lock = await lockText(projectPath)
   const version = rubyRaiderVersion(lock ?? '')
+  // A Gemfile never bundled: install its gems first, unless it already pins ruby_raider below 4.2
+  const gemfile =
+    lock === null
+      ? await fs.readFile(path.join(projectPath, 'Gemfile'), 'utf8').catch(() => null)
+      : null
+  const pin = gemfile === null ? null : rubyRaiderPin(gemfile)
+  const needsInstall = gemfile !== null && (pin === null || supportsSchedules(pin))
   const old = await fs.lstat(path.join(projectPath, OLD_SCHEDULES_REL)).catch(() => null)
   return {
     supported: supportsSchedules(version),
     version,
-    lockfile: lock !== null,
+    needsInstall,
     oldSchedules: old?.isFile() ?? false,
     platform: deps.platform
   }

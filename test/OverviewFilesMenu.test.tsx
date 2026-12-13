@@ -112,7 +112,7 @@ const api = {
   schedulesStatus: vi.fn().mockResolvedValue({
     supported: false,
     version: null,
-    lockfile: true,
+    needsInstall: false,
     oldSchedules: false,
     platform: 'darwin'
   }),

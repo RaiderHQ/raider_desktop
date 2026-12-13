@@ -61,7 +61,7 @@ const testRows: TestRow[] = [
 const status = (patch: Partial<SchedulesStatus> = {}): SchedulesStatus => ({
   supported: true,
   version: '4.2.0',
-  lockfile: true,
+  needsInstall: false,
   oldSchedules: false,
   platform: 'darwin',
   ...patch
@@ -138,7 +138,7 @@ describe('SchedulesPanel', () => {
 
   it('without a Gemfile.lock asks for bundle install instead of an update', async () => {
     api.schedulesStatus.mockResolvedValue(
-      status({ supported: false, version: null, lockfile: false })
+      status({ supported: false, version: null, needsInstall: true })
     )
     const onSupportedChange = vi.fn()
     await renderPanel({ onSupportedChange })
@@ -152,12 +152,40 @@ describe('SchedulesPanel', () => {
   })
 
   it('without a Gemfile.lock answers ticked files with bundle install', async () => {
-    api.schedulesStatus.mockResolvedValue(status({ supported: false, lockfile: false }))
+    api.schedulesStatus.mockResolvedValue(status({ supported: false, needsInstall: true }))
     const onPendingTaken = vi.fn()
     await renderPanel({ pendingFiles: ['spec/login_spec.rb'], onPendingTaken })
     await waitFor(() => expect(onPendingTaken).toHaveBeenCalled())
     expect(toast.error).toHaveBeenCalledWith(en.schedules.panel.needsInstall)
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('reads the status again when a run ends or the window comes back', async () => {
+    useRunStore.setState({ isActive: true })
+    api.schedulesStatus.mockResolvedValue(status({ supported: false, needsInstall: true }))
+    await renderPanel()
+    expect(screen.getByText(en.schedules.panel.needsInstall)).toBeInTheDocument()
+    // The run installed the gems and wrote Gemfile.lock
+    api.schedulesStatus.mockResolvedValue(status())
+    await act(async () => {
+      useRunStore.setState({ isActive: false })
+    })
+    await waitFor(() => expect(screen.queryByText(en.schedules.panel.needsInstall)).toBeNull())
+    expect(api.listSchedules).toHaveBeenCalled()
+
+    api.schedulesStatus.mockResolvedValue(status({ supported: false, needsInstall: true }))
+    await act(async () => {
+      useProjectStore.setState({ projectPath: `${PROJECT}-other` })
+    })
+    await waitFor(() =>
+      expect(screen.getByText(en.schedules.panel.needsInstall)).toBeInTheDocument()
+    )
+    // bundle install in a terminal, then back to Raider
+    api.schedulesStatus.mockResolvedValue(status())
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => expect(screen.queryByText(en.schedules.panel.needsInstall)).toBeNull())
   })
 
   it('mentions 4.1 schedules when the project still has them', async () => {

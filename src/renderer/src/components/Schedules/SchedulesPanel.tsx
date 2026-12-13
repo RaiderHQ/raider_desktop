@@ -57,7 +57,7 @@ const isError = (value: unknown): value is GemCliError =>
 
 type Load =
   | { state: 'loading' }
-  // needsInstall: no Gemfile.lock yet, so the version is unknown until bundle install
+  // needsInstall: a Gemfile never bundled, so the version is unknown until bundle install
   | { state: 'unsupported'; oldSchedules: boolean; needsInstall: boolean }
   | { state: 'error'; message: string }
   | { state: 'ready'; schedules: GemSchedule[] }
@@ -134,7 +134,7 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
         setLoad({
           state: 'unsupported',
           oldSchedules: status.oldSchedules,
-          needsInstall: !status.lockfile
+          needsInstall: status.needsInstall
         })
         return
       }
@@ -168,6 +168,22 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
 
   // Main's watcher saw .raider/schedules/ change (a scheduled run, a schedule added elsewhere)
   useEffect(() => window.api.onSchedulesChanged(() => void reload()), [reload])
+
+  // A run installs missing gems (writing Gemfile.lock), and a terminal may too: once the run
+  // ends or the window comes back, an unsupported status is read again
+  const unsupported = load.state === 'unsupported'
+  const wasRunActive = useRef(runActive)
+  useEffect(() => {
+    const ended = wasRunActive.current && !runActive
+    wasRunActive.current = runActive
+    if (ended && unsupported) void reload()
+  }, [runActive, unsupported, reload])
+  useEffect(() => {
+    if (!unsupported) return
+    const onFocus = (): void => void reload()
+    window.addEventListener('focus', onFocus)
+    return (): void => window.removeEventListener('focus', onFocus)
+  }, [unsupported, reload])
 
   // A banner click asks for the panel open; a request from before this panel mounted is old
   const focusRequest = useSchedulesFocusStore((s) => s.request)
