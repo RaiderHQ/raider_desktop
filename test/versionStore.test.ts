@@ -75,6 +75,33 @@ describe('versionStore', () => {
     expect(useVersionStore.getState().version).toBeNull()
   })
 
+  // The store polls for window.api from a timer set at import; a test file can end, and its
+  // environment take `window` away, while that timer still runs
+  it('stops waiting for the bridge once its window is gone', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    const rejections: unknown[] = []
+    const onRejection = (reason: unknown): void => {
+      rejections.push(reason)
+    }
+    process.on('unhandledRejection', onRejection)
+    const g = globalThis as { window?: Window & typeof globalThis }
+    const saved = g.window
+    try {
+      delete (window as { api?: unknown }).api
+      await loadStore()
+      await vi.advanceTimersByTimeAsync(100) // waiting for window.api
+      delete g.window // as at environment teardown
+      await vi.advanceTimersByTimeAsync(2000)
+      await new Promise((resolve) => setImmediate(resolve))
+    } finally {
+      g.window = saved
+      process.off('unhandledRejection', onRejection)
+      vi.useRealTimers()
+    }
+
+    expect(rejections).toEqual([])
+  })
+
   describe('supportsRuntime', () => {
     it.each([
       [null, false],
