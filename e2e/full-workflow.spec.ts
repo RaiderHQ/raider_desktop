@@ -27,12 +27,16 @@ test.describe('User Workflows', () => {
     await page.waitForTimeout(800)
 
     await page.getByPlaceholder('Enter project name').fill('test_automation_project')
-    await page.getByRole('radio', { name: 'Website' }).click()
-    await expect(page.getByRole('radio', { name: 'Website' })).toHaveAttribute('aria-checked', 'true')
+    // Web projects only: the form asks for a CI provider, not Website / Mobile app
+    const ciProvider = page.getByLabel('CI provider')
+    await expect(ciProvider).toHaveValue('GitHub Actions')
+    await ciProvider.selectOption('Azure Pipelines')
+    await expect(ciProvider).toHaveValue('Azure Pipelines')
 
     await expect(page.getByPlaceholder('Enter project name')).toHaveValue('test_automation_project')
 
     await page.getByRole('button', { name: 'Back' }).click()
+    await expect(page.getByText('Welcome to Ruby Raider!')).toBeVisible()
   })
 
   test('with a project: the Tests tab, its More menu, and a new test', async ({ page }) => {
