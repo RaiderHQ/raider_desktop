@@ -1,5 +1,6 @@
 import { IpcMainInvokeEvent } from 'electron'
 import { safeExec } from '../../utils/safeExec'
+import { queueConfigWrite } from './projectSettings'
 import { buildShellCommand } from '../../utils/shellCommand'
 import { quoteShellArg } from '../../utils/shellQuote'
 import { CommandType } from '@foundation/Types/commandType'
@@ -16,7 +17,10 @@ const handler = async (
   try {
     const shellCommand = buildShellCommand(projectPath, `raider u url ${quoteShellArg(url)}`)
 
-    const result = await safeExec(shellCommand, { timeout: 30_000 })
+    // The gem rewrites config.yml: queued with every other write to it
+    const result = await queueConfigWrite(projectPath, () =>
+      safeExec(shellCommand, { timeout: 30_000 })
+    )
 
     if (result.exitCode !== 0) {
       return {
