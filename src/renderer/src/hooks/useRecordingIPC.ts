@@ -92,13 +92,15 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       useRecorderStore.getState().setIsRecording(false)
       if (traceSaved) return
       if (activeTest?.trace?.length) {
+        const projectPath = activeProjectPath()
         const result = await window.api.saveTrace(
-          activeProjectPath(),
+          projectPath,
           activeTest.id,
           activeTest.trace,
           activeTest.steps.map((s) => s.id)
         )
-        if (result.success) {
+        // A copy of the project has the same test ids, but not this trace
+        if (result.success && activeProjectPath() === projectPath) {
           // Mark the test as it is now: steps can still arrive while the trace is saved
           updateActiveTest((live) =>
             live && live.id === activeTest.id ? { ...live, hasTrace: true } : live

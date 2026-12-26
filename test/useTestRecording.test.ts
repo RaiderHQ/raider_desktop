@@ -670,7 +670,7 @@ describe('useTestRecording', () => {
     expect(api.saveTrace).not.toHaveBeenCalled()
   })
 
-  it('saves the trace into the project of the test, even when another opens meanwhile', async () => {
+  it('names the project of the test in its trace save, even when another opens meanwhile', async () => {
     const traceStep = { id: 'tr1', command: 'click', timestamp: 1, url: 'https://x.test' }
     const rec = await mount()
     await recordingTest(rec)

@@ -82,11 +82,16 @@ async function saveTraceOf(projectPath: string, test: Test): Promise<Test> {
       test.trace,
       test.steps.map((s) => s.id)
     )
-    if (!result.success) return test
+    if (!result.success) {
+      console.error('Saving the trace failed:', result.error)
+      return test
+    }
   } catch (error) {
     console.error('Saving the trace failed:', error)
     return test
   }
+  // A copy of the project has the same test ids, but not this trace
+  if (activeProjectPath() !== projectPath) return { ...test, hasTrace: true }
   // Mark the test as it is now, if it is still open
   store().updateActiveTest((live) =>
     live && live.id === test.id ? { ...live, hasTrace: true } : live
@@ -254,7 +259,7 @@ async function saveStopped(
   // The trace is saved here, from the same snapshot: after a leave, nothing is left
   // listening for main's 'recording-stopped'
   traceSavedOnStop()
-  // The test and its trace go to the same project, even if another opens in between
+  // Both saves name the project of the test: main refuses one that arrives after another opened
   const projectPath = activeProjectPath()
   let result: Awaited<ReturnType<typeof window.api.saveRecording>>
   try {

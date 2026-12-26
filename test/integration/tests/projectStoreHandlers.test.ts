@@ -513,6 +513,15 @@ describe('recorded traces of a copied project', () => {
     expect(tests[0].hasTrace).toBeUndefined()
   })
 
+  it('get-tests answers for the project that opened while it was looking up traces', async () => {
+    const listing = getTests()
+    await Promise.resolve()
+    await Promise.resolve()
+    appState.projectPath = copied
+    appState.tests = new Map([['t-other', checkout('t-other')]])
+    expect((await listing).map((t) => t.id)).toEqual(['t-other'])
+  })
+
   it("deleting the test in the copy keeps the original's trace, and the other way round", async () => {
     await setActiveProject(copied)
     await saveTrace(copied, 't-checkout', trace)
