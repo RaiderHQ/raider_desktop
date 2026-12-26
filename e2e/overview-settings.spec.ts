@@ -26,15 +26,17 @@ test.describe('Overview settings toolbar', () => {
     await expect(options).toHaveText(['Chrome', 'Firefox'])
   })
 
-  test('run mode offers All, Smoke and Regression but no Custom Tag', async ({
+  test('run mode offers All, Smoke, Regression and a custom tag, which asks for the tag', async ({
     electronApp,
     page
   }) => {
     await openOverview(electronApp, page)
     const select = page.locator('[data-testid="overview-run-mode-select"]')
-    await expect(select.locator('option')).toHaveCount(3)
-    await expect(select).not.toContainText('Custom')
-    await expect(page.locator('[data-testid="overview-custom-tag-input"]')).toHaveCount(0)
+    await expect(select.locator('option')).toHaveCount(4)
+    const tagInput = page.getByTestId('overview-run-tag-input')
+    await expect(tagInput).toHaveCount(0)
+    await select.selectOption('custom')
+    await expect(tagInput).toBeVisible()
   })
 
   test('timeout and browser args are read back from the project config', async ({

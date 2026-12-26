@@ -46,15 +46,16 @@ test.beforeEach(async ({ electronApp, page }) => {
 
 test.describe('Test Execution Features', () => {
   test.describe('Run Mode Select (tag-based execution)', () => {
-    test('renders run mode dropdown with All, Smoke, Regression options', async ({ page }) => {
+    test('renders run mode dropdown with All, Smoke, Regression and Custom options', async ({ page }) => {
       const select = page.getByTestId('overview-run-mode-select')
       await expect(select).toBeVisible()
 
       const options = select.locator('option')
-      await expect(options).toHaveCount(3)
+      await expect(options).toHaveCount(4)
       await expect(options.nth(0)).toHaveAttribute('value', 'all')
       await expect(options.nth(1)).toHaveAttribute('value', 'smoke')
       await expect(options.nth(2)).toHaveAttribute('value', 'regression')
+      await expect(options.nth(3)).toHaveAttribute('value', 'custom')
     })
 
     test('runs the whole project when run mode is "all"', async ({ electronApp, page }) => {

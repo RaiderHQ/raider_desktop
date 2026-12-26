@@ -116,10 +116,14 @@ test('a recorded page gets stable locators, and each step says how it was found'
     await expect(foundBy.nth(i).locator('..').getByTestId('step-weak-locator')).toBeVisible()
   }
 
-  // The Selenium code finds Save by its role and name
+  // The Ruby code finds each element the same way
   await page.getByRole('button', { name: 'Ruby code', exact: true }).click()
-  await expect(page.getByText(/find_element\(xpath: '/).first()).toBeVisible()
-  await expect(
-    page.getByText(/find_element\(xpath: '\/\/button\[normalize-space\(\)="Save"/)
-  ).toBeVisible()
+  for (const code of [
+    "find_element(by_role('button', name: 'Save', exact: true)).click",
+    "find_element(label: ['Email', { exact: true }]).click",
+    "find_element(test_id: 'promo').click",
+    "find_element(text: ['Pricing', { exact: true }]).click"
+  ]) {
+    await expect(page.getByText(code)).toBeVisible()
+  }
 })
