@@ -111,16 +111,25 @@ function formatValue(value: number | string | string[]): string {
 // One write at a time per config file: each reads the file, so two at once would drop one
 const writeQueues = new Map<string, Promise<unknown>>()
 
-export function writeRecorderSettings(projectPath: string, patch: WritableSettings): Promise<void> {
+/**
+ * Runs `write` once every earlier write to this project's config.yml has finished, whether
+ * the app writes the file itself or the gem does (`raider u …` reads, changes and rewrites
+ * it too). A write that fails does not hold up the ones after it.
+ */
+export function queueConfigWrite<T>(projectPath: string, write: () => Promise<T>): Promise<T> {
   const path = configPathFor(projectPath)
   const previous = writeQueues.get(path) ?? Promise.resolve()
-  const run = previous.then(() => writeNow(path, patch))
+  const run = previous.then(write)
   const settled = run.catch(() => undefined)
   writeQueues.set(path, settled)
   void settled.then(() => {
     if (writeQueues.get(path) === settled) writeQueues.delete(path)
   })
   return run
+}
+
+export function writeRecorderSettings(projectPath: string, patch: WritableSettings): Promise<void> {
+  return queueConfigWrite(projectPath, () => writeNow(configPathFor(projectPath), patch))
 }
 
 async function writeNow(path: string, patch: WritableSettings): Promise<void> {

@@ -315,7 +315,7 @@ describe('trashTest', () => {
     expect(appState.tests.has('r1')).toBe(false)
     expect(send).toHaveBeenCalledWith('tests-updated', [])
     // Like delete-test, the recorded test's trace goes with it
-    expect(deleteTrace).toHaveBeenCalledWith('r1')
+    expect(deleteTrace).toHaveBeenCalledWith(project, 'r1')
   })
 
   it('never hands a record id that is not a plain name to deleteTrace', async () => {
@@ -400,7 +400,7 @@ describe('trashTest', () => {
     expect(trashed.paths).toEqual([join(project, saved.file)])
     expect(await exists(join(outside, 'decoy', `${basename(saved.file)}.json`))).toBe(true)
     expect(appState.tests.has('r5')).toBe(false)
-    expect(deleteTrace).toHaveBeenCalledWith('r5')
+    expect(deleteTrace).toHaveBeenCalledWith(project, 'r5')
   })
 
   it('a recorded test whose file is missing still has its record trashed', async () => {

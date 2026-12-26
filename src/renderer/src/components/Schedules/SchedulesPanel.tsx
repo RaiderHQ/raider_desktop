@@ -57,7 +57,8 @@ const isError = (value: unknown): value is GemCliError =>
 
 type Load =
   | { state: 'loading' }
-  | { state: 'unsupported'; oldSchedules: boolean }
+  // needsInstall: a Gemfile never bundled, so the version is unknown until bundle install
+  | { state: 'unsupported'; oldSchedules: boolean; needsInstall: boolean }
   | { state: 'error'; message: string }
   | { state: 'ready'; schedules: GemSchedule[] }
 
@@ -130,7 +131,11 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
       setPlatform(status.platform)
       supportedChanged.current?.(status.supported)
       if (!status.supported) {
-        setLoad({ state: 'unsupported', oldSchedules: status.oldSchedules })
+        setLoad({
+          state: 'unsupported',
+          oldSchedules: status.oldSchedules,
+          needsInstall: status.needsInstall
+        })
         return
       }
       if (!rubyCommand) {
@@ -163,6 +168,22 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
 
   // Main's watcher saw .raider/schedules/ change (a scheduled run, a schedule added elsewhere)
   useEffect(() => window.api.onSchedulesChanged(() => void reload()), [reload])
+
+  // A run installs missing gems (writing Gemfile.lock), and a terminal may too: once the run
+  // ends or the window comes back, an unsupported status is read again
+  const unsupported = load.state === 'unsupported'
+  const wasRunActive = useRef(runActive)
+  useEffect(() => {
+    const ended = wasRunActive.current && !runActive
+    wasRunActive.current = runActive
+    if (ended && unsupported) void reload()
+  }, [runActive, unsupported, reload])
+  useEffect(() => {
+    if (!unsupported) return
+    const onFocus = (): void => void reload()
+    window.addEventListener('focus', onFocus)
+    return (): void => window.removeEventListener('focus', onFocus)
+  }, [unsupported, reload])
 
   // A banner click asks for the panel open; a request from before this panel mounted is old
   const focusRequest = useSchedulesFocusStore((s) => s.request)
@@ -203,7 +224,13 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
     if (!pendingFiles || load.state === 'loading') return
     onPendingTaken?.()
     if (!supported) {
-      toast.error(load.state === 'error' ? load.message : t('schedules.errors.needs42'))
+      toast.error(
+        load.state === 'error'
+          ? load.message
+          : load.state === 'unsupported' && load.needsInstall
+            ? t('schedules.panel.needsInstall')
+            : t('schedules.errors.needs42')
+      )
       return
     }
     openDialog({ editing: null, files: pendingFiles, dropped: 0, initialKind: 'files' })
@@ -351,8 +378,14 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
           )}
           {load.state === 'unsupported' && (
             <div className="text-sm text-neutral-dk space-y-1">
-              <p>{t('schedules.panel.needsUpdate')}</p>
-              <p className="text-neutral-md">{t('schedules.panel.updateHint')}</p>
+              {load.needsInstall ? (
+                <p>{t('schedules.panel.needsInstall')}</p>
+              ) : (
+                <>
+                  <p>{t('schedules.panel.needsUpdate')}</p>
+                  <p className="text-neutral-md">{t('schedules.panel.updateHint')}</p>
+                </>
+              )}
               {load.oldSchedules && <p>{t('schedules.panel.oldSchedules')}</p>}
             </div>
           )}

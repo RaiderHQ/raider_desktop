@@ -34,10 +34,14 @@ const useVersionStore = create<VersionStore>((set) => {
     }
   }
 
+  // The window this store was loaded into can go away while the timer below still runs (a test
+  // environment torn down); stop then rather than throw from the timer
+  const windowGone = (): boolean => typeof window === 'undefined'
+
   // Wait for window.api to be available, trying up to maxRetries times.
   const waitForApi = async (maxRetries = 20): Promise<void> => {
     let retries = maxRetries
-    while (!window.api && retries > 0) {
+    while (!windowGone() && !window.api && retries > 0) {
       await new Promise((resolve) => setTimeout(resolve, 50))
       retries--
     }
@@ -46,6 +50,7 @@ const useVersionStore = create<VersionStore>((set) => {
   // Delay loading the version until window.api is ready.
   setTimeout(async () => {
     await waitForApi()
+    if (windowGone()) return
     await loadVersion()
   }, 0)
 

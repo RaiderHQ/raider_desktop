@@ -73,19 +73,25 @@ const isBusy = (): boolean => {
 }
 
 /** Saves the recorded trace, if any; returns the test marked as having one when it saved */
-async function saveTraceOf(test: Test): Promise<Test> {
+async function saveTraceOf(projectPath: string, test: Test): Promise<Test> {
   if (!test.trace?.length) return test
   try {
     const result = await window.api.saveTrace(
+      projectPath,
       test.id,
       test.trace,
       test.steps.map((s) => s.id)
     )
-    if (!result.success) return test
+    if (!result.success) {
+      console.error('Saving the trace failed:', result.error)
+      return test
+    }
   } catch (error) {
     console.error('Saving the trace failed:', error)
     return test
   }
+  // A copy of the project has the same test ids, but not this trace
+  if (activeProjectPath() !== projectPath) return { ...test, hasTrace: true }
   // Mark the test as it is now, if it is still open
   store().updateActiveTest((live) =>
     live && live.id === test.id ? { ...live, hasTrace: true } : live
@@ -253,9 +259,11 @@ async function saveStopped(
   // The trace is saved here, from the same snapshot: after a leave, nothing is left
   // listening for main's 'recording-stopped'
   traceSavedOnStop()
+  // Both saves name the project of the test: main refuses one that arrives after another opened
+  const projectPath = activeProjectPath()
   let result: Awaited<ReturnType<typeof window.api.saveRecording>>
   try {
-    result = await window.api.saveRecording(activeProjectPath(), test)
+    result = await window.api.saveRecording(projectPath, test)
   } catch (error) {
     console.error('Saving the test failed:', error)
     toast.error(t('recorder.saveFailed'), { id: 'save-failed' })
@@ -269,7 +277,7 @@ async function saveStopped(
     return false
   }
   // Only once the test is saved: the trace save deletes the pictures of steps it no longer has
-  await saveTraceOf(test)
+  await saveTraceOf(projectPath, test)
   const name = result?.test?.name ?? test.name
   const file = result?.test?.file
   toast.success(file ? t('tests.saved', { name, file }) : t('tests.savedNoFile', { name }))
