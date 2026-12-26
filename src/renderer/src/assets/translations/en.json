@@ -556,6 +556,7 @@
       "loading": "Loading schedules…",
       "needsUpdate": "Scheduling needs ruby_raider 4.2 or later.",
       "updateHint": "Update ruby_raider in this project to 4.2 to schedule tests.",
+      "needsInstall": "Install this project's gems (bundle install) to schedule tests.",
       "oldSchedules": "This project has schedules from ruby_raider 4.1. Update to 4.2 to replace them.",
       "dismiss": "Dismiss"
     },

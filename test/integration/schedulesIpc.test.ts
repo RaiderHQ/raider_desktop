@@ -138,6 +138,7 @@ describe('schedules-status', () => {
     expect(await call('schedules-status')).toEqual({
       supported: true,
       version: '4.2.0',
+      needsInstall: false,
       oldSchedules: false,
       platform: 'darwin'
     })
@@ -164,6 +165,61 @@ describe('schedules-status', () => {
       version: null,
       oldSchedules: false
     })
+  })
+
+  it('asks for bundle install only for a Gemfile never bundled', async () => {
+    const gemfile = (req: string): string =>
+      `source 'https://rubygems.org'\ngem 'ruby_raider', '${req}'\n`
+    await fs.rm(path.join(project, 'Gemfile.lock'))
+    // Not a Ruby project (or the folder is gone): bundle install can't help
+    expect(await call('schedules-status')).toMatchObject({
+      supported: false,
+      version: null,
+      needsInstall: false
+    })
+    await write('Gemfile', gemfile('~> 4.2'))
+    expect(await call('schedules-status')).toMatchObject({
+      supported: false,
+      version: null,
+      needsInstall: true
+    })
+    // A floor names no version: install first
+    await write('Gemfile', gemfile('>= 4.0'))
+    expect(await call('schedules-status')).toMatchObject({ needsInstall: true })
+    // Pinned below 4.2: the update message now, not install-then-update
+    await write('Gemfile', gemfile('~> 4.1'))
+    expect(await call('schedules-status')).toMatchObject({ supported: false, needsInstall: false })
+    await write('Gemfile', gemfile('~> 4.2'))
+    await write('Gemfile.lock', LOCK('4.1.3'))
+    expect(await call('schedules-status')).toMatchObject({
+      supported: false,
+      version: '4.1.3',
+      needsInstall: false
+    })
+    // A lock that doesn't list ruby_raider is bundled, just without it
+    await write('Gemfile.lock', 'GEM\n  specs:\n')
+    expect(await call('schedules-status')).toMatchObject({ supported: false, needsInstall: false })
+    expect(deps.runGemCli).not.toHaveBeenCalled()
+  })
+
+  it('counts an unreadable Gemfile.lock as there', async () => {
+    await write('Gemfile', "gem 'ruby_raider', '~> 4.2'\n")
+    await fs.rm(path.join(project, 'Gemfile.lock'))
+    await fs.mkdir(path.join(project, 'Gemfile.lock'))
+    expect(await call('schedules-status')).toMatchObject({
+      supported: false,
+      version: null,
+      needsInstall: false
+    })
+    await fs.rm(path.join(project, 'Gemfile.lock'), { recursive: true })
+    await write('Gemfile.lock', LOCK('4.2.0'))
+    await fs.chmod(path.join(project, 'Gemfile.lock'), 0o000)
+    try {
+      // Root can read it anyway; then it is simply supported
+      expect(await call('schedules-status')).toMatchObject({ needsInstall: false })
+    } finally {
+      await fs.chmod(path.join(project, 'Gemfile.lock'), 0o644)
+    }
   })
 
   it('answers no-project without one', async () => {
