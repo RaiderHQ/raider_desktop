@@ -207,7 +207,8 @@ function createWindow(): void {
     }
   }).markClean
 
-  if (is.dev && appState.mainWindow) {
+  // Not in e2e builds: docked DevTools take half the window, so tests would see a layout no user has
+  if (is.dev && !E2E_BUILD && appState.mainWindow) {
     appState.mainWindow.webContents.openDevTools()
   }
 
