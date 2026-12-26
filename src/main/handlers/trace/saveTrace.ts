@@ -1,15 +1,17 @@
-import { app } from 'electron'
 import { join, basename, resolve, relative, isAbsolute } from 'path'
 import { tmpdir } from 'os'
 import { mkdir, copyFile, writeFile, readFile, readdir, realpath, unlink } from 'fs/promises'
 import { existsSync } from 'fs'
 import { appState } from '../appState'
+import { activationSettled } from '../project/setActiveProject'
+import { NO_PROJECT_ERROR, PROJECT_CHANGED_ERROR } from '../tests/recordedStore'
 import { serialize } from '../tests/sidecar'
 import { safeError } from '../../utils/safeLog'
 import { isSafeTraceId } from './traceId'
+import { sharedTracePaths, tracePaths } from './tracePaths'
 import type { TraceStep } from '@foundation/Types/traceStep'
 
-// Per test id: overlapping saves would otherwise clean up each other's fresh pictures
+// Per project and test id: overlapping saves would otherwise clean up each other's fresh pictures
 const saveQueues = new Map<string, Promise<unknown>>()
 
 // `existed`: the old file was there and held a list, so it says which pictures are wanted
@@ -53,13 +55,25 @@ async function removeUnreferencedPictures(
 const isStepIds = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((id) => typeof id === 'string')
 
-export default (
+/**
+ * 'save-trace': `projectPath` is the project the renderer recorded in. It must be the active
+ * one when the save arrives; from then on the save stays in it, whatever opens meanwhile.
+ */
+export default async (
+  projectPath: unknown,
   testId: string,
   trace: TraceStep[],
   stepIds?: unknown
-): Promise<{ success: boolean; error?: string }> =>
+): Promise<{ success: boolean; error?: string }> => {
+  if (!isSafeTraceId(testId)) return { success: false, error: 'Invalid test id' }
+  if (projectPath !== appState.projectPath) await activationSettled()
+  const project = appState.projectPath
+  if (!project) return { success: false, error: NO_PROJECT_ERROR }
+  if (projectPath !== project) return { success: false, error: PROJECT_CHANGED_ERROR }
   // Anything but a list of step ids is saved as without one: it never decides what is deleted
-  serialize(saveQueues, testId, () => save(testId, trace, isStepIds(stepIds) ? stepIds : undefined))
+  const ids = isStepIds(stepIds) ? stepIds : undefined
+  return serialize(saveQueues, `${project}\0${testId}`, () => save(project, testId, trace, ids))
+}
 
 const inside = (root: string, target: string): boolean => {
   const rel = relative(root, target)
@@ -84,30 +98,49 @@ async function isRecordedPicture(path: unknown, testTraceDir: string): Promise<b
   return false
 }
 
+/**
+ * An entry of a trace saved before traces were per project, with its picture copied into the
+ * project's own folder. The old files stay: another project may be using them.
+ */
+async function adoptEntry(entry: TraceStep, from: string, to: string): Promise<TraceStep> {
+  const { screenshotPath, ...rest } = entry
+  if (!screenshotPath || !isSafeTraceId(entry.id)) return rest
+  const name = `${entry.id}.jpg`
+  if (!existsSync(join(from, name))) return rest
+  await copyFile(join(from, name), join(to, name))
+  return { ...rest, screenshotPath: join(to, name) }
+}
+
 async function save(
+  project: string,
   testId: string,
   trace: TraceStep[],
   stepIds?: string[]
 ): Promise<{ success: boolean; error?: string }> {
-  if (!isSafeTraceId(testId)) return { success: false, error: 'Invalid test id' }
   try {
-    const tracesDir = join(app.getPath('userData'), 'traces')
-    const testTraceDir = join(tracesDir, testId)
+    const { root: tracesDir, pictureDir: testTraceDir, jsonPath } = await tracePaths(project, testId)
 
     await mkdir(testTraceDir, { recursive: true })
 
-    const jsonPath = join(tracesDir, `${testId}.trace.json`)
     const updatedTrace: TraceStep[] = []
     let existing: ExistingTrace = { entries: [], existed: false }
 
     // Record from here: the earlier entries of the steps that remain keep their pictures
     if (stepIds) {
-      existing = await readExisting(jsonPath)
+      const shared = existsSync(jsonPath) ? null : sharedTracePaths(testId)
+      // `existed` is about the project's own file: the shared one says nothing about its pictures
+      existing = shared
+        ? { ...(await readExisting(shared.jsonPath)), existed: false }
+        : await readExisting(jsonPath)
       const incoming = new Set(trace.map((step) => step.id))
       const remaining = new Set(stepIds)
       for (const entry of existing.entries) {
         // Older entries without a step can't be matched: they stay, with their pictures
         if ((entry.stepId && !remaining.has(entry.stepId)) || incoming.has(entry.id)) continue
+        if (shared) {
+          updatedTrace.push(await adoptEntry(entry, shared.pictureDir, testTraceDir))
+          continue
+        }
         const kept = { ...entry }
         if (kept.screenshotPath && !existsSync(kept.screenshotPath)) delete kept.screenshotPath
         updatedTrace.push(kept)
@@ -150,10 +183,13 @@ async function save(
       }
     }
 
-    // The tests the renderer holds say whether a trace is saved
-    const known = appState.tests.get(testId)
-    if (known) known.hasTrace = true
-    appState.mainWindow?.webContents.send('tests-updated', Array.from(appState.tests.values()))
+    // The tests the renderer holds say whether a trace is saved. Another project's tests (a
+    // copy's have the same ids) are left alone when one opened meanwhile
+    if (appState.projectPath === project) {
+      const known = appState.tests.get(testId)
+      if (known) known.hasTrace = true
+      appState.mainWindow?.webContents.send('tests-updated', Array.from(appState.tests.values()))
+    }
 
     return { success: true }
   } catch (error) {

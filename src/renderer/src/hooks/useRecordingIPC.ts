@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import useRecorderStore from '@foundation/Stores/recorderStore'
+import { activeProjectPath } from '@foundation/activeProject'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import type { Test } from '@foundation/Types/test'
 import type { TraceStep } from '@foundation/Types/traceStep'
@@ -92,6 +93,7 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       if (traceSaved) return
       if (activeTest?.trace?.length) {
         const result = await window.api.saveTrace(
+          activeProjectPath(),
           activeTest.id,
           activeTest.trace,
           activeTest.steps.map((s) => s.id)
