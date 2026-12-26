@@ -110,6 +110,7 @@ const mockApi = {
   schedulesStatus: vi.fn().mockResolvedValue({
     supported: false,
     version: null,
+    needsInstall: false,
     oldSchedules: false,
     platform: 'darwin'
   }),
@@ -1186,6 +1187,7 @@ describe('Overview live runs', (): void => {
     mockApi.schedulesStatus.mockResolvedValueOnce({
       supported: true,
       version: '4.2.0',
+      needsInstall: false,
       oldSchedules: false,
       platform: 'darwin'
     })

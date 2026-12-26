@@ -4,7 +4,7 @@ import { shell, type IpcMain, type IpcMainInvokeEvent } from 'electron'
 import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
 import { listedFiles } from '../tests/projectTestIpc'
-import { rubyRaiderVersion, supportsSchedules } from '../logins/rubyRaiderVersion'
+import { rubyRaiderPin, rubyRaiderVersion, supportsSchedules } from '../logins/rubyRaiderVersion'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
 import { runGemCli, type GemCliResult } from '../gem/gemCli'
 import { parseScheduleList, plainText } from '../gem/gemJson'
@@ -107,9 +107,17 @@ export function cliError(result: Extract<GemCliResult, { ok: false }>): GemCliEr
     : { error: result.error, message: result.message }
 }
 
+/** The project's Gemfile.lock text: '' when unreadable, null when there is none (not bundled). */
+async function lockText(projectPath: string): Promise<string | null> {
+  try {
+    return await fs.readFile(path.join(projectPath, 'Gemfile.lock'), 'utf8')
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : ''
+  }
+}
+
 async function lockedVersion(projectPath: string): Promise<string | null> {
-  const lock = await fs.readFile(path.join(projectPath, 'Gemfile.lock'), 'utf8').catch(() => '')
-  return rubyRaiderVersion(lock)
+  return rubyRaiderVersion((await lockText(projectPath)) ?? '')
 }
 
 /** The active project, once activation has settled; null without one. */
@@ -163,11 +171,20 @@ export async function schedulesStatusHandler(
   if (!fromMainWindow(event)) return INVALID
   const projectPath = await currentProject()
   if (!projectPath) return { error: 'no-project' }
-  const version = await lockedVersion(projectPath)
+  const lock = await lockText(projectPath)
+  const version = rubyRaiderVersion(lock ?? '')
+  // A Gemfile never bundled: install its gems first, unless it already pins ruby_raider below 4.2
+  const gemfile =
+    lock === null
+      ? await fs.readFile(path.join(projectPath, 'Gemfile'), 'utf8').catch(() => null)
+      : null
+  const pin = gemfile === null ? null : rubyRaiderPin(gemfile)
+  const needsInstall = gemfile !== null && (pin === null || supportsSchedules(pin))
   const old = await fs.lstat(path.join(projectPath, OLD_SCHEDULES_REL)).catch(() => null)
   return {
     supported: supportsSchedules(version),
     version,
+    needsInstall,
     oldSchedules: old?.isFile() ?? false,
     platform: deps.platform
   }
