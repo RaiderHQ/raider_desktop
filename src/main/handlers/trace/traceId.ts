@@ -1,5 +1,5 @@
 /**
- * A test id or step id names a file and a folder under userData/traces. Ids come from the
+ * A test id or step id names a file and a folder in the traces folders of userData. Ids come from the
  * renderer and from sidecars in the project (which a cloned repository controls), so only
  * letters, digits, _ and - are accepted: nothing that can point outside the traces folder.
  */

@@ -258,11 +258,12 @@ const api = {
     { success: true; testId?: string; recordLeft?: true } | { success: false; error: string }
   > => ipcRenderer.invoke('trash-test', projectPath, fileRel),
   saveTrace: (
+    projectPath: string,
     testId: string,
     trace: TraceStep[],
     stepIds?: string[]
   ): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('save-trace', testId, trace, stepIds),
+    ipcRenderer.invoke('save-trace', projectPath, testId, trace, stepIds),
   loadTrace: (testId: string): Promise<{ success: boolean; trace?: TraceStep[] }> =>
     ipcRenderer.invoke('load-trace', testId),
   deleteTrace: (testId: string): Promise<void> => ipcRenderer.invoke('delete-trace', testId),

@@ -155,10 +155,11 @@ beforeEach(() => {
   const subscriptions = ipcSubscriptions(listeners)
   delete subscriptions.onRecorderPicked
   Object.assign(window.api, subscriptions)
+  // First: a change of project closes the open test
+  useProjectStore.setState({ layout: null, projectPath: '/p' })
   useRecorderStore.getState().resetForProject()
   useRecorderStore.setState({ activeTestSaved: true, activeTest: test1 })
   useTestsListStore.setState({ rows: null })
-  useProjectStore.setState({ layout: null, projectPath: '/p' })
   useRunStore.setState({ run: null, origin: null, isActive: false })
   useRubyStore.setState({ rubyCommand: '/usr/bin/ruby' })
   useRunOutputStore.setState({ runOutput: '', runFailed: false })
@@ -639,7 +640,7 @@ describe('useTestRecording', () => {
     await act(() => rec.stop())
     await emit('recording-stopped')
     expect(api.saveTrace).toHaveBeenCalledTimes(1)
-    expect(api.saveTrace).toHaveBeenCalledWith('t1', [traceStep], stepIds)
+    expect(api.saveTrace).toHaveBeenCalledWith('/p', 't1', [traceStep], stepIds)
     expect(api.saveRecording).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ id: 't1' })
@@ -667,6 +668,20 @@ describe('useTestRecording', () => {
     await emit('recording-stopped')
     expect(api.saveRecording).toHaveBeenCalled()
     expect(api.saveTrace).not.toHaveBeenCalled()
+  })
+
+  it('names the project of the test in its trace save, even when another opens meanwhile', async () => {
+    const traceStep = { id: 'tr1', command: 'click', timestamp: 1, url: 'https://x.test' }
+    const rec = await mount()
+    await recordingTest(rec)
+    await emit('new-trace-step', traceStep)
+    const save = api.saveRecording.getMockImplementation()
+    api.saveRecording.mockImplementationOnce(async (...args: unknown[]) => {
+      useProjectStore.setState({ projectPath: '/other' })
+      return save?.(...args)
+    })
+    await act(() => rec.stop())
+    expect(api.saveTrace).toHaveBeenCalledWith('/p', 't1', [traceStep], expect.any(Array))
   })
 
   it("a stop that saves nothing leaves the trace to main's recording-stopped", async () => {

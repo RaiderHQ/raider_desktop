@@ -1,21 +1,20 @@
-import { app } from 'electron'
-import { join } from 'path'
 import { readFile } from 'fs/promises'
-import { existsSync } from 'fs'
+import { appState } from '../appState'
+import { activationSettled } from '../project/setActiveProject'
 import { isSafeTraceId } from './traceId'
+import { existingTraceFile, projectTracesRoot } from './tracePaths'
 import type { TraceStep } from '@foundation/Types/traceStep'
 
-export default async (
-  testId: string
-): Promise<{ success: boolean; trace?: TraceStep[] }> => {
-  // The id names a file under traces/: never a path that leaves it
+/** 'load-trace': the recorded trace of a test of the active project. */
+export default async (testId: string): Promise<{ success: boolean; trace?: TraceStep[] }> => {
+  // The id names a file in the traces folder: never a path that leaves it
   if (!isSafeTraceId(testId)) return { success: false }
   try {
-    const jsonPath = join(app.getPath('userData'), 'traces', `${testId}.trace.json`)
-
-    if (!existsSync(jsonPath)) {
-      return { success: false }
-    }
+    await activationSettled()
+    const { projectPath } = appState
+    if (!projectPath) return { success: false }
+    const jsonPath = existingTraceFile(await projectTracesRoot(projectPath), testId)
+    if (!jsonPath) return { success: false }
 
     const content = await readFile(jsonPath, 'utf-8')
     const trace: TraceStep[] = JSON.parse(content)

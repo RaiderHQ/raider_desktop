@@ -710,7 +710,7 @@ describe('TestPage', () => {
     // Nothing listens for main's 'recording-stopped' any more: the leave saved the trace,
     // once the test itself was saved
     await waitFor(() => expect(api.saveTrace).toHaveBeenCalledTimes(1))
-    expect(api.saveTrace).toHaveBeenCalledWith('t1', [traceStep], expect.any(Array))
+    expect(api.saveTrace).toHaveBeenCalledWith(expect.any(String), 't1', [traceStep], expect.any(Array))
     expect(api.saveRecording).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ id: 't1', steps: [step('a'), step('b'), step('n')] })
@@ -734,7 +734,7 @@ describe('TestPage', () => {
     expect(api.stopRecordingMain).toHaveBeenCalled()
     await waitFor(() => expect(api.saveRecording).toHaveBeenCalledTimes(1))
     expect(api.saveTrace).toHaveBeenCalledTimes(1)
-    expect(api.saveTrace).toHaveBeenCalledWith('t1', [traceStep], expect.any(Array))
+    expect(api.saveTrace).toHaveBeenCalledWith(expect.any(String), 't1', [traceStep], expect.any(Array))
     expect(api.saveRecording).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ id: 't1', steps: [step('a'), step('b'), step('n')] })

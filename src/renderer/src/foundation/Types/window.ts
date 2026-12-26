@@ -310,7 +310,9 @@ export interface WindowApi extends RunApi {
   getRecorderSettings: () => Promise<RecorderSettings>
 
   // --- Trace Management ---
+  /** Refused unless `projectPath` is the project open in main */
   saveTrace: (
+    projectPath: string,
     testId: string,
     trace: TraceStep[],
     stepIds?: string[]
