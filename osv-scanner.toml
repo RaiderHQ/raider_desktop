@@ -1,0 +1,11 @@
+# OSV-Scanner configuration (read from the folder of the scanned lockfile).
+# Every ignore needs a reason and an expiry; remove an entry as soon as its fix can land.
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-03-13
+reason = """glob: absolute `ignore` pattern bypassed when cwd contains braces. Fixed only in glob 14.0.6; \
+no fix in the glob 7.x line. glob 7.2.3 is dev/build-only (@electron/asar 3.4.1 pinned by electron-builder, \
+rimraf 2/3 under electron-winstaller and eslint 8). Its callback API differs from glob 14, so an override \
+would break them. Unreachable: none of these callers passes an `ignore` option. Revisit when electron-builder \
+moves to @electron/asar 4 or eslint is upgraded."""
