@@ -273,6 +273,13 @@ describe('copy', () => {
     })
     expect(en.tooltips.overview.projectMenu).toBe('Switch to another project or start a new one')
   })
+
+  it('asks for bundle install, not an update, when a project has no Gemfile.lock', () => {
+    expect(en.schedules.panel.needsInstall).toBe(
+      "Install this project's gems (bundle install) to schedule tests."
+    )
+    expect(en.schedules.panel.needsInstall).not.toMatch(/4\.2/)
+  })
 })
 
 /** JSON keeps the last of two equal keys, so a duplicate silently drops strings (U5). */

@@ -1,10 +1,20 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { join } from 'path'
-import { mkdirSync, writeFileSync, existsSync, rmSync } from 'fs'
+import { mkdirSync, writeFileSync, existsSync, realpathSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
-import { randomUUID } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
 
 const testTracesDir = join(tmpdir(), 'raider-test-load-' + randomUUID())
+
+// Two copies of one project: the same test ids in different folders
+const project = join(testTracesDir, 'project')
+const copy = join(testTracesDir, 'copy')
+const rootOf = (dir: string): string =>
+  join(
+    testTracesDir,
+    'project-traces',
+    createHash('sha256').update(realpathSync(dir)).digest('hex').slice(0, 32)
+  )
 
 vi.mock('electron', () => ({
   app: {
@@ -13,9 +23,17 @@ vi.mock('electron', () => ({
 }))
 
 import loadTrace from '../../src/main/handlers/trace/loadTrace'
+import { appState } from '../../src/main/handlers/appState'
 
 describe('loadTrace handler', () => {
+  beforeEach(() => {
+    mkdirSync(project, { recursive: true })
+    mkdirSync(copy, { recursive: true })
+    appState.projectPath = project
+  })
+
   afterEach(() => {
+    appState.projectPath = null
     if (existsSync(testTracesDir)) {
       rmSync(testTracesDir, { recursive: true, force: true })
     }
@@ -29,7 +47,7 @@ describe('loadTrace handler', () => {
 
   it('loads and parses trace JSON correctly', async () => {
     const testId = 'test-' + randomUUID()
-    const tracesDir = join(testTracesDir, 'traces')
+    const tracesDir = rootOf(project)
     mkdirSync(tracesDir, { recursive: true })
 
     const traceData = [
@@ -63,7 +81,7 @@ describe('loadTrace handler', () => {
 
   it('returns success false for corrupted JSON', async () => {
     const testId = 'test-' + randomUUID()
-    const tracesDir = join(testTracesDir, 'traces')
+    const tracesDir = rootOf(project)
     mkdirSync(tracesDir, { recursive: true })
 
     writeFileSync(join(tracesDir, `${testId}.trace.json`), '{invalid json!!!', 'utf-8')
@@ -74,7 +92,7 @@ describe('loadTrace handler', () => {
 
   it('preserves screenshotPath references', async () => {
     const testId = 'test-' + randomUUID()
-    const tracesDir = join(testTracesDir, 'traces')
+    const tracesDir = rootOf(project)
     mkdirSync(tracesDir, { recursive: true })
 
     const traceData = [
@@ -95,5 +113,29 @@ describe('loadTrace handler', () => {
 
   it.each(['..', '../x', 'a/b', '', '.'])('refuses the unsafe test id %j', async (id) => {
     expect(await loadTrace(id)).toEqual({ success: false })
+  })
+
+  const seed = (root: string, id: string, command: string): void => {
+    mkdirSync(root, { recursive: true })
+    writeFileSync(join(root, `${id}.trace.json`), JSON.stringify([{ id: 's', command }]))
+  }
+
+  it("never returns another project's trace for the same test id", async () => {
+    seed(rootOf(project), 't1', 'original')
+    appState.projectPath = copy
+    expect(await loadTrace('t1')).toEqual({ success: false })
+  })
+
+  it('falls back to a trace from before traces were per project', async () => {
+    seed(join(testTracesDir, 'traces'), 't1', 'shared')
+    expect((await loadTrace('t1')).trace![0].command).toBe('shared')
+    seed(rootOf(project), 't1', 'own')
+    expect((await loadTrace('t1')).trace![0].command).toBe('own')
+  })
+
+  it('has no trace without a project', async () => {
+    seed(join(testTracesDir, 'traces'), 't1', 'shared')
+    appState.projectPath = null
+    expect(await loadTrace('t1')).toEqual({ success: false })
   })
 })

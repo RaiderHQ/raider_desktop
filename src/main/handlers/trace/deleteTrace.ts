@@ -1,33 +1,22 @@
-import { app } from 'electron'
-import { safeError } from '../../utils/safeLog'
-import { join, relative, isAbsolute } from 'path'
 import { rm } from 'fs/promises'
-import { existsSync } from 'fs'
+import { safeError } from '../../utils/safeLog'
 import { isSafeTraceId } from './traceId'
+import { tracePaths } from './tracePaths'
 
-
-const strictlyInside = (root: string, target: string): boolean => {
-  const rel = relative(root, target)
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel)
-}
-
-export default async (testId: string): Promise<void> => {
+/**
+ * Deletes a test's recorded trace from `projectPath`'s own traces. Pass the project the test
+ * was deleted from, not the active one, which may have changed since. A trace from before
+ * traces were per project stays: another project may be using it.
+ */
+export default async (projectPath: string, testId: string): Promise<void> => {
   if (!isSafeTraceId(testId)) {
     safeError('Refused to delete a trace for an invalid test id')
     return
   }
-  const tracesDir = join(app.getPath('userData'), 'traces')
-  const jsonPath = join(tracesDir, `${testId}.trace.json`)
-  const testTraceDir = join(tracesDir, testId)
-  if (!strictlyInside(tracesDir, jsonPath) || !strictlyInside(tracesDir, testTraceDir)) return
-
   try {
-    if (existsSync(jsonPath)) {
-      await rm(jsonPath)
-    }
-    if (existsSync(testTraceDir)) {
-      await rm(testTraceDir, { recursive: true })
-    }
+    const { jsonPath, pictureDir } = await tracePaths(projectPath, testId)
+    await rm(jsonPath, { force: true })
+    await rm(pictureDir, { recursive: true, force: true })
   } catch (error) {
     safeError(`Failed to delete trace for test ${testId}:`, error)
   }

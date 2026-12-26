@@ -399,12 +399,7 @@ app.whenReady().then(() => {
   ipcMain.handle('set-test-tags', (_event, fileRel: unknown, tags: unknown) =>
     setTestTags(fileRel, tags)
   )
-  ipcMain.handle('delete-test', async (_event, args) => {
-    const result = await deleteTest(appState.mainWindow!, args)
-    // A test edited in code keeps its file, so it keeps its trace too
-    if (result.success && !result.codeOwned) deleteTrace(args.testId)
-    return result
-  })
+  ipcMain.handle('delete-test', (_event, args) => deleteTest(appState.mainWindow!, args))
   // The Tests list's Copy, Paste, Duplicate and Delete: project-relative spec paths only
   ipcMain.handle('read-test-file', (_event, projectPath: unknown, fileRel: unknown) =>
     readTestFile(projectPath, fileRel)
@@ -472,11 +467,15 @@ app.whenReady().then(() => {
   ipcMain.handle('save-recording', (_event, projectPath: unknown, test: Test) =>
     saveRecording(appState.mainWindow, projectPath, test)
   )
-  ipcMain.handle('save-trace', (_event, testId: string, trace: TraceStep[], stepIds?: string[]) =>
-    saveTrace(testId, trace, stepIds)
+  ipcMain.handle(
+    'save-trace',
+    (_event, projectPath: unknown, testId: string, trace: TraceStep[], stepIds?: string[]) =>
+      saveTrace(projectPath, testId, trace, stepIds)
   )
   ipcMain.handle('load-trace', (_event, testId: string) => loadTrace(testId))
-  ipcMain.handle('delete-trace', (_event, testId: string) => deleteTrace(testId))
+  ipcMain.handle('delete-trace', async (_event, testId: string) => {
+    if (appState.projectPath) await deleteTrace(appState.projectPath, testId)
+  })
   ipcMain.handle('close-app', closeApp)
 
   // --- Scaffolding Handler ---

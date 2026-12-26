@@ -305,7 +305,7 @@ export async function trashTest(
     if (!testId)
       return outcome === 'specOnly' ? { success: true, recordLeft: true } : { success: true }
     // A record's id is user data: only a plain name may become part of a trace path
-    if (SAFE_TEST_ID.test(testId)) void deleteTrace(testId)
+    if (SAFE_TEST_ID.test(testId)) void deleteTrace(root, testId)
     return outcome === 'specOnly'
       ? { success: true, testId, recordLeft: true }
       : { success: true, testId }

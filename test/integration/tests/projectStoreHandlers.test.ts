@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { mkdtemp, mkdir, readFile, writeFile, rm, access, readdir, chmod } from 'fs/promises'
+import { cp, mkdtemp, mkdir, readFile, writeFile, rm, access, readdir, chmod } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -21,6 +21,8 @@ import saveRecording from '../../../src/main/handlers/recording/saveRecording'
 import startRecordingMain from '../../../src/main/handlers/recording/startRecordingMain'
 import importTest from '../../../src/main/handlers/io/importTest'
 import getTests from '../../../src/main/handlers/getTests'
+import saveTrace from '../../../src/main/handlers/trace/saveTrace'
+import loadTrace from '../../../src/main/handlers/trace/loadTrace'
 import * as loading from '../../../src/main/handlers/tests/loadTests'
 import {
   filesStore,
@@ -487,6 +489,63 @@ describe('recorded tests found in the project', () => {
     expect(first[0].file).toBe('spec/a/checkout_spec.rb')
     expect(second.map((t) => t.file)).toEqual(['spec/a/checkout_spec.rb'])
     expect(await exists(join(project, 'spec', 'checkout_spec.rb'))).toBe(true)
+  })
+})
+
+// A copied project has its original's test ids: their traces must not be shared
+describe('recorded traces of a copied project', () => {
+  const trace = [{ id: 'e1', stepId: 't-checkout-s1', command: '', timestamp: 1, url: '' }]
+  let copied: string
+
+  beforeEach(async () => {
+    await setActiveProject(project)
+    await saveRecording(win, project, checkout())
+    copied = join(other, 'copied')
+    await cp(project, copied, { recursive: true })
+    expect((await saveTrace(project, 't-checkout', trace)).success).toBe(true)
+  })
+
+  it('only the project that was recorded has the trace', async () => {
+    expect((await getTests())[0].hasTrace).toBe(true)
+    await setActiveProject(copied)
+    const tests = await getTests()
+    expect(tests).toHaveLength(1)
+    expect(tests[0].hasTrace).toBeUndefined()
+  })
+
+  it('get-tests answers for the project that opened while it was looking up traces', async () => {
+    const listing = getTests()
+    await Promise.resolve()
+    await Promise.resolve()
+    appState.projectPath = copied
+    appState.tests = new Map([['t-other', checkout('t-other')]])
+    expect((await listing).map((t) => t.id)).toEqual(['t-other'])
+  })
+
+  it("deleting the test in the copy keeps the original's trace, and the other way round", async () => {
+    await setActiveProject(copied)
+    await saveTrace(copied, 't-checkout', trace)
+    expect(await deleteTest(win, { testId: 't-checkout' })).toEqual({ success: true })
+    await vi.waitFor(async () => expect((await loadTrace('t-checkout')).success).toBe(false))
+
+    await setActiveProject(project)
+    expect((await loadTrace('t-checkout')).success).toBe(true)
+  })
+
+  it('a delete followed at once by a project switch only reaches its own project', async () => {
+    await setActiveProject(copied)
+    await saveTrace(copied, 't-checkout', trace)
+    await setActiveProject(project)
+    const deleting = deleteTest(win, { testId: 't-checkout' })
+    await Promise.resolve()
+    await Promise.all([deleting, setActiveProject(copied)])
+    expect(await deleting).toEqual({ success: true })
+
+    expect((await loadTrace('t-checkout')).success).toBe(true)
+    await setActiveProject(project)
+    await vi.waitFor(async () => expect((await loadTrace('t-checkout')).success).toBe(false))
+    await setActiveProject(copied)
+    expect((await loadTrace('t-checkout')).success).toBe(true)
   })
 })
 
