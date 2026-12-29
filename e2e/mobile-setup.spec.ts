@@ -109,7 +109,7 @@ if (args[2] === 'shell') console.log('1')`
 const test = base.extend<{ programs: void }>({
   programs: [
     // eslint-disable-next-line no-empty-pattern
-    async ({}, use) => {
+    async ({}, use): Promise<void> => {
       root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'raider-setup-')))
       bin = path.join(root, 'bin')
       fs.mkdirSync(bin)
@@ -134,7 +134,11 @@ const test = base.extend<{ programs: void }>({
     },
     { auto: true }
   ],
-  electronApp: async ({ programs: _programs, electronApp }, use) => use(electronApp)
+  // Asks for `programs` so that they are there before the app starts
+  electronApp: async ({ programs, electronApp }, use) => {
+    void programs
+    await use(electronApp)
+  }
 })
 
 const log = (): string[] => {
@@ -288,5 +292,11 @@ test.describe('Getting a phone ready', () => {
     await expect.poll(() => calls('ruby').length).toBeGreaterThan(0)
     expect(calls('emulator -avd')).toEqual(['emulator -avd Raider_C'])
     expect(calls('npm')).toHaveLength(1)
+
+    // Appium goes even when the app dies without a chance to stop it
+    const pid = Number(calls('appium')[0].split(' ')[1])
+    expect(alive(pid)).toBe(true)
+    electronApp.process().kill('SIGKILL')
+    await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false)
   })
 })
