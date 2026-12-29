@@ -275,7 +275,8 @@ describe('the messages of ruby_raider 4.3.0', () => {
 
   it.each([
     ['Net::ReadTimeout', 'Net::ReadTimeout with #<TCPSocket:(closed)>', 'openTimeout'],
-    ['Errno::ECONNREFUSED', 'Failed to open TCP connection', 'openNoAnswer'],
+    ['Errno::ECONNREFUSED', 'Failed to open TCP connection', 'openUnreachable'],
+    ['Errno::ECONNRESET', 'Connection reset by peer', 'openNoAnswer'],
     ['EOFError', 'end of file reached', 'openNoAnswer'],
     [
       'Selenium::WebDriver::Error::SessionNotCreatedError',
@@ -375,3 +376,5 @@ describe('an element found by its row', () => {
     ).toEqual({ key: `${R}stale`, params: { element: 'The row with "Ada"' } })
   })
 })
+      'openUnreachable',
+      'valueHidden',

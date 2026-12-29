@@ -176,7 +176,8 @@ interface Failure {
 export function openingReason({ exceptionClass = '', message }: Failure): FailureReason {
   if (/Timeout/.test(exceptionClass) || /\btime(?:d )?out\b/i.test(message))
     return reason('openTimeout')
-  if (/ECONNREFUSED|ECONNRESET|EOFError/.test(exceptionClass)) return reason('openNoAnswer')
+  if (exceptionClass.includes('ECONNREFUSED')) return reason('openUnreachable')
+  if (/ECONNRESET|EOFError/.test(exceptionClass)) return reason('openNoAnswer')
   return reason('didNotOpen')
 }
 

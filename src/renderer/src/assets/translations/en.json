@@ -1358,6 +1358,7 @@
       "openNoAnswer": "The connection to the phone was lost while the app was opening. Run the test again.",
       "didNotOpen": "The app didn't open, and Raider can't tell why. Technical details show what was reported.",
       "codeNotFound": "Couldn't find something that this test looks for.",
+      "openUnreachable": "Raider couldn't reach the phone. Run the test again.",
       "phoneTimeout": "The phone took too long to answer. Run the test again."
     }
   },
