@@ -61,6 +61,22 @@ describe('findsWithValue', () => {
     expect(findsWithValue(check('textIncludes', locator), 'Done')).toBe(false)
   })
 
+  it('needs the name that the text of the element gives it', () => {
+    const follow = { by: 'role', role: 'button', name: 'Follow' } as const
+    const named = (locator: Parameters<typeof check>[1], expected = 'Follow'): Step => ({
+      ...check('textEquals', locator),
+      expected
+    })
+    const inRow = { ...row, inner: follow }
+    expect(findsWithValue(named({ ...follow, nameFrom: 'content' }), 'Unfollow')).toBe(false)
+    expect(findsWithValue(named({ ...follow, nameFrom: 'content' }), 'Follow')).toBe(true)
+    expect(findsWithValue(named({ ...follow, nameFrom: 'aria-label' }), 'Unfollow')).toBe(true)
+    // Not told where the name is from: it is the text when the check expected just that
+    expect(findsWithValue(named(inRow), 'Unfollow')).toBe(false)
+    expect(findsWithValue(named(inRow, '+'), '-')).toBe(true)
+    expect(findsWithValue(named(inRow, ''), 'x')).toBe(true)
+  })
+
   it('takes any value for an element found another way, or another step', () => {
     const role = { by: 'role', role: 'button' } as const
     expect(findsWithValue(check('textEquals', { ...row, inner: role }), 'Done')).toBe(true)

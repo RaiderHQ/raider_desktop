@@ -1,4 +1,4 @@
-import type { AssertKind, Step } from './types/step'
+import type { AssertKind, ElementTarget, Step } from './types/step'
 
 const VALUE_CHECKS = ['textEquals', 'textIncludes', 'valueEquals', 'titleEquals', 'urlIncludes']
 
@@ -28,12 +28,35 @@ export function agreesWith(check: AssertKind, expected: string, text: string): b
   return check === 'textEquals' ? plainText(text) === want : plainText(text).includes(want)
 }
 
+/** Whether an element known to be found by its own text still is once it shows the expected one. */
+export function findsByOwnText(el: ElementTarget, check: AssertKind, expected: string): boolean {
+  const l = el.locator
+  const by = l?.by === 'within' ? l.inner : l
+  if (by?.by === 'text') return agreesWith(check, expected, by.text)
+  if (by?.by === 'role' && by.name !== undefined) return agreesWith(check, expected, by.name)
+  if (l?.by !== 'within') return true
+  // The row's text is part of the element's
+  return plainText(expected).toLowerCase().includes(l.container.text.toLowerCase())
+}
+
+type AssertStep = Extract<Step, { kind: 'assert' }>
+
+export const isTextCheck = (step: Step): step is AssertStep & { element: ElementTarget } =>
+  step.kind === 'assert' && /^text(?:Equals|Includes)$/.test(step.check) && !!step.element
+
 /** False for a text check that finds its element by another text than the one it would expect. */
 export function findsWithValue(step: Step, value: string): boolean {
-  if (step.kind !== 'assert' || !['textEquals', 'textIncludes'].includes(step.check)) return true
-  const l = step.element?.locator
+  if (!isTextCheck(step)) return true
+  const { element, check, expected = '' } = step
+  const l = element.locator
   const by = l?.by === 'within' ? l.inner : l
-  return by?.by !== 'text' || agreesWith(step.check, value, by.text)
+  if (by?.by === 'role' && by.name !== undefined) {
+    const from = 'nameFrom' in by ? by.nameFrom : undefined
+    // A row step isn't told; the check was made with the element's text, so compare with that
+    const isText = from ? from === 'content' : !!expected && agreesWith(check, expected, by.name)
+    if (!isText) return true
+  } else if (by?.by !== 'text') return true
+  return findsByOwnText(element, check, value)
 }
 
 /** Whether the step runs inside a frame: the last frame switch before it picked one. */

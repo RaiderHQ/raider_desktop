@@ -319,6 +319,22 @@ export interface SelectorPick {
 }
 
 /**
+ * The pick to use when el is to show another text: the one without rows that a row pick brings,
+ * or one that goes by neither the text nor the name it gives. None when the pick reads no text.
+ */
+export function withoutText(
+  el: Element,
+  { locator, plain }: SelectorPick,
+  priorities: string[],
+  testIdAttribute: string
+): SelectorPick | undefined {
+  const reads = locator?.by === 'text' || (locator?.by === 'role' && locator.nameFrom === 'content')
+  if (plain || !reads) return plain
+  const others = priorities.filter((p) => p !== 'text' && p !== 'role')
+  return getPrioritizedSelector(el, others, testIdAttribute)
+}
+
+/**
  * The first candidate in priority order whose resolved Selenium form finds exactly this
  * element. Names other than the known ones are test-id attributes (e.g. data-cy). With
  * `rowLocators`, an element that would be found by its position is looked for in its table

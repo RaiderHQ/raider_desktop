@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, act, waitFor, within, cleanup } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import type { ReactElement } from 'react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -1296,6 +1296,31 @@ describe('TestPage re-picking the failed element', () => {
     fireEvent.click(form.getByRole('button', { name: 'failedStep.rePick' }))
     expect(spies.rePick).toHaveBeenCalledWith(2, { ...check, expected: 'Done' })
     expect(await screen.findByText('failedStep.fixed')).toBeInTheDocument()
+    expect(screen.queryByTestId('edit-value-form')).not.toBeInTheDocument()
+
+    cleanup()
+    let finish: (outcome: { kind: 'cancelled' }) => void = () => {}
+    spies.rePick.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    renderPage(checks)
+    await opened()
+    fireEvent.click(await screen.findByRole('button', { name: 'failedStep.editValue' }))
+    const again = within(screen.getByTestId('edit-value-form'))
+    fireEvent.change(again.getByRole('textbox'), { target: { value: 'Done' } })
+    fireEvent.click(again.getByRole('button', { name: 'failedStep.rePick' }))
+    // The recorder opens in place of the steps, and closes
+    act(() => {
+      useRecorderStore.getState().setRecordingTarget({ kind: 'pick', stepId: 'c' })
+      useRecorderStore.getState().setRecordingBrowser({ url: 'https://x.test', preloadPath: '/p' })
+    })
+    expect(screen.queryByTestId('edit-value-form')).not.toBeInTheDocument()
+    act(() => {
+      useRecorderStore.getState().setRecordingBrowser(null)
+      useRecorderStore.getState().setRecordingTarget(null)
+    })
+    await act(async () => finish({ kind: 'cancelled' }))
+    expect(within(await screen.findByTestId('edit-value-form')).getByRole('textbox')).toHaveValue(
+      'Done'
+    )
   })
 
   it('offers to re-record from the step the replay could not get past', async () => {

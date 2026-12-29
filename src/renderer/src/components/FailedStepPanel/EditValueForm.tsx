@@ -9,6 +9,8 @@ interface EditValueFormProps {
   step: Step
   /** What the page showed instead, when the failure said */
   actualValue?: string
+  /** The value to start with, when the step's own was already corrected here */
+  startValue?: string
   onSave(step: Step): void
   /** Picks the element again for the corrected step, when its text is what it was found by */
   onRePick?: (step: Step) => void
@@ -19,13 +21,14 @@ interface EditValueFormProps {
 const EditValueForm: React.FC<EditValueFormProps> = ({
   step,
   actualValue,
+  startValue,
   onSave,
   onRePick,
   onCancel
 }) => {
   const { t } = useTranslation()
   const original = editableValue(step) ?? ''
-  const [value, setValue] = useState(original)
+  const [value, setValue] = useState(startValue ?? original)
   // The element can't be found by its old text once it shows this one
   const rePick = findsWithValue(step, value) ? undefined : onRePick
   // Nothing changed: there is nothing to save

@@ -1,5 +1,5 @@
 import type { AssertKind, ElementTarget, Step } from '@shared/types/step'
-import { agreesWith, plainText } from '@shared/stepFixes'
+import { agreesWith, findsByOwnText } from '@shared/stepFixes'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 
 // Page-level checks read the browser, not an element
@@ -22,14 +22,8 @@ export function buildAssertionStep(
 
 /** Whether a row locator can find the element once it shows the expected text. */
 function findsExpected(info: PendingAssertion, expected: string): boolean {
-  const l = info.element?.locator
-  if (l?.by !== 'within') return true
-  const agrees = (text: string): boolean => agreesWith(info.pendingAssertion, expected, text)
-  if (agrees(info.text)) return true
-  if (l.inner?.by === 'text') return agrees(l.inner.text)
-  if (l.inner?.by === 'role' && l.inner.name !== undefined) return agrees(l.inner.name)
-  // The row's text is part of the element's
-  return plainText(expected).toLowerCase().includes(l.container.text.toLowerCase())
+  const { element, pendingAssertion: check, text } = info
+  return !element || agreesWith(check, expected, text) || findsByOwnText(element, check, expected)
 }
 
 /**

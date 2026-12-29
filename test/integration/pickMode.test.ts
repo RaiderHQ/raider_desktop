@@ -306,6 +306,30 @@ describe('pick mode in main', () => {
     expect(guestSend).toHaveBeenLastCalledWith('recorder-pick-mode', true, 'assert')
   })
 
+  it('a pick for a repick brings the pick that does without the text', async () => {
+    await pickOn(() => handleSetPickMode(1, true, 'repick'))
+    const plain = {
+      strategy: 'css',
+      selector: 'p',
+      locator: { by: 'css', value: 'p', positional: false, x: 1 }
+    }
+    handleRecorderPicked(7, { strategy: 'xpath', selector: '//p', innerText: 'Hi', plain })
+    expect(picked()).toEqual([
+      [
+        'recorder-picked',
+        {
+          element: { strategy: 'xpath', value: '//p', label: 'Hi' },
+          plain: {
+            strategy: 'css',
+            value: 'p',
+            label: 'Hi',
+            locator: { by: 'css', value: 'p', positional: false }
+          }
+        }
+      ]
+    ])
+  })
+
   it('a pick for a repick still forwards the element', async () => {
     await pickOn(() => handleSetPickMode(1, true, 'repick'))
     handleRecorderPicked(7, { strategy: 'css', selector: '#new', elementValue: 'x' })

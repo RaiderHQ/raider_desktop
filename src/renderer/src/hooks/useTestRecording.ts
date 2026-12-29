@@ -16,8 +16,8 @@ import { activeProjectPath } from '@foundation/activeProject'
 import type { Test } from '@foundation/Types/test'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 import type { PickResult } from '@shared/types/pick'
-import type { ElementTarget, Step } from '@shared/types/step'
-import { canRePick } from '@shared/stepFixes'
+import type { Step } from '@shared/types/step'
+import { canRePick, findsByOwnText, isTextCheck } from '@shared/stepFixes'
 import { useTestsSync } from './useTestsSync'
 import { traceSavedOnStop, useRecordingIPC } from './useRecordingIPC'
 
@@ -144,9 +144,11 @@ function closePick(target: RecordingTarget): void {
   store().setRecordingTarget(null)
 }
 
+type PickedElement = Extract<PickResult, { element: unknown }>
+
 /**
  * Opens the recorder on the test, replays the steps before `index`, and waits for the
- * user to pick that step's element. Returns the element, or how it ended without one.
+ * user to pick that step's element. Returns the pick, or how it ended without one.
  * The caller closes the recorder, however this ends.
  */
 async function openAndPick(
@@ -154,7 +156,7 @@ async function openAndPick(
   test: Test,
   index: number,
   target: RecordingTarget
-): Promise<ElementTarget | RePickOutcome> {
+): Promise<PickedElement | RePickOutcome> {
   await window.api.loadUrlRequest(test.url ?? '')
   if (leftDuringStart(target)) return { kind: 'notStarted' }
   const started = await window.api.startRecordingMain()
@@ -190,7 +192,7 @@ async function openAndPick(
   if (!on.success && !leftDuringStart(target)) return { kind: 'notStarted' }
   if (!leftDuringStart(target)) store().setPickingStep(index + 1)
   const result = await pick
-  if ('element' in result) return result.element
+  if ('element' in result) return result
   // Main ends picking when the page changes: never silently, the user tries again
   if (result.reason === 'navigated') toast.error(t('failedStep.pageChangedWhilePicking'))
   return { kind: 'cancelled' }
@@ -652,7 +654,7 @@ export function useTestRecording(): TestRecording {
       const step = test.steps[index]
       const target: RecordingTarget = { kind: 'pick', stepId: step.id }
       store().setRecordingTarget(target)
-      let picked: ElementTarget | RePickOutcome
+      let picked: PickedElement | RePickOutcome
       try {
         picked = await openAndPick(t, test, index, target)
       } finally {
@@ -662,16 +664,23 @@ export function useTestRecording(): TestRecording {
         closePick(target)
       }
       if ('kind' in picked) return picked
-      const element = picked
+      const { element, plain } = picked
+      const withPick = (s: Step): Step => {
+        const next = { ...(corrected ?? s), element } as Step
+        // An element found by a text can't be checked for another one
+        return plain &&
+          isTextCheck(next) &&
+          !findsByOwnText(element, next.check, next.expected ?? '')
+          ? { ...next, element: plain }
+          : next
+      }
 
       // Only what the step is found by changes, and a value corrected with it: its id and kind stay
       store().updateActiveTest((prev) =>
         prev && prev.id === test.id
           ? {
               ...prev,
-              steps: prev.steps.map((s) =>
-                s.id === step.id ? ({ ...(corrected ?? s), element } as typeof s) : s
-              )
+              steps: prev.steps.map((s) => (s.id === step.id ? withPick(s) : s))
             }
           : prev
       )

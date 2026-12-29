@@ -962,6 +962,33 @@ describe('useTestRecording', () => {
       expect(saved.steps[2]).toEqual({ ...corrected, element: E })
     })
 
+    it.each([
+      ['Pending', 'the text'],
+      ['Done', 'the position']
+    ])('a text check that expects %s is found by %s', async (expected, by) => {
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const corrected = {
+        id: 'c',
+        kind: 'assert',
+        check: 'textEquals',
+        expected
+      } as Test['steps'][number]
+      const locator = { by: 'text', text: 'Pending' } as const
+      const element: ElementTarget = { strategy: 'xpath', value: '//p', locator }
+      const plain: ElementTarget = { strategy: 'css', value: 'p' }
+      const { outcome } = await pickUpTo(rec, 2, corrected)
+      await act(async () => {
+        picked?.({ element, plain })
+        await outcome
+      })
+      const saved = api.saveRecording.mock.calls[0][1] as Test
+      expect(saved.steps[2]).toEqual({
+        ...corrected,
+        element: by === 'the text' ? element : plain
+      })
+    })
+
     it('says which step the replay could not get past, and never picks', async () => {
       api.replayInWebview.mockResolvedValue({ success: false, failedStepId: 'b', error: 'x' })
       const rec = await mount()

@@ -5,6 +5,7 @@ import {
   DEFAULT_TEST_ID_ATTRIBUTE,
   getPrioritizedSelector,
   isRegion,
+  withoutText,
   type SelectorPick
 } from './selectorStrategy'
 import { fieldValue } from './secretField'
@@ -58,7 +59,10 @@ const pickMode = installPickMode(window, ipcRenderer.send.bind(ipcRenderer), (ta
   const { el, pick } = pickingForCheck
     ? { el: target, pick: fieldPicks.pickNow(target, false) }
     : pressed(target, (el) => fieldPicks.pickNow(el, true))
-  return { ...pick, innerText: textOf(el), ...labelHints(el), ...assertionFields(el) }
+  const plain = pickingForCheck
+    ? pick.plain
+    : withoutText(el, pick, selectorPriorities, testIdAttribute)
+  return { ...pick, plain, innerText: textOf(el), ...labelHints(el), ...assertionFields(el) }
 })
 // After pick mode's listeners, so a blocked event is not looked at
 const fieldPicks = installFieldPicks(

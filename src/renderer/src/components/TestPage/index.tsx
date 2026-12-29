@@ -22,7 +22,7 @@ import {
 import RunPanel from '@components/RunPanel'
 import FailedStepPanel from '@components/FailedStepPanel'
 import EditValueForm from '@components/FailedStepPanel/EditValueForm'
-import { canRePick } from '@shared/stepFixes'
+import { canRePick, editableValue } from '@shared/stepFixes'
 import { removeStepWithUndo } from '@foundation/removeStepWithUndo'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import type { RecordingTarget } from '@foundation/Stores/recorderStore'
@@ -229,6 +229,8 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
 
   // The failed step's value being corrected; and the result it was corrected for
   const [editingValue, setEditingValue] = useState(false)
+  // What the user corrected it to, kept while the element is picked again
+  const [correctedValue, setCorrectedValue] = useState<string>()
   const [fixedFor, setFixedFor] = useState<TestResult | null>(null)
   // The step (1-based) a replay for Re-pick couldn't get past
   const [replayFailedStep, setReplayFailedStep] = useState<number | null>(null)
@@ -260,11 +262,14 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
   // With `corrected`, the step takes its new value along with the new element
   const rePick = (index: number, result: TestResult, corrected?: Step): void => {
     setReplayFailedStep(null)
-    if (corrected) setEditingValue(false)
+    if (corrected) setCorrectedValue(editableValue(corrected) ?? undefined)
     const started = corrected ? recording.rePick(index, corrected) : recording.rePick(index)
     started
       .then((outcome) => {
-        if (outcome.kind === 'picked') setFixedFor(result)
+        if (outcome.kind === 'picked') {
+          setFixedFor(result)
+          if (corrected) setEditingValue(false)
+        }
         if (outcome.kind === 'replayFailed') setReplayFailedStep(outcome.stepNumber)
       })
       .catch((error: unknown) => console.error('Picking the element failed:', error))
@@ -471,10 +476,11 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
       markLatest={recording.isRecording}
       failedIndex={failedIndex}
       belowStep={(index) =>
-        editingValue && failedStep.status === 'mapped' && index === failedStep.index ? (
+        editingValue && !picking && failedStep.status === 'mapped' && index === failedStep.index ? (
           <EditValueForm
             step={failedStep.step}
             actualValue={failedStep.reason.actualValue}
+            startValue={correctedValue}
             onSave={(updated) => saveFixedStep(updated, failedStep.result)}
             onRePick={
               recordingDisabled || !test || !canRePick(test.steps, index)
@@ -677,7 +683,10 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
                   : () => rePick(failedStep.index, failedStep.result)
               }
               replayFailedStep={replayFailedStep}
-              onEditValue={() => setEditingValue(true)}
+              onEditValue={() => {
+                setCorrectedValue(undefined)
+                setEditingValue(true)
+              }}
               onReRecord={recordingDisabled ? undefined : setReRecordingFrom}
               fixed={fixed}
               onRunAgain={() => void recording.run()}

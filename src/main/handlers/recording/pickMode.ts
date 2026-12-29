@@ -240,7 +240,10 @@ export function handleRecorderPicked(senderId: number, data: unknown): void {
     showAssertionContextMenu(null, request)
     return
   }
-  endPickMode({ element })
+  const { plain } = request
+  const plainElement =
+    plain && toElementTarget(plain.strategy, plain.selector, { ...hints, locator: plain.locator })
+  endPickMode({ element, ...(plainElement ? { plain: plainElement } : {}) })
 }
 
 export function handleRecorderPickCancelled(senderId: number): void {

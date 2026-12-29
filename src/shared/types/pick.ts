@@ -5,7 +5,7 @@ export interface PickCandidate {
   selector: string
   strategy: string
   locator?: unknown
-  /** The pick without rows, when the row pick reads the element's own text */
+  /** The pick to use when the element is to show another text than the one it is found by */
   plain?: unknown
   innerText?: string
   ariaLabel?: string
@@ -22,7 +22,8 @@ export interface PickCandidate {
  * `navigated`: the page changed while picking, `asserted`: the pick opened the check menu)
  */
 export type PickResult =
-  | { element: ElementTarget }
+  // plain: for a check that expects another text than the one `element` is found by
+  | { element: ElementTarget; plain?: ElementTarget }
   | { cancelled: true; reason?: 'navigated' | 'asserted' }
 
 /** After picking ends, clicks are neither passed to the page nor recorded for this long (a double-click) */
