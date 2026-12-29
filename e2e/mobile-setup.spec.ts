@@ -38,7 +38,7 @@ const APPIUM = `
 const at = process.argv
 require('http').createServer((q, r) => r.end(JSON.stringify({ value: { ready: true, build: { version: '3.9.1' } } })))
   .listen(Number(at[at.indexOf('--port') + 1]), at[at.indexOf('--address') + 1])
-require('fs').appendFileSync(process.env.RAIDER_E2E_ROOT + '/log', 'appium ' + process.pid + '\\n')
+require('fs').appendFileSync(process.env.RAIDER_E2E_ROOT + '/log', 'appium ' + [process.pid, ...at.slice(2)].join(' ') + '\\n')
 process.once('SIGTERM', () => process.exit(0))
 `
 
@@ -79,7 +79,12 @@ if (args[1] === 'bootstatus') {
   wait()
 }`
   )
-  program(path.join(bin, 'ruby'), LOG)
+  program(
+    path.join(bin, 'ruby'),
+    `${LOG}
+const wait = () => { if (fs.existsSync(flag('tests-hang'))) setTimeout(wait, 50) }
+if (args.join(' ').includes('rspec')) wait()`
+  )
   const sdk = path.join(root, 'sdk')
   const log = LOG.replace('path.dirname(__dirname)', 'process.env.RAIDER_E2E_ROOT')
   program(
@@ -92,7 +97,7 @@ else { fs.writeFileSync(flag('emulator-on'), ''); setTimeout(() => {}, 20000) }`
     path.join(sdk, 'platform-tools', 'adb'),
     `${log}
 const on = fs.existsSync(flag('emulator-on'))
-if (args[0] === 'devices') console.log('List of devices attached\\n' + (on ? 'emulator-5554\\tdevice' : ''))
+if (args[0] === 'devices') console.log('List of devices attached\\n' + 'R58M\\tdevice\\n' + (on ? 'emulator-5554\\tdevice' : ''))
 if (args[2] === 'emu') console.log('Raider_C\\nOK')
 if (args[2] === 'shell') console.log('1')`
   )
@@ -284,7 +289,11 @@ test.describe('Getting a phone ready', () => {
     expect(calls('ruby')).toEqual([])
   })
 
-  test('starts the emulator an Android project names', async ({ electronApp, page }) => {
+  test('starts the emulator an Android project names, and gives Appium that one only', async ({
+    electronApp,
+    page
+  }) => {
+    fs.writeFileSync(flag('tests-hang'), '')
     await openProject(electronApp, page, 'android')
     await setUp(page)
     await expect(page.getByTestId('mobile-setup')).toContainText('Everything is ready')
@@ -293,10 +302,20 @@ test.describe('Getting a phone ready', () => {
     expect(calls('emulator -avd')).toEqual(['emulator -avd Raider_C -no-snapshot-save'])
     expect(calls('npm')).toHaveLength(1)
 
+    // A real phone is connected too
+    const pid = (n: number): number => Number(calls('appium')[n].split(' ')[1])
+    expect(calls('appium')[0]).toContain('--default-capabilities {"appium:udid":"emulator-5554"}')
+    expect(alive(pid(0))).toBe(true)
+    fs.rmSync(flag('tests-hang'))
+    await expect.poll(() => alive(pid(0)), { timeout: 10_000 }).toBe(false)
+
     // Appium goes even when the app dies without a chance to stop it
-    const pid = Number(calls('appium')[0].split(' ')[1])
-    expect(alive(pid)).toBe(true)
+    fs.writeFileSync(flag('tests-hang'), '')
+    await page.getByRole('button', { name: 'Run again' }).click()
+    await expect.poll(() => calls('appium').length).toBe(2)
+    expect(alive(pid(1))).toBe(true)
     electronApp.process().kill('SIGKILL')
-    await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false)
+    await expect.poll(() => alive(pid(1)), { timeout: 10_000 }).toBe(false)
+    fs.rmSync(flag('tests-hang'))
   })
 })

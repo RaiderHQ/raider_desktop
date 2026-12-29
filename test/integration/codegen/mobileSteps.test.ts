@@ -102,6 +102,13 @@ describe('Ruby for a phone', () => {
     expect(say({ kind: 'click', element: byId('ios') })).toBe('Tap "login-button"')
     expect(say({ kind: 'swipe', os: 'ios', direction: 'left' })).toBe('Swipe left')
     expect(say({ kind: 'scrollTo', element: byId('ios') })).toBe('Scroll to "login-button"')
+    const noKeyboard = { os: 'android', element: byId('android'), closesKeyboard: true }
+    expect(say({ kind: 'swipe', direction: 'up', ...noKeyboard })).toBe(
+      'Close the keyboard and swipe up'
+    )
+    expect(say({ kind: 'scrollTo', ...noKeyboard })).toBe(
+      'Close the keyboard and scroll to "login-button"'
+    )
   })
 })
 
