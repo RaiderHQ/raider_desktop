@@ -175,17 +175,24 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
           </p>
           {stepLine && recordedTest && (
             <div className="mt-2 flex items-center gap-3">
-              <p data-testid="failed-step-line" className="text-sm text-neutral-dark">
+              <p
+                data-testid="failed-step-line"
+                className="min-w-0 break-words text-sm text-neutral-dark"
+              >
                 {stepLine}
               </p>
-              <Tooltip content={t('tooltips.failedStep.fixInTest')} position="top">
+              <Tooltip
+                content={t('tooltips.failedStep.fixInTest')}
+                position="top"
+                className="shrink-0"
+              >
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
                     navigate(fixInTestRoute(recordedTest.id))
                   }}
-                  className="text-xs text-ruby hover:underline shrink-0"
+                  className="text-xs text-ruby hover:underline whitespace-nowrap"
                 >
                   {t('failedStep.fixInTest')}
                 </button>
