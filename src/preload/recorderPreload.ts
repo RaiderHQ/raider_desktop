@@ -10,6 +10,7 @@ import { fieldValue } from './secretField'
 import { assertionFields } from './assertionFields'
 import { installPickMode } from './pickMode'
 import { installFieldPicks } from './fieldPicks'
+import { pressed } from './buttonOfIcon'
 
 // Events fired before the IPC call resolves use the defaults.
 let selectorPriorities: string[] = DEFAULT_PRIORITIES
@@ -49,27 +50,33 @@ function labelHints(el: Element): { ariaLabel?: string; placeholder?: string } {
 const textOf = (el: Element): string =>
   isRegion(el) ? '' : ((el as HTMLElement).innerText || '').slice(0, 200)
 
-const pickMode = installPickMode(window, ipcRenderer.send.bind(ipcRenderer), (el) => ({
-  ...fieldPicks.pickNow(el),
-  innerText: textOf(el),
-  ...labelHints(el),
-  ...assertionFields(el)
-}))
+// A check is about the very element picked; a step goes on what a click there presses
+let pickingForCheck = false
+const pickMode = installPickMode(window, ipcRenderer.send.bind(ipcRenderer), (target) => {
+  const { el, pick } = pickingForCheck
+    ? { el: target, pick: fieldPicks.pickNow(target) }
+    : pressed(target, fieldPicks.pickNow)
+  return { ...pick, innerText: textOf(el), ...labelHints(el), ...assertionFields(el) }
+})
 // After pick mode's listeners, so a blocked event is not looked at
 const fieldPicks = installFieldPicks(
   window,
   (el, rows) => getPrioritizedSelector(el, selectorPriorities, testIdAttribute, rows),
   () => rowLocators
 )
-ipcRenderer.on('recorder-pick-mode', (_event, on: unknown) => pickMode.setPicking(on === true))
+ipcRenderer.on('recorder-pick-mode', (_event, on: unknown, purpose: unknown) => {
+  pickingForCheck = purpose === 'assert'
+  pickMode.setPicking(on === true)
+})
 
 document.addEventListener(
   'click',
   (event) => {
-    const target = event.target as HTMLElement
-    if (target.tagName === 'HTML') return
+    const clicked = event.target as Element
+    if (clicked.tagName === 'HTML') return
 
-    const { selector, strategy, locator } = fieldPicks.pickFor(target)
+    const { el: target, pick } = pressed(clicked, fieldPicks.pickFor)
+    const { selector, strategy, locator } = pick
     const rect = target.getBoundingClientRect()
     ipcRenderer.send('recorder-event', {
       action: 'click',

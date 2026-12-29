@@ -92,6 +92,12 @@ function watchGuest(wc: WebContents): () => void {
   }
 }
 
+/** Tells the guest to pick; for a check it picks the very element clicked, not the button around */
+function startPicking(wc: WebContents | null): void {
+  if (appState.pickPurpose === 'assert') wc?.send('recorder-pick-mode', true, 'assert')
+  else wc?.send('recorder-pick-mode', true)
+}
+
 /**
  * Turns pick mode off at once, or on once the page has settled (see `settled`). Fails when
  * there is no recorder page, or when picking was ended or the page went away meanwhile.
@@ -118,7 +124,7 @@ export async function setPickMode(
       unwatchGuest = watchGuest(wc)
     }
   }
-  wc.send('recorder-pick-mode', true)
+  startPicking(wc)
   return { success: true }
 }
 
@@ -225,7 +231,7 @@ export function handleRecorderPicked(senderId: number, data: unknown): void {
   const element = toElementTarget(request.strategy, request.selector, hints)
   // Nothing usable to find it by: the guest has already stopped, so keep it picking
   if (!element) {
-    guest()?.send('recorder-pick-mode', true)
+    startPicking(guest())
     return
   }
   if (appState.pickPurpose === 'assert') {

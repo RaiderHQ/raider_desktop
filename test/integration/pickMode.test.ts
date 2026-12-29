@@ -298,6 +298,14 @@ describe('pick mode in main', () => {
     expect(state.pickMode).toBe(false)
   })
 
+  it('tells the guest that a pick is for a check, also when it has to go on', async () => {
+    await pickOn(() => handleSetPickMode(1, true, 'assert'))
+    expect(guestSend).toHaveBeenLastCalledWith('recorder-pick-mode', true, 'assert')
+    guestSend.mockClear()
+    handleRecorderPicked(7, { strategy: 'css', selector: '' })
+    expect(guestSend).toHaveBeenLastCalledWith('recorder-pick-mode', true, 'assert')
+  })
+
   it('a pick for a repick still forwards the element', async () => {
     await pickOn(() => handleSetPickMode(1, true, 'repick'))
     handleRecorderPicked(7, { strategy: 'css', selector: '#new', elementValue: 'x' })
