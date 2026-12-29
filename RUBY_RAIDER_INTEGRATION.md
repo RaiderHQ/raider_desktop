@@ -430,16 +430,18 @@ Appium capabilities are stored separately in `config/capabilities.yml`. The desk
 
 `ensureReady(project)` (`src/main/handlers/mobile/ensureReady.ts`) does those checks and then starts what isn't running: Appium on `127.0.0.1:4723`, where generated projects connect, and the simulator or emulator the project names. The names in the project are only compared with this computer's own device list; what is started is always an id from that list. An Appium that already answers is used as it is and never stopped. The app's own one is stopped on quit, and by its guard script (`appiumServer.ts`) when the app dies. Simulators and emulators stay on.
 
+A run may only use the chosen device, but the project's file names it by `deviceName` and `platformVersion`, and UiAutomator2 then takes the first connected device of that version, a real phone included. So for an Android run the app's Appium gets the chosen emulator's id through `--default-capabilities`, and is stopped after the run: Appium would use that id for an iPhone's session too. A `udid` or `avd` in the project comes before it. Where the app can't choose (an Appium the user started, a `udid` without a value, or a device that isn't on this computer), the run stops if another device is connected (`exactDevice.ts`). XCUITest only takes a real iPhone when a `udid` says so; a run with `udid: auto` and a simulator chosen stops as well. The app never writes an id into the project, which other people share.
+
 Set up Appium (`setupAppium.ts`) installs fixed versions of Appium and the drivers the project needs into `<userData>/appium` with `npm ci`, `--ignore-scripts` and the lockfiles in `src/main/handlers/mobile/locks`, and checks them before they replace an older setup. To move to other versions, change them there together, make the lockfiles again and measure `SIZE_MB` again.
 
 Recording on a phone (`src/main/handlers/mobile/recorder/`) holds one Appium session after `ensureReady`. Its settings are the few that `capabilities.ts` lists, read from the project's `config/capabilities.yml`; others are left out. The renderer gets a picture and rectangles, and sends points and typed text; main finds the element in the tree, proves on the phone that its locator finds that one element (`locate.ts`), does the action and says the step. Recorded specs use what a 4.3 project has:
 
 | Step | Ruby |
 | ---- | ---- |
-| Element with an accessibility id | `driver.find_element(accessibility_id: '...')` |
+| Element with an accessibility id | `driver.find_element(accessibility_id: '...')`; on Android only when it has no resource id |
 | Android resource id | `id:` with a package, `uiautomator: 'new UiSelector().resourceId("...")'` without (React Native): the driver's `id` puts the app's package in front |
 | Element by its words | `predicate: 'label == "..."'` or `uiautomator: 'new UiSelector().text("...")'` |
-| Scroll to an element | `driver.execute_script('mobile: scrollToElement', ...)` on iOS, `'mobile: scroll'` on Android. `scroll_to` in GestureHelper 4.3.0 doesn't scroll on iOS, and can leave the app on Android |
+| Scroll to an element | `driver.execute_script('mobile: scrollToElement', ...)` on iOS, `'mobile: scroll'` on Android, with the list that was swiped as `elementId`. On iOS only for an element that was there before the swipes; a list that makes its rows while it scrolls keeps the swipes. `scroll_to` in GestureHelper 4.3.0 doesn't scroll on iOS, and can leave the app on Android |
 | Swipe | `swipe('up', element)` from GestureHelper; always with an element on Android |
 | Value of a field | `have_value` on iOS, `have_text(..., exact: true)` on Android, which has no `value` |
 

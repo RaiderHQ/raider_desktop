@@ -17,6 +17,14 @@ let activation: Promise<void> = Promise.resolve()
 vi.mock('../../../src/main/handlers/project/setActiveProject', () => ({
   activationSettled: vi.fn(() => activation)
 }))
+const mobile = vi.hoisted(() => ({ ensureReady: vi.fn(), endRunAppium: vi.fn(async () => {}) }))
+vi.mock('../../../src/main/handlers/mobile/ensureReady', () => ({
+  ensureReady: mobile.ensureReady
+}))
+vi.mock('../../../src/main/handlers/mobile/appiumServer', async (original) => ({
+  ...(await original<object>()),
+  endRunAppium: mobile.endRunAppium
+}))
 const LISTED = ['spec/a_spec.rb', 'spec/b_spec.rb']
 vi.mock('../../../src/main/handlers/tests/projectTestIpc', () => ({
   listedFiles: vi.fn(async (files: unknown[]) => {
@@ -982,6 +990,17 @@ describe('runner', () => {
       appState.layout = LAYOUT
       await finishedEvent(await run())
       expect(endMobile).toHaveBeenCalledTimes(2)
+    })
+
+    it('says that it is for a run, so that it can only be on the chosen device', async () => {
+      appState.layout = MOBILE
+      mobile.endRunAppium.mockClear()
+      mobile.ensureReady.mockResolvedValue({ ready: true })
+      delete deps.prepareMobile
+      delete deps.endMobile
+      await finishedEvent(await run())
+      expect(mobile.ensureReady).toHaveBeenCalledWith(project, { skip: false, forRun: true })
+      await vi.waitFor(() => expect(mobile.endRunAppium).toHaveBeenCalledTimes(1))
     })
 
     it('lets nothing stop it when asked to run anyway', async () => {
