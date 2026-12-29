@@ -1,10 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { DEFAULT_TEST_ID_ATTRIBUTE } from '../../shared/testIdAttribute'
-import { isStep } from '../../shared/types/step'
+import { isLocator, isStep } from '../../shared/types/step'
 import { withSecretNames } from '../../shared/secretSteps'
-import type { AssertKind, ElementTarget, Step } from '../../shared/types/step'
+import type { AssertKind, ElementTarget, InnerLocator, Step } from '../../shared/types/step'
 import type { Test } from '../../shared/types/test'
-import { labelXPath, roleXPath, testIdCss, textXPath } from '../../shared/locatorSelectors'
+import {
+  labelXPath,
+  roleXPath,
+  testIdCss,
+  textXPath,
+  withinXPath
+} from '../../shared/locatorSelectors'
 
 /**
  * One-time converter from recorded Ruby strings to structured Steps.
@@ -63,6 +69,12 @@ const PAIR = whole(String.raw`:?(\w+)\s*,\s*(?:%q\((.+)\)|${S})`) // 1 strategy,
 const KEYWORD = whole(String.raw`(id|css|xpath|test_id):\s*${S}`) // 1 key, 2-3 string
 const EXACT = whole(String.raw`(label|text):\s*\[\s*${S}\s*,\s*\{\s*exact:\s*true\s*\}\s*\]`) // 1 key, 2-3 string
 const ROLE = whole(String.raw`by_role\(\s*${S}\s*,\s*name:\s*${S}\s*,\s*exact:\s*true\s*\)`) // 1-2 role, 3-4 name
+// A row step's two finds, as FIND captures them: the row, then the rest of the second argument
+const ROW = whole(
+  String.raw`by_role\(\s*${S}\s*,\s*has_text:\s*${S}\s*\)(?:\)\.find_element\((.+))?`
+) // 1-2 role, 3-4 text, 5 inner argument
+const ROLE_ONLY = whole(String.raw`by_role\(\s*${S}\s*\)`) // 1-2 role
+const TEST_ID_CSS = /^\[([\w-]+)="((?:\\.|[^"\\])*)"\]$/ // 1 attribute, 2 CSS-escaped value
 
 const isStrategy = (s: string): s is ElementTarget['strategy'] =>
   s === 'id' || s === 'css' || s === 'xpath'
@@ -102,6 +114,41 @@ function plain(strategy: ElementTarget['strategy'], value: string): ElementTarge
   }
 }
 
+// Undoes cssEscape: a hex escape with the space that ends it, or one escaped character
+const cssUnescape = (value: string): string =>
+  value.replace(/\\(?:([0-9a-f]{1,6}) ?|(.))/gi, (_m, hex: string | undefined, char: string) =>
+    hex === undefined ? char : String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff))
+  )
+
+/** What is found inside the row; null for any form steps.ts doesn't write there. */
+function innerOf(arg: string): InnerLocator | null {
+  let m = arg.match(ROLE)
+  if (m) return { by: 'role', role: str(m, 1), name: str(m, 3) }
+  m = arg.match(ROLE_ONLY)
+  if (m) return { by: 'role', role: str(m, 1) }
+  m = arg.match(EXACT) ?? arg.match(KEYWORD)
+  if (!m) return null
+  const value = str(m, 2)
+  if (m[1] === 'text') return { by: 'text', text: value }
+  if (m[1] === 'test_id') return { by: 'testId', attribute: testIdAttribute, value }
+  // A test id under another attribute is written as CSS; any other CSS is not ours
+  const css = m[1] === 'css' ? value.match(TEST_ID_CSS) : null
+  if (!css) return null
+  const testId = cssUnescape(css[2])
+  return testIdCss(css[1], testId) === value
+    ? { by: 'testId', attribute: css[1], value: testId }
+    : null
+}
+
+function rowTarget(m: RegExpMatchArray): ElementTarget | null {
+  const inner = m[5] === undefined ? null : innerOf(m[5])
+  if (m[5] !== undefined && inner === null) return null
+  const locator = { by: 'within', container: { role: str(m, 1), text: str(m, 3) }, inner }
+  if (!isLocator(locator) || locator.by !== 'within') return null
+  const value = withinXPath(locator.container, locator.inner)
+  return value ? { strategy: 'xpath', value, locator } : null
+}
+
 /** Reads the element target from the find_element argument; null when it has no Step form. */
 function target(arg: string | undefined): ElementTarget | null {
   if (arg === undefined) return null
@@ -117,6 +164,8 @@ function target(arg: string | undefined): ElementTarget | null {
     const value = name === '' ? null : roleXPath(role, name, null)
     return value ? { strategy: 'xpath', value, locator: { by: 'role', role, name } } : null
   }
+  m = arg.match(ROW)
+  if (m) return rowTarget(m)
   m = arg.match(EXACT) ?? arg.match(KEYWORD)
   if (!m) return null
   const value = str(m, 2)

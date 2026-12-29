@@ -146,8 +146,8 @@ const capped = (v: unknown, max: number): string | undefined => text(v)?.slice(0
 
 const LOCATOR_KEYS = ['by', 'role', 'name', 'nameFrom', 'tag', 'text', 'attribute', 'value']
 
-/** The page's locator rebuilt from known keys only, each string capped; the step still validates it */
-function locatorFrom(v: unknown): unknown {
+/** Known string keys only, each capped */
+function knownKeys(v: unknown): Record<string, unknown> | undefined {
   if (typeof v !== 'object' || v === null) return undefined
   const d = v as Record<string, unknown>
   const out: Record<string, unknown> = {}
@@ -155,7 +155,19 @@ function locatorFrom(v: unknown): unknown {
     const value = capped(d[key], 500)
     if (value !== undefined) out[key] = value
   }
+  return out
+}
+
+/** The page's locator rebuilt from known keys only, each string capped; the step still validates it */
+function locatorFrom(v: unknown): unknown {
+  const out = knownKeys(v)
+  if (!out) return undefined
+  const d = v as Record<string, unknown>
   if (typeof d.positional === 'boolean') out.positional = d.positional
+  if (d.by === 'within') {
+    out.container = knownKeys(d.container)
+    out.inner = d.inner === null ? null : knownKeys(d.inner)
+  }
   return out
 }
 

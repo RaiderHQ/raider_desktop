@@ -78,7 +78,34 @@ const goodLocators = [
   { by: 'xpath', value: '//a[1]' }
 ]
 
+const inRow = { role: 'row', text: 'Ada' }
+const innerButton = { by: 'role', role: 'button', name: 'Remove' }
+goodLocators.push(
+  ...[
+    { by: 'within', container: inRow, inner: null },
+    { by: 'within', container: { role: 'listitem', text: 'a'.repeat(80) }, inner: innerButton },
+    { by: 'within', container: inRow, inner: { by: 'role', role: 'checkbox' } },
+    { by: 'within', container: inRow, inner: { by: 'testId', attribute: 'data-cy', value: 'x' } },
+    { by: 'within', container: inRow, inner: { by: 'text', text: 'Active' } }
+  ].map((l) => l as never)
+)
+
 const badLocators = [
+  { by: 'within', container: inRow },
+  { by: 'within', inner: null },
+  { by: 'within', container: { role: 'article', text: 'Ada' }, inner: null },
+  { by: 'within', container: { role: 'row', text: '' }, inner: null },
+  { by: 'within', container: { role: 'row', text: '  ' }, inner: null },
+  { by: 'within', container: { role: 'row', text: 'Ada\nb' }, inner: null },
+  { by: 'within', container: { role: 'row', text: 'a'.repeat(81) }, inner: null },
+  { by: 'within', container: { role: 'row', text: 3 }, inner: null },
+  { by: 'within', container: inRow, inner: { by: 'role', role: 'nope' } },
+  { by: 'within', container: inRow, inner: { by: 'role', role: 'constructor' } },
+  { by: 'within', container: inRow, inner: { by: 'role', role: 'button', name: '' } },
+  { by: 'within', container: inRow, inner: { by: 'text', text: '' } },
+  { by: 'within', container: inRow, inner: { by: 'testId', value: 'x' } },
+  { by: 'within', container: inRow, inner: { by: 'css', value: '.x', positional: false } },
+  { by: 'within', container: inRow, inner: { by: 'within', container: inRow, inner: null } },
   null,
   'role',
   {},
@@ -135,6 +162,8 @@ describe('isWeakLocator', () => {
   it('is false for everything else and for undefined', () => {
     expect(isWeakLocator({ by: 'css', value: '.x', positional: false })).toBe(false)
     expect(isWeakLocator({ by: 'id', value: 'x' })).toBe(false)
+    const container = { role: 'row', text: 'Ada' } as const
+    expect(isWeakLocator({ by: 'within', container, inner: null })).toBe(false)
     expect(isWeakLocator({ by: 'role', role: 'button', name: 'x' })).toBe(false)
     expect(isWeakLocator(undefined)).toBe(false)
   })

@@ -231,6 +231,35 @@ describe('pick mode in main', () => {
     expect(request.locator).toEqual({ by: 'role', role: 'button', name: 'n'.repeat(500) })
   })
 
+  it('keeps a row locator, rebuilt from known keys', async () => {
+    await pickOn()
+    const container = { role: 'row', text: 'Ada' }
+    const inner = { by: 'role', role: 'button', name: 'Remove' }
+    handleRecorderPicked(7, {
+      strategy: 'xpath',
+      selector: '//x',
+      locator: {
+        by: 'within',
+        container: { ...container, extra: 1 },
+        inner: { ...inner, inner: { by: 'x' } }
+      }
+    })
+    expect(picked()).toEqual([
+      [
+        'recorder-picked',
+        {
+          element: { strategy: 'xpath', value: '//x', locator: { by: 'within', container, inner } }
+        }
+      ]
+    ])
+  })
+
+  it('hands the row itself, and a check on it, to the menu', () => {
+    const locator = { by: 'within', container: { role: 'listitem', text: 'Milk' }, inner: null }
+    handleShowAssertionContextMenu(7, { strategy: 'xpath', selector: '//x', locator })
+    expect((showMenu.mock.calls[0][1] as { locator: unknown }).locator).toEqual(locator)
+  })
+
   describe('a right-click in the recorder', () => {
     it('is ignored while picking', async () => {
       await pickOn()

@@ -259,3 +259,71 @@ describe('foundBy', () => {
     expect(foundBy(older)?.weak).toBe(weak)
   })
 })
+
+describe('a step in a row', () => {
+  type Within = Extract<ElementTarget['locator'], { by: 'within' }>
+  const target = (
+    inner: Within['inner'],
+    role: 'row' | 'listitem' = 'row',
+    label?: string
+  ): ElementTarget =>
+    ({
+      strategy: 'xpath',
+      value: '//x',
+      label,
+      locator: { by: 'within', container: { role, text: 'Ada' }, inner }
+    }) as ElementTarget
+  const say = (step: object): string => {
+    const { key, values } = describeStep({ id: 'x', ...step } as Parameters<typeof describeStep>[0])
+    return englishText(key, values)
+  }
+  const remove = { by: 'role', role: 'button', name: 'Remove' } as const
+
+  it.each([
+    [target(remove), 'Click "Remove" in the row with "Ada"'],
+    [target(remove, 'listitem'), 'Click "Remove" in the list item with "Ada"'],
+    [target(remove, 'row', 'Remove…'), 'Click "Remove…" in the row with "Ada"'],
+    [target({ by: 'role', role: 'checkbox' }), 'Click the checkbox in the row with "Ada"'],
+    [target({ by: 'role', role: 'spinbutton' }), 'Click the number box in the row with "Ada"'],
+    [target({ by: 'text', text: 'Active' }), 'Click "Active" in the row with "Ada"'],
+    [target(null), 'Click the row with "Ada"'],
+    [target(null, 'listitem', 'Ada'), 'Click the list item with "Ada"'],
+    [{ ...target(null), region: true }, 'Click the row with "Ada"']
+  ])('%j reads %s', (element, expected) => {
+    expect(say({ kind: 'click', element })).toBe(expected)
+  })
+
+  it('has a sentence for every kind of step', () => {
+    const element = target(remove)
+    const where = '"Remove" in the row with "Ada"'
+    expect(say({ kind: 'type', element, text: 'hi' })).toBe(`Type "hi" into ${where}`)
+    expect(say({ kind: 'assert', check: 'textEquals', element, expected: 'x' })).toBe(
+      `Assert that ${where} has text equal to "x"`
+    )
+    // The page's title has no element, whatever the step carries
+    expect(say({ kind: 'assert', check: 'titleEquals', element, expected: 'x' })).toBe(
+      'Assert that page title equals "x"'
+    )
+    const steps = [
+      { kind: 'type', element, text: '', secret: true, secretName: 'RAIDER_SECRET_1' },
+      { kind: 'pressKey', element, key: 'Enter' },
+      ...['visible', 'hidden', 'enabled'].map((until) => ({ kind: 'wait', element, until })),
+      ...['displayed', 'notDisplayed', 'enabled', 'checked', 'textIncludes', 'valueEquals'].map(
+        (check) => ({ kind: 'assert', check, element, expected: 'x' })
+      ),
+      { kind: 'switchFrame', element }
+    ]
+    for (const step of steps) {
+      expect(say(step)).toContain(where)
+      expect(say(step)).not.toContain('recorder.')
+    }
+  })
+
+  it('says it was found by the row text, and does not warn', () => {
+    const f = foundBy(target(remove))!
+    expect(englishText(f.key, f.values)).toBe('Found by row text · "Ada"')
+    expect(f.weak).toBe(false)
+    const l = foundBy(target(null, 'listitem'))!
+    expect(englishText(l.key, l.values)).toBe('Found by list item text · "Ada"')
+  })
+})
