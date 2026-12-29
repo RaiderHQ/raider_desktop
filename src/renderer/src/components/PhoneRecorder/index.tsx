@@ -80,6 +80,13 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     if (opened) markPhoneUsed(projectPath)
   }, [opened, projectPath])
 
+  // Another recording starts afresh
+  useEffect(() => {
+    if (!opened) return
+    setHint(null)
+    setNewest(0)
+  }, [opened])
+
   // A new screen has no chosen field, and what was said about the last one is over
   useEffect(() => setField(null), [screen?.revision, purpose])
   useEffect(

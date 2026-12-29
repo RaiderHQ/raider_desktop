@@ -217,6 +217,18 @@ describe('PhoneRecorder', () => {
     expect(onRecordAgain).toHaveBeenCalled()
   })
 
+  it('says nothing of the last recording once it records again', async () => {
+    actOnPhone.mockImplementation(async () => {
+      useMobileStore.setState({ screen: null })
+      return { hint: 'ended', revision: 7 }
+    })
+    render(<PhoneRecorder {...props} />)
+    await press([20, 30])
+    expect(screen.getByRole('alert')).toHaveTextContent('phoneRecorder.ended')
+    act(() => useMobileStore.setState({ screen: { ...phone, revision: 1 } }))
+    expect(screen.getByRole('status')).toHaveTextContent('phoneRecorder.hint.none')
+  })
+
   it('shows how far it is while it is opened again', () => {
     useMobileStore.setState({ screen: null, preparing: { step: 'openingApp', device: '' } })
     useRecorderStore.setState({ isReplayingToBreakpoint: true })
