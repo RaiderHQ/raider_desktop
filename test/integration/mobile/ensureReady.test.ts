@@ -110,6 +110,14 @@ describe('ensureReady', () => {
     expect(deps.startDevice).toHaveBeenCalled()
   })
 
+  it('says which device it is, for Appium', async () => {
+    deps.startDevice = vi.fn(async (_device, { onReady }) => {
+      onReady?.('emulator-5554')
+      return 'ready' as const
+    })
+    expect(await ensureReady('/p', {}, deps)).toEqual({ ready: true, udid: 'emulator-5554' })
+  })
+
   it('does one at a time', async () => {
     let running = 0
     let most = 0

@@ -1696,7 +1696,7 @@
       "noText": "There is nothing with words there. Click on a text or a field.",
       "notScrollable": "Nothing scrolls there. Start on a part that does.",
       "failed": "The phone couldn't do that. Try again.",
-      "unreadable": "Raider can't read this screen, so nothing on it can be tapped. Swipe, or press Refresh, to try again.",
+      "unreadable": "Raider can't read this screen, so nothing on it can be tapped. Press Refresh to try again.",
       "ended": "The recording ended."
     },
     "notStarted": {

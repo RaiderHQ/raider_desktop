@@ -83,6 +83,11 @@ describe('recordingCapabilities', () => {
     expect(make({}, { app: '' })).not.toHaveProperty('appium:app')
   })
 
+  it('means the very device that was started, not one the project names or that is connected', () => {
+    const chosen = { os: 'ios', fields, passed: { udid: 'auto' }, udid: 'THE-SIMULATOR' } as const
+    expect(recordingCapabilities(chosen, '/p', '/h')).toHaveProperty('appium:udid', 'THE-SIMULATOR')
+  })
+
   it("never lets the project's values replace the app's own", () => {
     const own = make()
     const theirs = Object.fromEntries(

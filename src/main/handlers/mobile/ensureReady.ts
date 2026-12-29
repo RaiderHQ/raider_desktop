@@ -10,7 +10,8 @@ import { isSettingUp } from './setupAppium'
 import { startDevice } from './startDevice'
 
 export type PrepareResult =
-  | { ready: true }
+  /** `udid` is what Appium calls the chosen simulator or emulator */
+  | { ready: true; udid?: string }
   /** Something is missing that the user has to do first; nothing was started */
   | { ready: false; checks: MobileCheck[] }
   | { ready: false; error: PrepareError }
@@ -85,12 +86,18 @@ async function prepare(
       return failed('appiumFailed')
     }
   }
+  let udid: string | undefined
   if (device) {
     const onStep = (name: PrepareStep): void => step(name, device.name)
-    const outcome = await deps.startDevice(device, { tools, signal, onStep })
+    const outcome = await deps.startDevice(device, {
+      tools,
+      signal,
+      onStep,
+      onReady: (id) => (udid = id)
+    })
     if (outcome !== 'ready') return failed(outcome)
   }
-  return { ready: true }
+  return { ready: true, udid }
 }
 
 let queue: Promise<unknown> = Promise.resolve()

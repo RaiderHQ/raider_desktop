@@ -13,6 +13,8 @@ export interface StartDevice {
   tools: DeviceTools
   signal: AbortSignal
   onStep: (step: PrepareStep) => void
+  /** What Appium calls the device, once it is ready: no other one, nor a real phone, has it */
+  onReady?: (udid: string) => void
   bootMs?: number
   /** How long to go on looking for an emulator after the program that starts it ended */
   graceMs?: number
@@ -46,7 +48,7 @@ async function isBooting(
 
 async function startSimulator(
   udid: string,
-  { tools, signal, onStep, bootMs = BOOT_MS }: StartDevice
+  { tools, signal, onStep, onReady, bootMs = BOOT_MS }: StartDevice
 ): Promise<DeviceStart> {
   const { run } = tools
   const xcrun = systemProgram('xcrun')
@@ -72,6 +74,7 @@ async function startSimulator(
   const started = Date.now()
   try {
     await run(xcrun, ['simctl', 'bootstatus', udid], { signal, timeoutMs: bootMs })
+    onReady?.(udid)
     return 'ready'
   } catch (error) {
     signal.throwIfAborted()
@@ -102,6 +105,7 @@ async function startEmulator(
     tools,
     signal,
     onStep,
+    onReady,
     bootMs = BOOT_MS,
     graceMs = GRACE_MS,
     pollMs = 2000,
@@ -150,7 +154,10 @@ async function startEmulator(
     serial ??= await find()
     if (serial) {
       const booted = await adb('-s', serial, 'shell', 'getprop', 'sys.boot_completed')
-      if (booted.trim() === '1') return 'ready'
+      if (booted.trim() === '1') {
+        onReady?.(serial)
+        return 'ready'
+      }
     } else if (Date.now() >= giveUpAt) return 'deviceFailed'
     await sleep(pollMs, undefined, { signal })
   }

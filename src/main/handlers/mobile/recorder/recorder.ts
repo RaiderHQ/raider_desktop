@@ -146,7 +146,8 @@ async function readScreen(recording: Recording): Promise<void> {
 async function sessionFor(
   project: string
 ): Promise<
-  { os: MobileOs; capabilities: Record<string, unknown> } | { error: 'noPhone' | 'noPlatform' }
+  | { os: MobileOs; capabilities: (udid?: string) => Record<string, unknown> }
+  | { error: 'noPhone' | 'noPlatform' }
 > {
   if (process.env.TEST_ENV === 'browserstack') return { error: 'noPhone' }
   const settings = await readDeviceSettings(project)
@@ -158,7 +159,7 @@ async function sessionFor(
   const passed = passedOptions(text, block)
   return {
     os: device.os,
-    capabilities: recordingCapabilities({ ...device, passed }, project, homedir())
+    capabilities: (udid) => recordingCapabilities({ ...device, passed, udid }, project, homedir())
   }
 }
 
@@ -223,7 +224,10 @@ export async function startPhoneRecording(
         : { success: false, error: ready.error }
     }
     sendEvent({ type: 'prepare', step: 'openingApp', device: '' })
-    const phone = await openPhone(session, givenUp)
+    const phone = await openPhone(
+      { os: session.os, capabilities: session.capabilities(ready.udid) },
+      givenUp
+    )
     if (!phone) return failed('cancelled')
     const recording: Recording = {
       phone,

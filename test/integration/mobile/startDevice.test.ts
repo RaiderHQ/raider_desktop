@@ -40,7 +40,9 @@ describe('a simulator', () => {
 
   it('is started by its id, shown, and waited for', async () => {
     const calls: string[][] = []
-    expect(await startDevice(phone, options(simctl(calls, '{}')))).toBe('ready')
+    const onReady = vi.fn()
+    expect(await startDevice(phone, options(simctl(calls, '{}'), { onReady }))).toBe('ready')
+    expect(onReady).toHaveBeenCalledWith('UDID-1')
     expect(calls).toEqual([
       ['/usr/bin/xcrun', 'simctl', 'list', 'devices', 'booted', '--json'],
       ['/usr/bin/xcrun', 'simctl', 'boot', 'UDID-1'],
@@ -111,7 +113,10 @@ describe('an emulator', () => {
       state.running = true
       end = onExit
     })
-    expect(await startDevice(phone, options(adb(state), { launch }))).toBe('ready')
+    const onReady = vi.fn()
+    expect(await startDevice(phone, options(adb(state), { launch, onReady }))).toBe('ready')
+    // Not the other emulator, and not the phone that is plugged in
+    expect(onReady.mock.calls).toEqual([['emulator-5556']])
     end()
     expect(launch).toHaveBeenCalledTimes(1)
     expect(launch.mock.calls[0].slice(0, 2)).toEqual([

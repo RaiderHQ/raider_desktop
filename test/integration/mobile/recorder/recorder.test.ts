@@ -163,6 +163,15 @@ describe('starting', () => {
     expect(fake.sessions).toBe(1)
   })
 
+  it('opens the app on the simulator that was started', async () => {
+    await open('ios')
+    mocks.ready = { ready: true, udid: 'THE-SIMULATOR' }
+    await startPhoneRecording(project)
+    expect(fake.received[0].body).toMatchObject({
+      capabilities: { alwaysMatch: { 'appium:udid': 'THE-SIMULATOR' } }
+    })
+  })
+
   it('says when a project for both does not say which one', async () => {
     await open('ios')
     await writeFile(

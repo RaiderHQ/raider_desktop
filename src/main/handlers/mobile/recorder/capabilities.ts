@@ -65,7 +65,12 @@ export function passedOptions(capsText: string, block: DeviceBlock): Record<stri
 }
 
 export function recordingCapabilities(
-  { os, fields, passed }: { os: MobileOs; fields: DeviceFields; passed: Record<string, unknown> },
+  {
+    os,
+    fields,
+    passed,
+    udid
+  }: { os: MobileOs; fields: DeviceFields; passed: Record<string, unknown>; udid?: string },
   project: string,
   home: string
 ): Record<string, unknown> {
@@ -75,6 +80,9 @@ export function recordingCapabilities(
     automationName: DRIVER_NAMES[os],
     ...(deviceName && { deviceName }),
     ...(platformVersion && { platformVersion }),
+    // The very device that was started. Without it Appium takes any Android phone of that
+    // version that is connected, and the project's own could name a real iPhone
+    ...(udid && { udid }),
     // As the project's helper does with File.expand_path
     ...(app && { app: resolve(project, app.replace(/^~(?=\/)/, home)) }),
     ...STARTUP[os],
