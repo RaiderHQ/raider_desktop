@@ -163,7 +163,12 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
       >
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-neutral-md shrink-0">{chevronIcon}</span>
-          <span className="text-sm font-semibold text-neutral-dark truncate">{name}</span>
+          <span
+            title={name}
+            className={`text-sm font-semibold text-neutral-dark min-w-0 ${open ? 'break-words' : 'truncate'}`}
+          >
+            {name}
+          </span>
         </div>
         <div className="pl-4 shrink-0">{statusIcon}</div>
       </div>
