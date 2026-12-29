@@ -70,7 +70,7 @@ raider new "PROJECT_NAME" -p framework:FRAMEWORK automation:AUTOMATION [flags]
 | ------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | framework     | `rspec` (4.0 removed `cucumber`)   | `-p framework:VALUE`                                                                                   |
 | automation    | `selenium` (4.0 removed `watir`)   | `-p automation:VALUE`                                                                                  |
-| mobile        | `ios`, `android`, `cross_platform` | `-p automation:VALUE` (overrides automation; the desktop never sends it: it creates web projects only) |
+| mobile        | `ios`, `android`, `cross_platform` | `-p automation:VALUE` (a mobile project's automation; sent for Mobile app on the New project page)     |
 | ci            | `github` (default), `azure`        | `-p ci:VALUE`                                                                                          |
 | accessibility | boolean                            | `--accessibility`                                                                                      |
 
@@ -84,7 +84,7 @@ raider new "my_project" -p framework:rspec automation:selenium --accessibility
 
 - `--accessibility` only works when `-p` (parameters hash) is provided. Without `-p`, the gem enters interactive TTY mode and ignores other flags.
 - With `-p`, the gem does not run `bundle install`. Only the interactive menu path (`MenuGenerator#set_up_framework`) runs `cd PROJECT_NAME && gem install bundler && bundle install`. The desktop should verify the project directory exists after the command completes.
-- `accessibility` is only supported for web projects (selenium). It is silently ignored for mobile.
+- `accessibility` is only supported for web projects (selenium). It is silently ignored for mobile. The desktop sends neither it nor `ci` for a mobile project.
 - Invalid `framework`, `automation` or `ci` values make the gem exit non-zero with an error listing the allowed values.
 
 **Verify success:**
@@ -426,7 +426,7 @@ helper_path: 'custom/helpers'
 
 `config/config.yml` holds `platform` and `video`.
 
-Appium capabilities are stored separately in `config/capabilities.yml`. The desktop does not read or write it: mobile (Appium) projects are not supported in this version, and opening one shows a not-supported message.
+Appium capabilities are stored separately in `config/capabilities.yml`. The desktop edits `deviceName`, `platformVersion` and `app` there itself (`src/main/handlers/mobile/capabilitiesFile.ts`), one line at a time so that comments and order stay, and the `platform` line of `config/config.yml` for a cross-platform project. `raider u platform` is not used. Before a run, main checks that Appium answers on `127.0.0.1:4723` and that the app file exists (`src/main/handlers/mobile/checkMobileReady.ts`); with `TEST_ENV=browserstack` it checks nothing.
 
 ---
 
@@ -497,7 +497,7 @@ The gem auto-detects the project's automation type and framework by reading the 
 - `rspec` gem → rspec
 - `appium_lib`, `eyes_selenium` and `axe-core-*` gems are also mapped (`project_detector.rb`)
 
-If nothing matches, it warns and defaults to selenium + rspec. The desktop reads the Gemfile directly (`src/main/handlers/project/projectLayout.ts`): `appium_lib` → mobile (`unsupportedReason: 'mobile'`: not supported, nothing opens past the message, main refuses runs), `minitest` without `rspec` or `capybara` → not recordable, and the ruby_raider version from `Gemfile.lock` (`    ruby_raider (x.y.z)`) or the Gemfile pin → below 4 is not recordable or runnable (`unsupportedReason: 'gemTooOld'`).
+If nothing matches, it warns and defaults to selenium + rspec. The desktop reads the Gemfile directly (`src/main/handlers/project/projectLayout.ts`): `appium_lib` → mobile (`automation: 'appium'`, `unsupportedReason: 'mobile'`: opens and runs, not recordable), `minitest` without `rspec` or `capybara` → not recordable, and the ruby_raider version from `Gemfile.lock` (`    ruby_raider (x.y.z)`) or the Gemfile pin → below 4 is not recordable or runnable (`unsupportedReason: 'gemTooOld'`).
 
 ---
 
