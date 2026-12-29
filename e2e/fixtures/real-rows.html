@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Team and tasks</title>
+    <style>
+      body {
+        font: 15px sans-serif;
+        margin: 0;
+        padding: 16px;
+      }
+      td {
+        padding: 6px 10px;
+        border-bottom: 1px solid #ddd;
+      }
+      li {
+        padding: 6px 0;
+      }
+      button {
+        padding: 4px 10px;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        display: block;
+      }
+      /* Shows where the page was clicked */
+      .ring {
+        position: fixed;
+        width: 36px;
+        height: 36px;
+        margin: -18px 0 0 -18px;
+        border: 3px solid #d33;
+        border-radius: 50%;
+        box-sizing: border-box;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="order"></p>
+    <h2>Team</h2>
+    <table id="team"></table>
+    <p id="panel"></p>
+    <h2>Shopping</h2>
+    <ul id="shopping"></ul>
+    <script>
+      // The server fills this in, first to last or the other way around
+      const reversed = '%REVERSED%' === 'yes'
+      const inOrder = (rows) => (reversed ? rows.reverse() : rows)
+      // The server keeps what was done, so a test can tell which row was acted on
+      const did = (what) => fetch('/did?' + encodeURIComponent(what), { method: 'POST' })
+      const PENCIL =
+        '<svg viewBox="0 0 24 24"><path d="M2 17.5V22h4.5L18 10.5 13.5 6zM21 7.5a1.5 1.5 0 0 0 0-2.1L18.6 3a1.5 1.5 0 0 0-2.1 0L14.5 5 19 9.5z"/></svg>'
+      document.querySelector('#order').textContent = reversed
+        ? 'Listed from last to first'
+        : 'Listed from first to last'
+      const team = document.querySelector('#team')
+      const panel = document.querySelector('#panel')
+      const shopping = document.querySelector('#shopping')
+
+      for (const name of inOrder(['Adam', 'Ada', 'Grace'])) {
+        const row = team.insertRow()
+        row.id = name.toLowerCase()
+        row.innerHTML = `<td>${name}</td><td>${name.toLowerCase()}@example.com</td>
+          <td><button class="edit" aria-label="Edit">${PENCIL}</button></td>
+          <td><button class="remove">Remove</button></td>`
+        row.querySelector('.edit').onclick = () => {
+          did(`edit ${name}`)
+          panel.innerHTML = `Editing ${name} <button id="save">Save ${name}</button>`
+          panel.querySelector('button').onclick = () => {
+            did(`save ${name}`)
+            panel.textContent = `${name} saved`
+          }
+        }
+        row.querySelector('.remove').onclick = () => {
+          did(`remove ${name}`)
+          row.remove()
+          panel.textContent = `${name} removed`
+        }
+      }
+      for (const item of inOrder(['Milk', 'Bread', 'Apples'])) {
+        const li = document.createElement('li')
+        li.id = item.toLowerCase()
+        li.innerHTML = `${item} <button>Buy</button>`
+        li.querySelector('button').onclick = () => {
+          did(`buy ${item}`)
+          li.style.color = '#2a7'
+        }
+        shopping.append(li)
+      }
+      document.addEventListener('click', ({ clientX, clientY }) => {
+        const ring = document.createElement('div')
+        ring.className = 'ring'
+        ring.style.left = `${clientX}px`
+        ring.style.top = `${clientY}px`
+        document.body.append(ring)
+        setTimeout(() => ring.remove(), 900)
+      })
+    </script>
+  </body>
+</html>
