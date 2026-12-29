@@ -365,3 +365,19 @@ describe('writeRunOn', () => {
     expect(b.filter((line, i) => line !== a[i])).toEqual(['platform: android'])
   })
 })
+
+describe('an edit that would do something else', () => {
+  const edit = { deviceName: 'New phone' }
+
+  it('is refused when the value goes on over the next lines', () => {
+    const text = 'platformName: iOS\nappium:options:\n  deviceName:\n    iPhone\n    17\n'
+    expect(() => writeDeviceFields(text, 'top', edit)).toThrow(new DeviceFileError('value'))
+  })
+
+  it('is refused when a YAML parser reads another change than the one asked for', () => {
+    // The lines look like the settings, but they are the text of a note
+    const text =
+      "platformName: iOS\nnote: 'as in\nappium:options:\n  deviceName: iPhone 17\n  end'\n"
+    expect(() => writeDeviceFields(text, 'top', edit)).toThrow(new DeviceFileError('changed'))
+  })
+})
