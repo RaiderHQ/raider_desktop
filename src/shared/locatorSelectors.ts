@@ -172,28 +172,33 @@ const INNER_ROLES: Record<string, { kinds: string[]; byContent: boolean }> = {
 /** True for the roles a row step can look for inside its row. */
 export const isInnerRole = (role: string): boolean => Object.hasOwn(INNER_ROLES, role)
 
-function innerRoleXPath(role: string, name: string | undefined): string {
+// row is the XPath of the row, without the leading //
+function innerRoleXPath(row: string, role: string, name: string | undefined): string {
   const { kinds, byContent } = INNER_ROLES[role]
   const native = kinds.map((kind) => `self::${kind}`).join(' or ')
   const isRole = `(@role='${role}' or not(@role) and (${native}))`
-  if (name === undefined) return `//*[${isRole}]`
+  if (name === undefined) return `//${row}//*[${isRole}]`
   const n = xpathLiteral(name)
   const named = byContent
     ? `normalize-space()=${n} or @value=${n} or @alt=${n} or .//*[@alt=${n} or @aria-label=${n}]`
-    : `ancestor::label[normalize-space()=${n}] or @id=//label[normalize-space()=${n}]/@for or @placeholder=${n}`
-  return `//*[${isRole} and (${named} or @aria-label=${n} or @title=${n})]`
+    : `ancestor::label[normalize-space()=${n}] or @placeholder=${n}`
+  const inside = `//${row}//*[${isRole} and (${named} or @aria-label=${n} or @title=${n})]`
+  if (byContent) return inside
+  // From the label to its field, as in labelXPath: the other way round reads every label again
+  // for each field
+  return `${inside} | id(//label[normalize-space()=${n}]/@for)[${isRole} and ancestor::${row}]`
 }
 
-function innerXPath(inner: InnerLocator): string | null {
+function innerXPath(row: string, inner: InnerLocator): string | null {
   switch (inner.by) {
     case 'role':
-      return isInnerRole(inner.role) ? innerRoleXPath(inner.role, inner.name) : null
+      return isInnerRole(inner.role) ? innerRoleXPath(row, inner.role, inner.name) : null
     case 'testId':
       return TEST_ID_ATTRIBUTE_NAME.test(inner.attribute)
-        ? `//*[@${inner.attribute}=${xpathLiteral(inner.value)}]`
+        ? `//${row}//*[@${inner.attribute}=${xpathLiteral(inner.value)}]`
         : null
     case 'text':
-      return textXPath(inner.text)
+      return `//${row}${textXPath(inner.text)}`
   }
 }
 
@@ -209,8 +214,6 @@ export function withinXPath(container: RowContainer, inner: InnerLocator | null)
     ? `contains(translate(normalize-space(), ' \u00a0', ''), ${text})`
     : `contains(., ${text})`
   const tag = container.role === 'row' ? 'tr' : 'li'
-  const row = `//*[(self::${tag}[not(@role)] or @role='${container.role}') and ${holds}]`
-  if (inner === null) return row
-  const inside = innerXPath(inner)
-  return inside && row + inside
+  const row = `*[(self::${tag}[not(@role)] or @role='${container.role}') and ${holds}]`
+  return inner === null ? `//${row}` : innerXPath(row, inner)
 }

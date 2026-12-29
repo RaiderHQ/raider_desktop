@@ -28,7 +28,7 @@ import type { RecordingTarget } from '@foundation/Stores/recorderStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import { useRunStore } from '@foundation/Stores/runStore'
-import { buildAssertionStep, assertionModalType } from '@foundation/assertionStep'
+import { pendingAssertionStep, assertionModalType } from '@foundation/assertionStep'
 import { handleSaveResult } from '@foundation/saveResult'
 import { testKeyOf } from '@foundation/testKey'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
@@ -395,7 +395,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
   const saveAssertion = (expectedText: string): void => {
     const info = recording.assertionInfo
     if (info) {
-      const step = buildAssertionStep(info.pendingAssertion, info.element, expectedText)
+      const step = pendingAssertionStep(info, expectedText)
       updateActiveTest((p) => (p ? { ...p, steps: [...p.steps, step] } : null))
     }
     recording.setAssertionInfo(null)

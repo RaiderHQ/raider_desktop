@@ -20,7 +20,7 @@ import useRecorderStore from '@foundation/Stores/recorderStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { onMenuCommand } from '@foundation/menuCommands'
 import { useRunStore } from '@foundation/Stores/runStore'
-import { buildAssertionStep, assertionModalType } from '@foundation/assertionStep'
+import { pendingAssertionStep, assertionModalType } from '@foundation/assertionStep'
 import type { TestRow } from '@foundation/testKey'
 import type { CodeTestView } from '@shared/types/projectTest'
 import type { Step } from '@shared/types/step'
@@ -143,7 +143,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
   const saveAssertion = (expectedText: string): void => {
     const info = recording.assertionInfo
     if (info) {
-      const step = buildAssertionStep(info.pendingAssertion, info.element, expectedText)
+      const step = pendingAssertionStep(info, expectedText)
       updateActiveTest((p) => (p ? { ...p, steps: [...p.steps, step] } : null))
     }
     recording.setAssertionInfo(null)

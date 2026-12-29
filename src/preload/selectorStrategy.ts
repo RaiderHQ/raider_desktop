@@ -17,7 +17,7 @@ import {
   xpathLiteral
 } from '../shared/locatorSelectors'
 import { DEFAULT_SELECTOR_PRIORITY } from '../shared/selectorPriority'
-import { withinRow, type InnerKind } from './rowLocator'
+import { withinRow, type InnerKind, type RowPick } from './rowLocator'
 
 // The string builders moved to shared (the legacy parser synthesises the same fallbacks);
 // re-exported so the preload and tests keep importing them from here
@@ -304,6 +304,20 @@ function innerKinds(el: Element, priorities: string[], testIdAttribute: string):
   return kinds
 }
 
+/** How a row is looked for: null when there is none to use. */
+export type RowFinder = (el: Element, kinds: InnerKind[]) => RowPick | null
+
+export interface SelectorPick {
+  selector: string
+  strategy: Strategy | ''
+  locator?: Locator
+  /**
+   * The pick without rows, when the row pick finds the element by its own text: a check that
+   * the text becomes another one needs it.
+   */
+  plain?: { selector: string; strategy: Strategy; locator: Locator }
+}
+
 /**
  * The first candidate in priority order whose resolved Selenium form finds exactly this
  * element. Names other than the known ones are test-id attributes (e.g. data-cy). With
@@ -314,13 +328,18 @@ export function getPrioritizedSelector(
   el: Element,
   priorities: string[],
   testIdAttribute: string = DEFAULT_TEST_ID_ATTRIBUTE,
-  rowLocators = false
-): { selector: string; strategy: Strategy | ''; locator?: Locator } {
+  rowLocators: boolean | RowFinder = false
+): SelectorPick {
   if (!(el instanceof Element)) return { selector: '', strategy: '' }
-  const orRow = (pick: Candidate, above: string[]): Candidate => {
+  const orRow = (pick: Candidate, above: string[]): SelectorPick => {
     if (!rowLocators || !isWeakLocator(pick.locator)) return pick
     const semantic = above.some((p) => p !== 'id' && p !== 'css' && p !== 'xpath')
-    return (semantic && withinRow(el, innerKinds(el, above, testIdAttribute))) || pick
+    if (!semantic) return pick
+    const find = rowLocators === true ? withinRow : rowLocators
+    const row = find(el, innerKinds(el, above, testIdAttribute))
+    if (!row) return pick
+    const { selector, strategy, locator } = row
+    return { selector, strategy, locator, ...(row.readsText && { plain: pick }) }
   }
   for (const [i, priority] of priorities.entries()) {
     let pick: Candidate | null

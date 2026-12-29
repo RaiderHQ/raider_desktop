@@ -171,14 +171,23 @@ function locatorFrom(v: unknown): unknown {
   return out
 }
 
+const selectorFrom = (
+  d: Record<string, unknown>
+): { selector: string; strategy: string; locator: unknown } => ({
+  selector: capped(d.selector, 2000) ?? '',
+  strategy: capped(d.strategy, 32) ?? '',
+  locator: locatorFrom(d.locator)
+})
+
 /** Validates what the untrusted page sent for the assertion menu: strings only, each capped */
 export function assertionRequestFrom(data: unknown): AssertionMenuRequest | null {
   if (typeof data !== 'object' || data === null) return null
   const d = data as Record<string, unknown>
   return {
-    selector: capped(d.selector, 2000) ?? '',
-    strategy: capped(d.strategy, 32) ?? '',
-    locator: locatorFrom(d.locator),
+    ...selectorFrom(d),
+    ...(typeof d.plain === 'object' && d.plain !== null
+      ? { plain: selectorFrom(d.plain as Record<string, unknown>) }
+      : {}),
     ariaLabel: capped(d.ariaLabel, 200),
     placeholder: capped(d.placeholder, 200),
     // The full text, for an exact-text check; the pick path's `innerText` is only a label hint

@@ -12,6 +12,8 @@ export interface AssertionMenuRequest {
   strategy: string
   /** Semantic locator from the preload; kept only when it is well-formed */
   locator?: unknown
+  /** The pick without rows, when the row pick reads the element's own text */
+  plain?: { selector: string; strategy: string; locator?: unknown }
   ariaLabel?: string
   placeholder?: string
   /** The element's full text, for an exact-text check */
@@ -33,6 +35,7 @@ export function showAssertionContextMenu(
     selector,
     strategy,
     locator,
+    plain,
     ariaLabel,
     placeholder,
     elementText,
@@ -45,13 +48,10 @@ export function showAssertionContextMenu(
 ): void {
   if (!appState.mainWindow) return
 
-  const element =
-    toElementTarget(strategy, selector, {
-      innerText: labelText ?? elementText?.slice(0, 200),
-      ariaLabel,
-      placeholder,
-      locator
-    }) ?? undefined
+  const hints = { innerText: labelText ?? elementText?.slice(0, 200), ariaLabel, placeholder }
+  const element = toElementTarget(strategy, selector, { ...hints, locator }) ?? undefined
+  const plainElement =
+    plain && toElementTarget(plain.strategy, plain.selector, { ...hints, locator: plain.locator })
   const post = (message: AssertionMessage): void => {
     appState.mainWindow!.webContents.send('add-assertion-step', message)
   }
@@ -64,7 +64,15 @@ export function showAssertionContextMenu(
   }
   const ask = (kind: AssertKind, text: string, needsElement = true): void => {
     if (needsElement && !element) return
-    post({ pendingAssertion: kind, ...(needsElement ? { element } : {}), text })
+    post({
+      pendingAssertion: kind,
+      ...(needsElement ? { element } : {}),
+      // The expected text is still to come, and the app chooses between the two then
+      ...(plainElement && (kind === 'textEquals' || kind === 'textIncludes')
+        ? { plainElement }
+        : {}),
+      text
+    })
   }
 
   const isCheckable = inputType === 'checkbox' || inputType === 'radio'

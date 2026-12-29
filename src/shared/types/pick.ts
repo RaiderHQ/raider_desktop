@@ -5,6 +5,8 @@ export interface PickCandidate {
   selector: string
   strategy: string
   locator?: unknown
+  /** The pick without rows, when the row pick reads the element's own text */
+  plain?: unknown
   innerText?: string
   ariaLabel?: string
   placeholder?: string

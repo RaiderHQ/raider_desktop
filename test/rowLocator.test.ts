@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { DEFAULT_PRIORITIES, getPrioritizedSelector } from '../src/preload/selectorStrategy'
 import { looksVolatile } from '../src/preload/rowLocator'
+import { withinXPath } from '../src/shared/locatorSelectors'
 import { isLocator, type Locator } from '../src/shared/types/step'
 
 function found(xpath: string): Node[] {
@@ -164,6 +165,22 @@ describe('the text a row is known by', () => {
     expect(pick(q('tbody button'))).toEqual(row(name, remove))
   })
 
+  it('leaves out the part of a cell the target is in', () => {
+    table(
+      '<td>Ada <button>Follow</button></td><td>Paris</td>',
+      '<td>Grace <button>Follow</button></td><td>Paris</td>'
+    )
+    expect(pick(q('tbody button'))).toMatchObject(row('Ada', { name: 'Follow' }))
+  })
+
+  it('uses a cell around the target last when the rest is not one text', () => {
+    table(
+      '<td>Ada <button>Follow</button> Byron</td><td>Paris</td>',
+      '<td>Grace <button>Follow</button> Hopper</td><td>Rome</td>'
+    )
+    expect(pick(q('tbody button'))).toMatchObject(row('Paris', { name: 'Follow' }))
+  })
+
   it('is not taken from hidden markup', () => {
     only('<td><span style="display:none">Secret</span></td><td>Paris</td>')
     expect(pick(q('tbody button'))).toEqual(row('Paris', remove))
@@ -290,4 +307,56 @@ it('gives up on a page too big to look through, and still picks', () => {
   } finally {
     delete (document as { querySelectorAll?: unknown }).querySelectorAll
   }
+})
+
+describe('relative times', () => {
+  it.each([
+    'about 5 hours ago',
+    'in 3 days',
+    'updated 5 min ago',
+    'over 2 years ago',
+    'an hour ago'
+  ])('%s changes', (text) => expect(looksVolatile(text)).toBe(true))
+  it.each(['Chicago', 'Days in Rome', 'Room 3', 'Checked in', '3 day pass'])('%s stays', (text) =>
+    expect(looksVolatile(text)).toBe(false)
+  )
+})
+
+describe('the fallback of a named field in a row', () => {
+  it('finds a field by a label elsewhere, in that row only', () => {
+    document.body.innerHTML = `<label for="a">Qty</label><label for="b">Qty</label><table>
+      <tr><td>Ada</td><td><input id="a"></td></tr><tr><td>Grace</td><td><input id="b"></td></tr></table>`
+    const selector = withinXPath(
+      { role: 'row', text: 'Grace' },
+      { by: 'role', role: 'textbox', name: 'Qty' }
+    )!
+    expect(found(selector)).toEqual([q('#b')])
+    // Reading every label again for each field takes seconds on a big form
+    expect(selector).not.toContain('@id=//label')
+  })
+
+  it('reads the labels of a big form once', () => {
+    document.body.innerHTML = `<table><tr><td>Ada</td><td><label for="a">Qty</label><input id="a"><input></td></tr>
+      <tr><td>Grace</td><td><label for="b">Qty</label><input id="b"></td></tr></table>`
+    // Each field's own `labels` looks through the whole document
+    const labels = vi.spyOn(HTMLInputElement.prototype, 'labels', 'get')
+    expect(pick(q('#a'))).toMatchObject({ by: 'id' })
+    expect(pick(q('#a'), ['role', 'css'])).toEqual(
+      row('Ada', { by: 'role', role: 'textbox', name: 'Qty' })
+    )
+    const calls = labels.mock.calls.length
+    labels.mockRestore()
+    expect(calls).toBeLessThanOrEqual(2)
+  })
+
+  it('is given up after a few texts', () => {
+    const cells = Array.from({ length: 19 }, (_, i) => `<td>Col${i}q</td>`).join('')
+    document.body.innerHTML = `<table><tr>${cells}<td><label>Total<input></label><label style="display:none">Total<input></label><input></td></tr><tr><td><label>Total<input></label></td></tr></table>`
+    const evaluate = vi.spyOn(document, 'evaluate')
+    pick(q('input'))
+    const tried = evaluate.mock.calls.filter(([xpath]) => xpath.includes('Col'))
+    evaluate.mockRestore()
+    expect(tried.length).toBeGreaterThan(0)
+    expect(tried.length).toBeLessThanOrEqual(6)
+  })
 })

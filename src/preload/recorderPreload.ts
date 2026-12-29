@@ -3,12 +3,13 @@ import { ipcRenderer } from 'electron'
 import {
   DEFAULT_PRIORITIES,
   DEFAULT_TEST_ID_ATTRIBUTE,
-  getPrioritizedSelector as buildSelector,
+  getPrioritizedSelector,
   isRegion
 } from './selectorStrategy'
 import { fieldValue } from './secretField'
 import { assertionFields } from './assertionFields'
 import { installPickMode } from './pickMode'
+import { installFieldPicks } from './fieldPicks'
 
 // Events fired before the IPC call resolves use the defaults.
 let selectorPriorities: string[] = DEFAULT_PRIORITIES
@@ -35,10 +36,6 @@ ipcRenderer
     // keep defaults
   })
 
-function getPrioritizedSelector(el: Element): ReturnType<typeof buildSelector> {
-  return buildSelector(el, selectorPriorities, testIdAttribute, rowLocators)
-}
-
 // Fallbacks for naming an element when it has no visible text (e.g. inputs)
 function labelHints(el: Element): { ariaLabel?: string; placeholder?: string } {
   return {
@@ -53,11 +50,17 @@ const textOf = (el: Element): string =>
   isRegion(el) ? '' : ((el as HTMLElement).innerText || '').slice(0, 200)
 
 const pickMode = installPickMode(window, ipcRenderer.send.bind(ipcRenderer), (el) => ({
-  ...getPrioritizedSelector(el),
+  ...fieldPicks.pickNow(el),
   innerText: textOf(el),
   ...labelHints(el),
   ...assertionFields(el)
 }))
+// After pick mode's listeners, so a blocked event is not looked at
+const fieldPicks = installFieldPicks(
+  window,
+  (el, rows) => getPrioritizedSelector(el, selectorPriorities, testIdAttribute, rows),
+  () => rowLocators
+)
 ipcRenderer.on('recorder-pick-mode', (_event, on: unknown) => pickMode.setPicking(on === true))
 
 document.addEventListener(
@@ -66,7 +69,7 @@ document.addEventListener(
     const target = event.target as HTMLElement
     if (target.tagName === 'HTML') return
 
-    const { selector, strategy, locator } = getPrioritizedSelector(target)
+    const { selector, strategy, locator } = fieldPicks.pickFor(target)
     const rect = target.getBoundingClientRect()
     ipcRenderer.send('recorder-event', {
       action: 'click',
@@ -90,7 +93,8 @@ document.addEventListener(
   (event) => {
     const target = event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
-      const { selector, strategy, locator } = getPrioritizedSelector(target)
+      const { selector, strategy, locator } = fieldPicks.pickFor(target)
+      fieldPicks.recorded(target)
       const rect = target.getBoundingClientRect()
       ipcRenderer.send('recorder-event', {
         action: 'type',
@@ -127,7 +131,7 @@ document.addEventListener(
     if (recordableKeys.includes(key)) {
       const target = event.target as HTMLElement
       if (target) {
-        const { selector, strategy, locator } = getPrioritizedSelector(target)
+        const { selector, strategy, locator } = fieldPicks.pickFor(target)
         const rect = target.getBoundingClientRect()
         ipcRenderer.send('recorder-event', {
           action: 'sendKeys',
@@ -153,11 +157,12 @@ document.addEventListener(
     event.preventDefault()
     const target = event.target as HTMLElement
     if (target) {
-      const { selector, strategy, locator } = getPrioritizedSelector(target)
+      const { selector, strategy, locator, plain } = fieldPicks.pickNow(target)
       ipcRenderer.send('show-assertion-context-menu', {
         selector,
         strategy,
         locator,
+        plain,
         ...labelHints(target),
         ...assertionFields(target)
       })

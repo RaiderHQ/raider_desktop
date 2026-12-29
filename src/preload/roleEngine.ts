@@ -11,8 +11,12 @@ export class NotCovered extends Error {}
 const BUDGET = 300_000
 let left = BUDGET
 
+// The document's labels by their field, read once for each recorded event
+let labelsByField: Map<Element, Element[]> | null = null
+
 export const startWork = (): void => {
   left = BUDGET
+  labelsByField = null
 }
 export function spend(elements: number): void {
   left -= elements
@@ -153,8 +157,11 @@ const spaced = (text: string, { display }: CSSStyleDeclaration): string =>
 const selectedText = (select: HTMLSelectElement): string =>
   Array.from(select.selectedOptions, (option) => option.textContent).join(' ')
 
-/** The text a person sees in el (the engine's shownText); values typed into fields are not text. */
-export function shownText(el: Element, style = getComputedStyle(el)): string {
+/**
+ * The text a person sees in el (the engine's shownText); values typed into fields are not text.
+ * `skip` is left out.
+ */
+export function shownText(el: Element, style = getComputedStyle(el), skip?: Element): string {
   spend(1)
   if (el.localName === 'br') return ' '
   if (NO_TEXT.has(el.localName)) return ''
@@ -179,9 +186,10 @@ export function shownText(el: Element, style = getComputedStyle(el)): string {
       if (seen) out += node.nodeValue
     } else if (node.nodeType === Node.ELEMENT_NODE) {
       const child = node as Element
+      if (child === skip) continue
       const childStyle = getComputedStyle(child)
       if (ariaHidden(child) || childStyle.display === 'none') continue
-      out += spaced(shownText(child, childStyle), childStyle)
+      out += spaced(shownText(child, childStyle, skip), childStyle)
     }
   }
   return out
@@ -206,6 +214,22 @@ const NOT_COVERED =
   '[aria-labelledby], input, select, textarea, table, fieldset, figure, [role="textbox"], ' +
   '[role="combobox"], [role="listbox"], [role="slider"], [role="spinbutton"]'
 
+/** `el.labels`, which looks through the whole document again for each new field. */
+function labelsOf(el: Element): Element[] {
+  if (!('labels' in el)) return []
+  if (el.getRootNode() !== document) return Array.from((el as HTMLInputElement).labels ?? [])
+  if (!labelsByField) {
+    labelsByField = new Map()
+    const all = document.querySelectorAll('label')
+    spend(all.length)
+    for (const label of Array.from(all)) {
+      const field = label.control
+      if (field) labelsByField.set(field, [...(labelsByField.get(field) ?? []), label])
+    }
+  }
+  return labelsByField.get(el) ?? []
+}
+
 function nameOf(el: Element, top: boolean, skip?: Element): string {
   spend(1)
   if (top ? isHidden(el) : hiddenSelf(el, getComputedStyle(el))) return ''
@@ -216,12 +240,13 @@ function nameOf(el: Element, top: boolean, skip?: Element): string {
   if (label && normalize(label)) return label
   const type = el.localName === 'input' ? (el as HTMLInputElement).type : ''
   if (/^(button|submit|reset)$/.test(type)) return (el as HTMLInputElement).value
-  const { labels } = el as HTMLInputElement
   let text = ''
   if (el.localName === 'img' || el.localName === 'area' || type === 'image') {
     text = el.getAttribute('alt') ?? ''
-  } else if (labels) {
-    text = Array.from(labels, (l) => childrenName(l, el)).join(' ')
+  } else {
+    text = labelsOf(el)
+      .map((l) => childrenName(l, el))
+      .join(' ')
   }
   if (normalize(text)) return text
   if (!top || NAMED_BY_CONTENT.includes(roleInPage(el) ?? '')) {
@@ -244,3 +269,9 @@ export function nameInPage(el: Element): string | null {
     throw error
   }
 }
+
+/** Whether the text in el is its name, so another text would be another name. */
+export const namedByContent = (el: Element): boolean =>
+  !normalize(el.getAttribute('aria-label') ?? '') &&
+  normalize(childrenName(el)) !== '' &&
+  normalize(childrenName(el)) === nameInPage(el)
