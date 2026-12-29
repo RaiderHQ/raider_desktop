@@ -59,11 +59,15 @@ const RESULTS_REPORT_REL = 'raider-results/index.html'
 
 // What a 4.1 ruby_raider (no `schedule` command) prints
 const NO_SCHEDULE_COMMAND = /Could not find command "schedule"/
+// What bundler prints when packages the project needs aren't installed
+const PACKAGES_MISSING = [
+  /Could not find .+ in (?:locally installed gems|any of the sources)/,
+  /Install missing gem executables with/
+]
 // What bundler / ruby print when the project's bundle can't load ruby_raider at all
 const GEM_CANT_LOAD = [
   /bundler: (?:failed to load command|command not found): raider/,
   /Could not find (?:gem )?['"]?ruby_raider/,
-  /Could not find .+ in (?:locally installed gems|any of the sources)/,
   /Could not locate Gemfile/,
   /Bundler::GemNotFound|Gem::MissingSpecError|Gem::LoadError/,
   /cannot load such file/,
@@ -100,6 +104,9 @@ export function cliError(result: Extract<GemCliResult, { ok: false }>): GemCliEr
   if (result.error === 'refused') {
     const stderr = result.stderr ?? result.message ?? ''
     if (NO_SCHEDULE_COMMAND.test(stderr)) return { error: 'needs42' }
+    if (PACKAGES_MISSING.some((pattern) => pattern.test(stderr))) {
+      return { error: 'packagesMissing' }
+    }
     if (GEM_CANT_LOAD.some((pattern) => pattern.test(stderr))) return { error: 'rubyCantRun' }
   }
   return result.message === undefined

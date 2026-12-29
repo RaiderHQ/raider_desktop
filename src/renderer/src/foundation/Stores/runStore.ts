@@ -88,6 +88,7 @@ type StartOutcome = 'started' | 'asked' | 'busy' | 'error'
 const SCHEDULE_ERRORS: Record<string, string> = {
   needs42: 'schedules.errors.needs42',
   rubyCantRun: 'schedules.errors.rubyCantRun',
+  packagesMissing: 'schedules.errors.packagesMissing',
   ruby: 'schedules.noRuby',
   runningWriteFailed: 'schedules.errors.runningWrite'
 }

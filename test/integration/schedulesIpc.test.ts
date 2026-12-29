@@ -528,15 +528,24 @@ describe('refusals', () => {
 
   it.each([
     'bundler: failed to load command: raider (/x/bin/raider)\n/x/lib/a.rb:1: in `require`\n  from y',
-    'Could not find ruby_raider-4.2.0 in locally installed gems\nRun `bundle install` to install missing gems.',
-    'Could not find nokogiri-1.16.0 in locally installed gems\nRun `bundle install` to install missing gems.',
-    "Could not find gem 'selenium-webdriver' in any of the sources.",
     'Could not locate Gemfile or .bundle/ directory',
     "/x/kernel_require.rb:136:in `require': cannot load such file -- ruby_raider (LoadError)\n\tfrom /x/y.rb:2",
     'Your Ruby version is 3.1.0, but your Gemfile specified >= 3.2'
   ])('maps a gem that cannot load to rubyCantRun: %j', async (stderr) => {
     deps.runGemCli.mockResolvedValue({ ...refused(stderr), exitCode: 1 })
     expect(await call('add-schedule', RUBY, REQUEST)).toEqual({ error: 'rubyCantRun' })
+  })
+
+  it.each([
+    'Could not find ruby_raider-4.2.0 in locally installed gems\nRun `bundle install` to install missing gems.',
+    'Could not find nokogiri-1.16.0 in locally installed gems\nRun `bundle install` to install missing gems.',
+    // Bundler 2.6 puts the same behind its first line
+    "bundler: failed to load command: raider (/x/bin/raider)\n/x/definition.rb:691:in 'Bundler::Definition#materialize': Could not find rainbow-3.1.1 in locally installed gems (Bundler::GemNotFound)",
+    'bundler: command not found: raider\nInstall missing gem executables with `bundle install`',
+    "Could not find gem 'selenium-webdriver' in any of the sources."
+  ])('says that packages are missing: %j', async (stderr) => {
+    deps.runGemCli.mockResolvedValue({ ...refused(stderr), exitCode: 1 })
+    expect(await call('list-schedules', RUBY)).toEqual({ error: 'packagesMissing' })
   })
 
   it('passes ruby, timeout and gem-output through as codes', async () => {

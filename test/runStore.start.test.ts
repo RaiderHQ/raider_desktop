@@ -321,6 +321,7 @@ describe('runStore.startSchedule', () => {
     [{ error: 'runningWriteFailed' }, 'error', 'schedules.errors.runningWrite'],
     [{ error: 'needs42' }, 'error', 'schedules.errors.needs42'],
     [{ error: 'rubyCantRun' }, 'error', 'schedules.errors.rubyCantRun'],
+    [{ error: 'packagesMissing' }, 'error', 'schedules.errors.packagesMissing'],
     [{ error: 'ruby' }, 'error', 'schedules.noRuby'],
     [{ error: 'refused', message: 'Invalid tag: x' }, 'error', 'Invalid tag: x'],
     [{ error: 'timeout' }, 'error', 'schedules.cliFailed']

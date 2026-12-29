@@ -279,6 +279,11 @@ describe('gemEnv', () => {
     })
   })
 
+  it("turns off Bundler's own installing, whatever the shell says", () => {
+    expect(gemEnv(RUBY, base).BUNDLE_AUTO_INSTALL).toBe('false')
+    expect(gemEnv(RUBY, { ...base, BUNDLE_AUTO_INSTALL: 'true' }).BUNDLE_AUTO_INSTALL).toBe('false')
+  })
+
   it('falls back to a UTF-8 LANG', () => {
     expect(gemEnv(RUBY, base).LANG).toBe('en_US.UTF-8')
     expect(gemEnv(RUBY, { ...base, LANG: 'de_DE.UTF-8' }).LANG).toBe('de_DE.UTF-8')

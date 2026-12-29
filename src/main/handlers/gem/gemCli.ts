@@ -87,11 +87,13 @@ const defaultDeps: GemCliDeps = {
 /**
  * The environment of a gem call: the app's own, with the selected ruby's folder first on
  * PATH and no node_modules/.bin. GEM_HOME / GEM_PATH stay (the gem copies them into the OS
- * schedule entry); BUNDLE_GEMFILE goes (the project's Gemfile is found from cwd).
+ * schedule entry); BUNDLE_GEMFILE goes (the project's Gemfile is found from cwd). Bundler's
+ * auto_install is off: opening a page must not install what its command lacks.
  */
 export function gemEnv(absRuby: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base }
   delete env.BUNDLE_GEMFILE
+  env.BUNDLE_AUTO_INSTALL = 'false'
   const rest = cleanPath(base.PATH)
   env.PATH = rest ? `${path.dirname(absRuby)}${path.delimiter}${rest}` : path.dirname(absRuby)
   return ensureUtf8Locale(env)

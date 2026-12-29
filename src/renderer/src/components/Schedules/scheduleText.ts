@@ -111,6 +111,8 @@ export function scheduleErrorText(t: T, error: GemCliError): string {
       return t('schedules.errors.needs42')
     case 'rubyCantRun':
       return t('schedules.errors.rubyCantRun')
+    case 'packagesMissing':
+      return t('schedules.errors.packagesMissing')
     case 'noReport':
       return t('schedules.errors.noReport')
     case 'ruby':

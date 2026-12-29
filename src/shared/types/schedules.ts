@@ -103,8 +103,8 @@ export interface ScheduleChangeResult {
 
 /**
  * Why a schedules call failed. The renderer maps codes to copy: `needs42` →
- * schedules.errors.needs42, `rubyCantRun` → schedules.errors.rubyCantRun, `noReport` →
- * schedules.errors.noReport, `ruby` → schedules.noRuby; `refused` carries the gem's own
+ * schedules.errors.needs42, `rubyCantRun` → schedules.errors.rubyCantRun, `packagesMissing`
+ * → schedules.errors.packagesMissing, `noReport` → schedules.errors.noReport, `ruby` → schedules.noRuby; `refused` carries the gem's own
  * one-line message; anything else without a message → schedules.cliFailed.
  */
 export type GemCliError = {
@@ -118,6 +118,7 @@ export type GemCliError = {
     | 'unsupported'
     | 'needs42'
     | 'rubyCantRun'
+    | 'packagesMissing'
     | 'noReport'
     | 'open-failed'
   message?: string
