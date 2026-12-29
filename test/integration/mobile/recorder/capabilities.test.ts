@@ -23,8 +23,8 @@ describe('passedOptions', () => {
       bundleId: 'com.shop.app',
       appPackage: 'com.shop',
       appActivity: '.MainActivity',
-      appWaitPackage: 'com.shop.login',
-      appWaitActivity: 'com.shop/.Outer$Splash'
+      appWaitPackage: 'com.shop.login,com.shop',
+      appWaitActivity: 'com.shop/.Outer$Splash,com.shop.*'
     }
     const others = {
       // Programs and files on this computer, other servers, more apps
@@ -47,6 +47,8 @@ describe('passedOptions', () => {
       expect(options(`appActivity: ${JSON.stringify(value)}`)).toEqual({})
       expect(options(`appWaitActivity: ${JSON.stringify(value)}`)).toEqual({})
     }
+    // Only what the app waits for can be several
+    expect(options('appActivity: "*"\nappPackage: com.a,com.b')).toEqual({})
     expect(options(`appActivity: ${'x'.repeat(200)}`)).toHaveProperty('appActivity')
   })
 

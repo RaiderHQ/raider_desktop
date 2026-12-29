@@ -60,6 +60,8 @@ export type MobileHint =
   | 'keyboard'
   | 'noText'
   | 'notScrollable'
+  /** Android's keyboard can't be closed, and the swipe would go across it */
+  | 'keyboardOpen'
   /** Only the picture could be read, not what is on it */
   | 'unreadable'
   | 'failed'

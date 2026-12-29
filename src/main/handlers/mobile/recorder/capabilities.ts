@@ -25,6 +25,9 @@ const PASSED: Record<string, 'boolean' | 'string'> = {
   appWaitActivity: 'string'
 }
 const PLAIN = /^[\w.:/$-]{1,200}$/
+// These can say several, and * for any part of a name
+const SEVERAL = ['appWaitPackage', 'appWaitActivity']
+const PLAIN_SEVERAL = /^[\w.:/$*,-]{1,200}$/
 
 const DRIVER_NAMES: Record<MobileOs, string> = { ios: 'XCUITest', android: 'UiAutomator2' }
 
@@ -59,7 +62,8 @@ export function passedOptions(capsText: string, block: DeviceBlock): Record<stri
     Object.entries(PASSED).flatMap(([name, type]) => {
       const value = options[name]
       if (typeof value !== type) return []
-      return typeof value === 'string' && !PLAIN.test(value) ? [] : [[name, value]]
+      const plain = SEVERAL.includes(name) ? PLAIN_SEVERAL : PLAIN
+      return typeof value === 'string' && !plain.test(value) ? [] : [[name, value]]
     })
   )
 }

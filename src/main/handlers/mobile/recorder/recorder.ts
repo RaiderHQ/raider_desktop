@@ -60,6 +60,8 @@ interface Recording {
   /** The swipes since the last other step, and the screen before them */
   swipes: Swiped[]
   beforeSwipes: ScreenTree | null
+  /** A keyboard was closed for a swipe that isn't recorded yet: the next one has to say so */
+  closedKeyboard: boolean
   /** What the running action has recorded, or the last one did */
   action: { said: PhoneRecorded[]; recorded: Promise<void>; end: () => void } | null
   replay: AbortController | null
@@ -237,6 +239,7 @@ export async function startPhoneRecording(
       readable: true,
       swipes: [],
       beforeSwipes: null,
+      closedKeyboard: false,
       action: null,
       replay: null
     }
@@ -450,32 +453,50 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   return {}
 }
 
+/** A keyboard takes the lower half of the screen at most, or nearly all of one on its side */
+const mayMeetKeyboard = ({ rect }: TreeNode, { width, height }: ScreenTree): boolean =>
+  width > height || rect.y + rect.height > height / 2
+
 async function swipe(
   recording: Recording,
   { fromX, fromY, toX, toY }: Extract<MobileAction, { kind: 'swipe' }>
 ): Promise<MobileActionResult> {
-  const { phone, tree } = recording
-  const { os } = tree
+  const { phone } = recording
+  const { os } = phone
   const [across, down] = [toX - fromX, toY - fromY]
   const vertical = Math.abs(down) >= Math.abs(across)
   const direction = vertical ? (down < 0 ? 'up' : 'down') : across < 0 ? 'left' : 'right'
-  const under = elementAt(
-    tree.nodes.filter(({ scrollable }) => scrollable),
-    fromX,
-    fromY,
-    'tap'
-  )
-  if (under && isInWebView(under)) return { hint: 'webView' }
-  // An Android swipe without an element starts at the screen's edge, which leaves the app
-  if (!under && os === 'android') return { hint: 'notScrollable' }
+  const listUnder = (): { under: TreeNode | null; hint?: MobileHint } => {
+    const lists = recording.tree.nodes.filter(({ scrollable }) => scrollable)
+    const under = elementAt(lists, fromX, fromY, 'tap')
+    if (under && isInWebView(under)) return { under, hint: 'webView' }
+    // An Android swipe without an element starts at the screen's edge, which leaves the app
+    return { under, ...(!under && os === 'android' && { hint: 'notScrollable' }) }
+  }
+  let { under, hint } = listUnder()
+  if (hint) return { hint }
+  // The swiped element goes on behind the keyboard, and Android would swipe across the keys
+  const keyboard = os === 'android' ? await phone.hideKeyboard() : 'none'
+  if (keyboard === 'stuck' && under && mayMeetKeyboard(under, recording.tree)) {
+    return { hint: 'keyboardOpen' }
+  }
+  if (keyboard === 'closed') {
+    recording.closedKeyboard = true
+    // Closing it moves things, and gives lists back their place
+    await readScreen(recording)
+    if (current !== recording) return {}
+    ;({ under, hint } = listUnder())
+    if (hint) return { hint }
+  }
+  const { tree } = recording
   const located = under && (await locate(tree, under, phone))
   if (under && !located) {
     await readScreen(recording)
     return { hint: 'changed' }
   }
-  // The swiped element goes on behind the keyboard, and Android would swipe across the keys
-  const closesKeyboard = os === 'android' && (await phone.hideKeyboard())
   await phone.swipe(direction, located?.element ?? null)
+  const closesKeyboard = recording.closedKeyboard
+  recording.closedKeyboard = false
   const step: Step = {
     id: randomUUID(),
     kind: 'swipe',

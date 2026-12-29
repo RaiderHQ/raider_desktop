@@ -82,6 +82,13 @@ export async function replayOnPhone(
     )
   }
 
+  /** Before a swipe, which would type on the keys. It could be closed when this was recorded. */
+  const closeKeyboard = async (): Promise<void> => {
+    if ((await phone.hideKeyboard()) === 'stuck') {
+      throw new StepFailed(englishText('recorder.step.keyboardOpen'))
+    }
+  }
+
   /** False for a step that can't be run here */
   const run = async (step: Step): Promise<boolean> => {
     switch (step.kind) {
@@ -105,11 +112,11 @@ export async function replayOnPhone(
         return true
       }
       case 'swipe':
-        if (step.closesKeyboard) await phone.hideKeyboard()
+        if (step.closesKeyboard) await closeKeyboard()
         await phone.swipe(step.direction, step.element ? await ready(step.element) : null)
         return true
       case 'scrollTo':
-        if (step.closesKeyboard) await phone.hideKeyboard()
+        if (step.closesKeyboard) await closeKeyboard()
         await phone.scrollTo(step.element, step.container)
         return true
       case 'back':

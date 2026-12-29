@@ -169,9 +169,14 @@ export class Phone implements LivePhone {
     await this.send('POST', this.element(id, '/value'), { text }, { sensitive: true })
   }
 
-  /** Android only: whether a keyboard was open. It is closed then. */
-  async hideKeyboard(): Promise<boolean> {
-    return (await this.run('mobile: hideKeyboard', {})) === true
+  /** Android only: closes the keyboard, if one is open. 'stuck' when it stays open. */
+  async hideKeyboard(): Promise<'closed' | 'none' | 'stuck'> {
+    try {
+      return (await this.run('mobile: hideKeyboard', {})) === true ? 'closed' : 'none'
+    } catch (error) {
+      if (!(error instanceof WebDriverError) || isOver(error)) throw error
+      return 'stuck'
+    }
   }
 
   async swipe(direction: MobileDirection, element: string | null): Promise<void> {

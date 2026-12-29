@@ -80,6 +80,13 @@ const screen = (): MobileScreen => {
   const screens = sent<MobileEvent>('mobile-event').filter((e) => e.type === 'screen')
   return (screens.at(-1) as { screen: MobileScreen }).screen
 }
+/** A picture of which only the size is real: `width` tells it from another */
+const png = (width: number): string => {
+  const bytes = Buffer.alloc(24)
+  bytes.writeUInt32BE(width, 16)
+  bytes.writeUInt32BE(1, 20)
+  return bytes.toString('base64')
+}
 const steps = (): Step[] => sent<Step>('new-recorded-step')
 const act = async (action: MobileAction): Promise<MobileActionResult> => {
   const { revision, ...result } = await actOnPhone(screen().revision, action)
@@ -449,6 +456,41 @@ describe('a screen that is hard to read', () => {
     expect(steps()).toMatchObject([{ element: { locator: { value: 'product-item-1' } } }])
   })
 
+  it('takes a new picture each time it looks again, and shows the last one', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    const screens = [fixture('ios-login'), fixture('ios-login-typed'), fixture('ios-catalog')]
+    let looked = 0
+    let pictures = 0
+    fake.answer = ({ path }): unknown => {
+      if (path === '/source') return screens[Math.min(looked++, 2)]
+      return path === '/screenshot' ? png(++pictures) : undefined
+    }
+    await act({ kind: 'refresh' })
+    expect(pictures).toBe(3)
+    expect(screen().image).toContain(png(3))
+  })
+
+  it('shows a screen that never stays the same after a few seconds', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    let now = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    let looked = 0
+    fake.answer = ({ path }): unknown => {
+      if (path !== '/source') return undefined
+      now += 2000
+      return fixture('ios-login').replace('<XCUIElementTypeApplication', `$& i="${++looked}"`)
+    }
+    try {
+      expect(await act({ kind: 'refresh' })).toEqual({})
+    } finally {
+      clock.mockRestore()
+    }
+    expect(looked).toBe(3)
+    expect(screen().elements.length).toBeGreaterThan(0)
+  })
+
   it('takes no tap for the app itself', async () => {
     await open('ios')
     await startPhoneRecording(project)
@@ -645,6 +687,76 @@ describe('on Android', () => {
       'mobile: hideKeyboard',
       'mobile: scroll'
     ])
+  })
+
+  describe('with a keyboard open', () => {
+    /** What the phone does for each script; without an entry, what the fake does */
+    const answers = (scripts: Record<string, () => unknown>): string[] => {
+      const done: string[] = []
+      fake.answer = ({ body }): unknown => {
+        if (typeof body.script !== 'string') return undefined
+        done.push(body.script)
+        return scripts[body.script]?.()
+      }
+      return done
+    }
+
+    it('remembers that it closed one when the swipe then failed', async () => {
+      await openLists()
+      let closed = false
+      let failed = false
+      answers({
+        'mobile: hideKeyboard': () => !closed && (closed = true),
+        'mobile: swipeGesture': () => {
+          if (failed) return null
+          failed = true
+          throw new NotFound('unknown error')
+        }
+      })
+      expect(await swipeAt(1700)).toEqual({ hint: 'failed' })
+      expect(steps()).toEqual([])
+      await swipeAt(1700)
+      await swipeAt(1700)
+      const [first, second] = steps()
+      expect(first).toMatchObject({ kind: 'swipe', closesKeyboard: true })
+      expect(second).not.toHaveProperty('closesKeyboard')
+    })
+
+    it('looks for the list where it is once the keyboard is closed', async () => {
+      await openLists()
+      fake.show(lists('').replace('[0,1000][1000,2000]', '[0,1000][1000,1300]'))
+      await act({ kind: 'refresh' })
+      answers({
+        'mobile: hideKeyboard': () => {
+          fake.show(lists(''))
+          return true
+        }
+      })
+      expect(await swipeAt(1200)).toEqual({})
+      expect(steps()).toMatchObject([{ kind: 'swipe', element: { locator: { value: 'second' } } }])
+    })
+
+    it('swipes only above one that cannot be closed, and says why not elsewhere', async () => {
+      await openLists('resource-id="first"')
+      const done = answers({
+        'mobile: hideKeyboard': () => {
+          throw new Error('The software keyboard cannot be hidden')
+        }
+      })
+      expect(await swipeAt(1700)).toEqual({ hint: 'keyboardOpen' })
+      expect(done).toEqual(['mobile: hideKeyboard'])
+      expect(await swipeAt(800)).toEqual({})
+      expect(steps()).toHaveLength(1)
+      expect(steps()[0]).not.toHaveProperty('closesKeyboard')
+      // Running the steps again stops rather than types
+      const step = { ...steps()[0], closesKeyboard: true }
+      done.length = 0
+      expect(await replayStepsOnPhone([step])).toMatchObject({
+        success: false,
+        error: expect.stringContaining("couldn't close the phone's keyboard")
+      })
+      expect(done).toEqual(['mobile: hideKeyboard'])
+    })
   })
 
   it('swipes sideways, in the direction the finger went', async () => {
