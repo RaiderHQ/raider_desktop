@@ -1,5 +1,7 @@
 import { mayBeShown, readFound, type FoundText, type ShownText } from './foundText'
 import { isSecretStep, isValidSecretName, secretNameOf, withSecretNames } from './secretSteps'
+import { TEXT_INPUT } from './locatorSelectors'
+import { isSameField, type FieldNames } from './sameField'
 import type { ElementTarget, Locator, Step } from './types/step'
 
 const CONTENT_CHECKS = ['textEquals', 'textIncludes', 'valueEquals']
@@ -15,9 +17,10 @@ const findsBy = (locator: Locator | undefined): string | null => {
   return JSON.stringify(parts.sort(([a], [b]) => a.localeCompare(b)))
 }
 
-const isSameElement = (a: ElementTarget, b: ElementTarget): boolean =>
-  (a.strategy === b.strategy && a.value === b.value) ||
-  (findsBy(a.locator) !== null && findsBy(a.locator) === findsBy(b.locator))
+/** The recorder writes the selector for the other locators itself: it lists every text field */
+const saysPassword = ({ value, locator }: ElementTarget): boolean =>
+  (!locator || locator.by === 'css' || locator.by === 'xpath') &&
+  PASSWORD_SELECTOR.test(value.replaceAll(TEXT_INPUT, ''))
 
 /**
  * What a value check keeps to say that its field is no password. It holds how the field is found,
@@ -30,14 +33,47 @@ export const fieldNote = ({ strategy, value, locator }: ElementTarget): string =
 export const isContentCheck = (step: Step): boolean =>
   step.kind === 'assert' && CONTENT_CHECKS.includes(step.check)
 
+// The id or name of the element itself, not of what it is in: a place, a type or a class can be
+// that of the next field too
+const NAMES_FIELD = /#|[[@](?:id|name|aria-label|data-[\w-]+)=/
+
+/** Whether another field could be found that way as well, on the next page or step of a form */
+function saysLittle({ strategy, value, locator, label }: ElementTarget): boolean {
+  if (!locator || locator.by === 'css' || locator.by === 'xpath') {
+    const last = value.replace(/"[^"]*"|'[^']*'/g, '""').split(/[\s>/]+/)
+    return ['css', 'xpath'].includes(strategy) && !NAMES_FIELD.test(last[last.length - 1])
+  }
+  if (locator.by === 'testId') return locator.attribute === 'placeholder'
+  // A field without a label is named by its placeholder, and so is its step
+  return locator.by === 'role' && locator.nameFrom === 'other' && locator.name === label
+}
+
+/** What a field can be known by again, though it is found another way once it shows its password */
+export function signsOf(target: ElementTarget): FieldNames[] {
+  const { strategy, value, locator, label, os } = target
+  // Two screens of an app can have different fields in one place
+  const isPlace = !!os && (!locator || locator.by === 'xpath')
+  if (isPlace) return label ? [{ place: JSON.stringify([value, label]) }] : []
+  if (!os && saysLittle(target)) return []
+  const found = findsBy(locator)
+  const called: FieldNames = label ? { called: label } : {}
+  return [
+    ...(os ? [] : [{ selector: `${strategy} ${value}`, ...called }]),
+    ...(found ? [{ found, ...called }] : [])
+  ]
+}
+
+const isSameTarget = (a: ElementTarget, b: ElementTarget): boolean =>
+  signsOf(a).some((names) => signsOf(b).some((others) => isSameField(names, others)))
+
 /** Whether the step is known to be about a password field: the test types a password there. */
 export function isAboutSecret(step: Step, steps: Step[]): boolean {
   if (isSecretStep(step)) return true
   const element = 'element' in step ? step.element : undefined
   if (!element) return false
   return (
-    PASSWORD_SELECTOR.test(element.value) ||
-    steps.some((other) => isSecretStep(other) && isSameElement(other.element, element))
+    saysPassword(element) ||
+    steps.some((other) => isSecretStep(other) && isSameTarget(other.element, element))
   )
 }
 
@@ -57,15 +93,6 @@ export function saysExpected(found: FoundText, expected: string, isPart: boolean
   return isPart ? text.includes(expected) : text === expected
 }
 
-/** What a field can be known by again, though it is found another way once it shows its password */
-export const signsOf = ({ strategy, value, locator, label, os }: ElementTarget): string[] => {
-  const found = findsBy(locator)
-  // Two screens of an app can have different fields in one place
-  const isPlace = !!os && (!locator || locator.by === 'xpath')
-  if (isPlace) return label ? [JSON.stringify([value, label])] : []
-  return [...(os ? [] : [`${strategy} ${value}`]), ...(found ? [found] : [])]
-}
-
 // A shorter password, such as "test", is also part of many ordinary words
 const MIN_PART = 8
 
@@ -74,7 +101,7 @@ const MIN_PART = 8
  * typed. It is in memory only, never saved, logged or sent anywhere, and gone with the recording.
  */
 export class KnownSecrets {
-  private readonly signs = new Set<string>()
+  private readonly fields = new Map<string, FieldNames>()
   private readonly secrets = new Set<string>()
   private readonly plain = new Set<string>()
 
@@ -90,8 +117,8 @@ export class KnownSecrets {
     }
   }
 
-  addField(signs: string[], typed?: string): void {
-    signs.forEach((sign) => this.signs.add(sign))
+  addField(signs: FieldNames[], typed?: string): void {
+    for (const names of signs) this.fields.set(JSON.stringify(names), names)
     if (typed) this.secrets.add(typed)
   }
 
@@ -100,8 +127,9 @@ export class KnownSecrets {
     this.plain.add(text)
   }
 
-  isField(signs: string[]): boolean {
-    return signs.some((sign) => this.signs.has(sign))
+  isField(signs: FieldNames[]): boolean {
+    const fields = [...this.fields.values()]
+    return signs.some((names) => fields.some((field) => isSameField(field, names)))
   }
 
   /**

@@ -6,6 +6,7 @@ import type { MobileOs } from '@shared/types/mobile'
 import type { Rect } from '../../../../shared/types/mobileScreen'
 import type { ElementTarget, Locator } from '../../../../shared/types/step'
 import { mobileQuery, type MobileQuery } from '../../../../shared/mobileLocators'
+import { ownNames, type FieldNames } from '../../../../shared/sameField'
 import { shortenName } from '../../../../shared/shortenName'
 import { xpathLiteral } from '../../../../shared/locatorSelectors'
 import { ancestors, type ScreenTree, type TreeNode } from './tree'
@@ -169,44 +170,28 @@ export function nameOf(node: TreeNode): string {
 }
 
 /** What a field is called, by the app or in it */
-const namesOf = ({ accessibilityId, resourceId, label, attributes }: TreeNode): string[] =>
-  [
+function namesOf({ accessibilityId, resourceId, label, attributes }: TreeNode): FieldNames {
+  const placeholder = attributes.placeholderValue || attributes.hint
+  const names = {
     // An iPhone can give a field without an id its content as one
-    accessibilityId !== attributes.value && accessibilityId,
+    accessibilityId: accessibilityId !== attributes.value && accessibilityId,
     resourceId,
-    label,
-    attributes.placeholderValue,
-    attributes.hint
-  ].filter((name): name is string => !!name)
+    // Android has no label for one that only has a placeholder
+    label: label !== placeholder && label,
+    placeholder
+  }
+  return Object.fromEntries(
+    Object.entries(names).filter((entry): entry is [string, string] => !!entry[1])
+  )
+}
 
 /**
- * What this field can be known by again on the screen, though it is another kind of element there
- * once it shows its password: its names, as far as no other field has them, and its place among
- * the same other fields. One that has a name is only `known` by that: another screen can have
- * another field in the same place.
+ * What this field can be known by again, though it is another kind of element once it shows its
+ * password: its names, as far as no other field on the screen has them. Its place isn't one, as
+ * another screen can have another field there.
  */
-export function fieldSigns(
-  { nodes }: ScreenTree,
-  node: TreeNode,
-  use: 'remember' | 'known'
-): string[] {
-  const others = nodes.filter((other) => other.field && other !== node).map(namesOf)
-  const taken = new Set(others.flat())
-  const at = (self: TreeNode): string => {
-    const siblings = self.parent ? self.parent.children : nodes.filter((n) => n.parent === null)
-    const tag = self.field ? 'field' : self.tag
-    const alike = siblings.filter((other) => (other.field ? 'field' : other.tag) === tag)
-    return `${tag}[${alike.indexOf(self)}]`
-  }
-  const place = [node, ...ancestors(node)].map(at)
-  const names = namesOf(node)
-  return [
-    ...names.filter((name) => !taken.has(name)).map((name) => `name ${name}`),
-    ...(use === 'remember' || names.length === 0
-      ? [`place ${JSON.stringify([place, others])}`]
-      : [])
-  ]
-}
+export const fieldSigns = ({ nodes }: ScreenTree, node: TreeNode): FieldNames =>
+  ownNames(namesOf(node), nodes.filter((other) => other.field && other !== node).map(namesOf))
 
 const NO_ANSWER = ['invalid session id', 'timeout']
 

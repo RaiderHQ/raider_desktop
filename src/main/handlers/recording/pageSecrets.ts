@@ -1,4 +1,5 @@
 import { KnownSecrets, signsOf } from '../../../shared/fieldSecrecy'
+import type { FieldNames } from '../../../shared/sameField'
 import type { ElementTarget } from '../../../shared/types/step'
 
 let known = new KnownSecrets()
@@ -11,14 +12,22 @@ export function forgetPageSecrets(): void {
   known = new KnownSecrets()
 }
 
+/** What a field of the page can be known by again; `label` is what the page says next to it */
+export const signsOnPage = (element: ElementTarget, label: string | undefined): FieldNames[] =>
+  signsOf(element).map((names) => (label ? { ...names, labelled: label } : names))
+
 /** Whether a password is typed there, as the page says or as this test has done */
 export const isPasswordField = ({
   element,
   inputType,
-  secret
+  secret,
+  fieldLabel
 }: {
   element?: ElementTarget
   inputType?: string
   secret?: boolean
+  fieldLabel?: string
 }): boolean =>
-  !!secret || inputType === 'password' || (!!element && known.isField(signsOf(element)))
+  !!secret ||
+  inputType === 'password' ||
+  (!!element && known.isField(signsOnPage(element, fieldLabel)))

@@ -26,6 +26,8 @@ export interface AssertionMenuRequest {
   inputType?: string
   /** Whether it is a password field; undefined when the page didn't say */
   secret?: boolean
+  /** The words of the field's label */
+  fieldLabel?: string
   pageTitle?: string
   pageUrl?: string
 }
@@ -47,6 +49,7 @@ export function showAssertionContextMenu(
     elementValue,
     inputType,
     secret,
+    fieldLabel,
     pageTitle,
     pageUrl
   }: AssertionMenuRequest
@@ -85,7 +88,7 @@ export function showAssertionContextMenu(
 
   // A password is never read, so it can't be checked either
   const known = pageSecrets()
-  const isSecret = isPasswordField({ element, inputType, secret })
+  const isSecret = isPasswordField({ element, inputType, secret, fieldLabel })
   const text = known.toCheck(elementText ?? foundText(''), isSecret)
   const value = known.toCheck(elementValue ?? foundText(''), isSecret)
   const content: Electron.MenuItemConstructorOptions[] =

@@ -1,31 +1,55 @@
-type Input = HTMLInputElement
+import { isSameField, ownNames, type FieldNames } from '../shared/sameField'
+import { labelledBy, labelText, looksGenerated } from './accessibleName'
 
-const NOT_TYPED = /^(?:button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
+type Input = HTMLInputElement
 
 // A field is secret when it is a password input, or when its autocomplete hint
 // names a password (e.g. a "show password" toggle that switched it to text).
 const saysSo = (input: Input): boolean =>
   input.type.toLowerCase() === 'password' || /password/i.test(input.autocomplete)
 
-// The fields of this page that were secret once, and what names them: a page can also put another
-// field in the place of the one whose password it shows
-let seen = new WeakSet<Element>()
-let names = new Set<string>()
+// What the password fields of this page were called. By element too, for one that shows its
+// password; and by name, as a page can put another field in its place for that
+let seen = new WeakMap<Element, string>()
+let known = new Map<string, FieldNames>()
 
-const namesOf = (input: Input): string[] =>
-  ['id', 'name', 'aria-label', 'placeholder']
-    .filter((attribute) => input.getAttribute(attribute))
-    .map((attribute) => `${attribute} ${input.getAttribute(attribute)}`)
+function namesOf(input: Input): FieldNames {
+  const names = {
+    id: looksGenerated(input.id) ? '' : input.id,
+    name: input.name,
+    'aria-label': input.getAttribute('aria-label'),
+    label: labelledBy(input) || labelText(input),
+    placeholder: input.placeholder
+  }
+  return Object.fromEntries(
+    Object.entries(names).filter((entry): entry is [string, string] => !!entry[1])
+  )
+}
+
+/**
+ * Whether a text field was a password field before. Only as long as it is called the same: a page
+ * can use one element for the next step of a form, where it is another field.
+ */
+function wasSecret(input: Input): boolean {
+  if (known.size === 0 || input.type !== 'text') return false
+  const names = namesOf(input)
+  const before = seen.get(input)
+  if (before) return before === JSON.stringify(names)
+  return [...known.values()].some((field) => isSameField(field, names))
+}
 
 function look(doc: Document): void {
   const inputs = Array.from(doc.querySelectorAll('input'))
-  const secrets = inputs.filter((input) => saysSo(input) || seen.has(input))
+  const secrets = inputs.filter(saysSo)
   if (secrets.length === 0) return
-  // What another field is called too names neither
-  const others = new Set(inputs.filter((input) => !secrets.includes(input)).flatMap(namesOf))
+  const others = inputs.filter((input) => !saysSo(input) && !wasSecret(input)).map(namesOf)
   for (const input of secrets) {
-    seen.add(input)
-    for (const name of namesOf(input)) if (!others.has(name)) names.add(name)
+    const names = namesOf(input)
+    // Without any, nothing would tell it from the next field
+    if (Object.keys(names).length === 0) continue
+    seen.set(input, JSON.stringify(names))
+    const own = ownNames(names, others)
+    known.set(JSON.stringify(own), own)
   }
 }
 
@@ -34,23 +58,25 @@ function look(doc: Document): void {
  * for what it is. It looks before the page reacts to anything the user does.
  */
 export function watchSecretFields(win: Window): void {
-  seen = new WeakSet()
-  names = new Set()
+  seen = new WeakMap()
+  known = new Map()
   for (const type of ['pointerdown', 'click', 'focusin', 'keydown', 'input', 'change']) {
     win.addEventListener(type, () => look(win.document), true)
   }
 }
 
 export function isSecretField(el: Element): boolean {
-  if (el.tagName !== 'INPUT') return false
-  const input = el as Input
-  if (saysSo(input) || seen.has(input)) return true
-  return !NOT_TYPED.test(input.type) && namesOf(input).some((name) => names.has(name))
+  return el.tagName === 'INPUT' && (saysSo(el as Input) || wasSecret(el as Input))
 }
+
+/** The words of its label, which tell a field from the next one that is found the same way */
+export const fieldLabel = (el: Element): string | undefined =>
+  (labelledBy(el) || labelText(el))?.slice(0, 200)
 
 /** What the recorder sends for a changed field: its value, or only a flag for a secret. */
 export function fieldValue(
   el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-): { value: string } | { secret: true } {
-  return isSecretField(el) ? { secret: true } : { value: el.value }
+): { value: string; fieldLabel?: string } | { secret: true; fieldLabel?: string } {
+  const label = { fieldLabel: fieldLabel(el) }
+  return isSecretField(el) ? { secret: true, ...label } : { value: el.value, ...label }
 }

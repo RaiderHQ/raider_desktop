@@ -58,7 +58,8 @@ export function xpathLiteral(value: string): string {
 
 const BUTTON_INPUT = "input[@type='submit' or @type='button' or @type='reset']"
 const IMAGE_INPUT = "input[@type='image']"
-const TEXT_INPUT = `input[not(@type) or ${TEXT_INPUT_TYPES.map((t) => `@type='${t}'`).join(' or ')}]`
+/** The recorder's own words for any text field, whatever is typed there */
+export const TEXT_INPUT = `input[not(@type) or ${TEXT_INPUT_TYPES.map((t) => `@type='${t}'`).join(' or ')}]`
 const HEADING = '*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6]'
 
 // Node tests per role; buttons, links and headings are also named by their content.

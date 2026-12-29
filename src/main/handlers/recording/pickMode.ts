@@ -215,6 +215,7 @@ export function assertionRequestFrom(data: unknown): AssertionMenuRequest | null
     elementValue: found(d.elementValue, 500),
     inputType: capped(d.inputType, 32),
     ...(typeof d.secret === 'boolean' ? { secret: d.secret } : {}),
+    fieldLabel: capped(d.fieldLabel, 200),
     pageTitle: capped(d.pageTitle, 300),
     pageUrl: capped(d.pageUrl, 2000)
   }

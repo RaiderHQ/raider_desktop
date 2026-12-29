@@ -1320,16 +1320,12 @@ describe('checks', () => {
     ] as const)('is not offered on %s, however the field is found now', async (os, shown) => {
       await open(os)
       await startPhoneRecording(project)
-      const xml = shown(fixture(os === 'ios' ? 'ios-login' : 'and-login'))
-      const unnamed = xml.replace(/password-input|Password input|Enter password/g, '')
-      for (const screen of [xml, unnamed]) {
-        fake.show(screen)
-        await check(os)
-        expect(labels()).not.toContain(VALUE)
-        // The other field is as before
-        await check(os, os === 'ios' ? 280 : 730)
-        expect(labels()).toContain(VALUE)
-      }
+      fake.show(shown(fixture(os === 'ios' ? 'ios-login' : 'and-login')))
+      await check(os)
+      expect(labels()).not.toContain(VALUE)
+      // The other field is as before
+      await check(os, os === 'ios' ? 280 : 730)
+      expect(labels()).toContain(VALUE)
       expect(JSON.stringify(mocks.send.mock.calls)).not.toContain(DEMO.password)
     })
 
@@ -1357,6 +1353,25 @@ describe('checks', () => {
       fake.show(other.replace(/password-input|Password input|Enter password/g, 'city'))
       await check('ios')
       expect(labels()).toContain(VALUE)
+    })
+
+    // Android's name for a field with a label only, and none at all
+    it.each([
+      ['another label', (xml: string) => xml.replace('label="Password input"', 'label="City"')],
+      ['another placeholder', (xml: string) => xml.replace(/Enter password/g, 'Enter city')],
+      ['no name', (xml: string) => xml.replace(/password-input|Password input/g, '')],
+      [
+        'no name of its own',
+        (xml: string) => xml.replace('label="Password input"', '').replace(/username-/g, 'password-')
+      ]
+    ])('records what is typed into another field in its place, with %s', async (_what, change) => {
+      await open('ios')
+      await startPhoneRecording(project)
+      fake.show(change(shownIos(fixture('ios-login')).replace(DEMO.password, '')))
+      await act({ kind: 'refresh' })
+      expect((await tapAt(200, 360)).field).toMatchObject({ secret: false })
+      await act({ kind: 'type', text: 'Berlin' })
+      expect(steps()).toMatchObject([{ kind: 'type', text: 'Berlin' }])
     })
 
     it('keeps what is typed there while it is shown', async () => {

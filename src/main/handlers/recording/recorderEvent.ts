@@ -3,8 +3,7 @@ import { join } from 'path'
 import { writeFileSync } from 'fs'
 import { webContents } from 'electron'
 import { appState } from '../appState'
-import { pageSecrets } from './pageSecrets'
-import { signsOf } from '../../../shared/fieldSecrecy'
+import { pageSecrets, signsOnPage } from './pageSecrets'
 import { shortenName } from '../../../shared/shortenName'
 import { renderStep } from '../../codegen/steps'
 import { isLocator, type ElementTarget, type Step } from '../../../shared/types/step'
@@ -19,6 +18,8 @@ export interface RecorderEventData {
   value?: string
   /** A password field: the preload sends this flag and never the value */
   secret?: boolean
+  /** The words of the field's label */
+  fieldLabel?: string
   pageUrl?: string
   innerText?: string
   ariaLabel?: string
@@ -105,10 +106,10 @@ export function recorderEventToStep(data: RecorderEventData): Step | null {
 }
 
 /** A password field that shows its password looks like any other to a page opened since */
-function withoutPassword(step: Step): Step {
+function withoutPassword(step: Step, fieldLabel: string | undefined): Step {
   if (step.kind !== 'type') return step
   const known = pageSecrets()
-  const signs = signsOf(step.element)
+  const signs = signsOnPage(step.element, fieldLabel)
   if (!step.secret && !known.isField(signs)) {
     known.addPlain(step.text)
     return step
@@ -126,7 +127,7 @@ function recorderEvent(data: RecorderEventData): void {
 
   const recorded = recorderEventToStep(data)
   if (!recorded) return
-  const step = withoutPassword(recorded)
+  const step = withoutPassword(recorded, data.fieldLabel)
 
   appState.mainWindow?.webContents.send('new-recorded-step', step)
 

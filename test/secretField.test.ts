@@ -69,11 +69,67 @@ describe('a field that shows its password', () => {
     expect(isSecretField(input('#user'))).toBe(false)
   })
 
-  it('is still secret when nothing names it', () => {
-    show('<input type="password"><button>Show</button>')
+  it.each(['aria-label="Password"', 'placeholder="Password"'])(
+    'is still secret with only %s',
+    (name) => {
+      show(`<input type="password" ${name}><button>Show</button>`)
+      document.querySelector('button')!.click()
+      input('input').type = 'text'
+      expect(isSecretField(input('input'))).toBe(true)
+    }
+  )
+
+  it.each([
+    ['id', 'city'],
+    ['name', 'city'],
+    ['placeholder', 'Your city'],
+    ['aria-label', 'City']
+  ])('is another field once the page changed its %s', (attribute, value) => {
+    const reused = input('#pw')
+    reused.type = 'text'
+    reused.setAttribute(attribute, value)
+    reused.value = 'Berlin'
+    expect(fieldValue(reused)).toEqual({ value: 'Berlin' })
+  })
+
+  it.each(['for="same"', 'id="words"'])('is another field once its label (%s) changed', (at) => {
+    show(`<label ${at}>Password</label>
+      <input id="same" type="password" aria-labelledby="words"><button>Next</button>`)
     document.querySelector('button')!.click()
     input('input').type = 'text'
     expect(isSecretField(input('input'))).toBe(true)
+    document.querySelector('label')!.textContent = 'City'
+    expect(isSecretField(input('input'))).toBe(false)
+  })
+
+  it.each(['email', 'search', 'tel', 'url', 'number'])(
+    'is another field once it is one for %s',
+    (type) => {
+      input('#pw').type = type
+      expect(isSecretField(input('#pw'))).toBe(false)
+    }
+  )
+
+  it.each([
+    ['nothing names', '<input type="password">', '<input>'],
+    [
+      'only the placeholder names',
+      '<input type="password" placeholder="Type here">',
+      '<input placeholder="Type here">'
+    ],
+    ['the framework names', '<input type="password" id=":r1:">', '<input type="text" id=":r1:">']
+  ])('is not taken for a later one that %s', (_what, before, after) => {
+    show(before + '<button>Next</button>')
+    document.querySelector('button')!.click()
+    show(after)
+    expect(isSecretField(input('input'))).toBe(false)
+  })
+
+  it('is not taken for the next one in the same element, without any name', () => {
+    show('<input type="password"><button>Next</button>')
+    document.querySelector('button')!.click()
+    input('input').type = 'text'
+    expect(isSecretField(input('input'))).toBe(false)
   })
 
   it('is not mistaken for a box to tick', () => {

@@ -15,6 +15,7 @@ import { elementAt } from '../../../../shared/types/mobileScreen'
 import { containerQuery, scrollQuery } from '../../../../shared/mobileLocators'
 import { isSecretStep } from '../../../../shared/secretSteps'
 import { KnownSecrets, signsOf } from '../../../../shared/fieldSecrecy'
+import type { FieldNames } from '../../../../shared/sameField'
 import { foundText } from '../../../../shared/foundText'
 import type { AssertionMessage } from '../../../../shared/types/pendingAssertion'
 import type { PickPurpose, PickResult } from '../../../../shared/types/pick'
@@ -67,7 +68,7 @@ interface Recording {
   revision: number
   /** One thing at a time, so nothing lands on a screen the user hasn't seen */
   busy: boolean
-  field: { target: ElementTarget; secret: boolean; signs: string[] } | null
+  field: { target: ElementTarget; secret: boolean; signs: FieldNames[] } | null
   known: KnownSecrets
   /** The last field that was used is one for a password, so an open keyboard is for that */
   typesSecret: boolean
@@ -145,7 +146,7 @@ async function readScreen(recording: Recording): Promise<void> {
   recording.revision++
   recording.field = null
   for (const node of tree.nodes)
-    if (node.secret) recording.known.addField(fieldSigns(tree, node, 'remember'))
+    if (node.secret) recording.known.addField([fieldSigns(tree, node)])
   sendEvent({
     type: 'screen',
     screen: {
@@ -476,7 +477,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const { target, element } = located
   const { field } = node
   // One that shows its password now is no password field to the phone
-  const signs = field ? [...fieldSigns(tree, node, 'known'), ...signsOf(target)] : []
+  const signs = field ? [fieldSigns(tree, node), ...signsOf(target)] : []
   const secret = node.secret || recording.known.isField(signs)
   if (pick === 'assert') {
     const found = secret ? foundText('') : await phone.text(element)
