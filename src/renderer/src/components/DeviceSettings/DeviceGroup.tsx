@@ -13,6 +13,8 @@ interface DeviceGroupProps {
   titled: boolean
   /** The app file is set, but it isn't there */
   appMissing: boolean
+  /** The project's file names another device, and the tests run on that one */
+  otherDevice: boolean
   appFileRef?: React.Ref<HTMLElement>
   /** True when the change was written; `fields` then holds it */
   onSave: (edit: DeviceEdit) => Promise<boolean>
@@ -98,6 +100,7 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
   fields,
   titled,
   appMissing,
+  otherDevice,
   appFileRef,
   onSave,
   onAppChosen
@@ -185,6 +188,14 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
         {devices?.length === 0 && (
           <span className="text-xs text-neutral-md max-w-[16rem]">
             {t(`device.noneFound.${os}`)}
+          </span>
+        )}
+        {otherDevice && (
+          <span
+            className="text-xs text-neutral-dk max-w-[16rem]"
+            data-testid={`device-${os}-other`}
+          >
+            {t('mobileSetup.otherDevice')}
           </span>
         )}
       </div>

@@ -25,7 +25,8 @@ const MobileSetup: React.FC<{ projectPath: string }> = ({ projectPath }) => {
     setChecking(false)
   }
 
-  const checks = readiness?.projectPath === projectPath ? readiness.checks : null
+  const current = readiness?.projectPath === projectPath ? readiness : null
+  const checks = current?.checks ?? null
   const missing = checks?.filter(({ ok }) => !ok).length ?? 0
 
   useEffect(() => {
@@ -78,6 +79,11 @@ const MobileSetup: React.FC<{ projectPath: string }> = ({ projectPath }) => {
           {t('mobileSetup.checkAgain')}
         </button>
       </div>
+      {current?.otherDevice && (
+        <p data-testid="mobile-other-device" className="text-sm text-neutral-dk">
+          {t('mobileSetup.otherDevice')}
+        </p>
+      )}
       {open && (
         <>
           <CheckList checks={checks} />

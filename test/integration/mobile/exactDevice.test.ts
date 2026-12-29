@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   otherAndroids,
   otherAndroidsConnected,
+  namesOtherDevice,
   readNamedDevice
 } from '../../../src/main/handlers/mobile/exactDevice'
 import { findAndroidSdk } from '../../../src/main/handlers/mobile/tools'
+import type { MobileDevice, MobileOs } from '@shared/types/mobile'
 import type { DeviceTools } from '../../../src/main/handlers/mobile/tools'
 
 vi.mock('../../../src/main/handlers/mobile/tools', () => ({ findAndroidSdk: vi.fn() }))
@@ -55,6 +57,38 @@ describe('what the settings file names', () => {
     for (const text of ['', 'a: [', '- 1', 'appium:options: 3']) {
       expect(readNamedDevice(text, 'android')).toBe('none')
     }
+  })
+})
+
+describe('a file that names another device than the chosen one', () => {
+  const chosen = { os: 'android', id: 'Raider_C', name: 'Raider C', version: '15' } as const
+  const pixel = { os: 'android', id: 'Pixel_9', name: 'Pixel 9', version: '15' } as const
+  const other = (line: string, os: MobileOs = 'android', list: MobileDevice[] = []): boolean =>
+    namesOtherDevice(file(line), os, chosen, [chosen, pixel, ...list])
+
+  it('is told by the name of an emulator or the id of a phone', () => {
+    expect(other('  avd: Pixel_9')).toBe(true)
+    expect(other('  avd: Raider_C')).toBe(false)
+    expect(other('  udid: R58M123ABC')).toBe(true)
+    // Appium goes by the emulator's name when there are both
+    expect(other('  avd: Raider_C\n  udid: R58M123ABC')).toBe(false)
+    expect(other('  udid: Pixel_9', 'ios')).toBe(true)
+    expect(other('  udid: Raider_C', 'ios')).toBe(false)
+  })
+
+  it('is not one that names no single device', () => {
+    expect(other('  noReset: true')).toBe(false)
+    expect(other('  udid:')).toBe(false)
+    expect(other('  udid: auto', 'ios')).toBe(false)
+  })
+
+  it('is not claimed where it cannot be known', () => {
+    // The chosen emulator can have this id once it runs
+    expect(other('  udid: emulator-5554')).toBe(false)
+    // The chosen one isn't on this computer, so it can be the real phone with that id
+    expect(namesOtherDevice(file('  udid: R58M'), 'android', null, [pixel])).toBe(false)
+    // The app shows and saves these two as the same one
+    expect(other('  udid: twin', 'ios', [{ ...chosen, id: 'twin' }])).toBe(false)
   })
 })
 

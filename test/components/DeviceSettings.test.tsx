@@ -86,6 +86,28 @@ const renderSection = async (appFileRef?: React.Ref<HTMLElement>): Promise<void>
   })
 }
 
+describe('a file that names another device', () => {
+  const both = { platform: 'cross_platform', ios: iosFields, android: androidFields } as const
+
+  it('is told next to the choice of the phone that runs', async () => {
+    api.getDeviceSettings.mockResolvedValue({ ...both, runOn: 'android' })
+    api.checkMobileReady.mockResolvedValue({ ...READY, otherDevice: true })
+    await renderSection()
+    expect(screen.getByTestId('device-android-other')).toHaveTextContent(
+      "This project's settings name another device, so tests run on that one."
+    )
+    expect(screen.queryByTestId('device-ios-other')).not.toBeInTheDocument()
+  })
+
+  it('is not told otherwise, nor for another project', async () => {
+    useMobileStore.setState({
+      readiness: { projectPath: '/other', checks: [], otherDevice: true }
+    })
+    await renderSection()
+    expect(screen.queryByTestId('device-ios-other')).not.toBeInTheDocument()
+  })
+})
+
 describe('DeviceSettings, single platform', () => {
   it('shows one group of fields', async () => {
     await renderSection()

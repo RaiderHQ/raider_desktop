@@ -100,6 +100,15 @@ describe('checkMobileReady', () => {
     expect(await ids()).toEqual(['appium', 'driver', 'androidTools', 'java', 'device', 'app'])
   })
 
+  it('says that the file names another device, which is no reason not to run', async () => {
+    const told = async (): Promise<unknown> => await checkMobileReady(project, options())
+    expect(await told()).not.toHaveProperty('otherDevice')
+    await writeCaps(`${ios()}  udid: '00008110-000A'\n`)
+    expect(await told()).toMatchObject({ ready: true, otherDevice: true })
+    await writeCaps(`${ios()}  udid: U1\n`)
+    expect(await told()).not.toHaveProperty('otherDevice')
+  })
+
   it('says what Appium lacks', async () => {
     nodeVersion = 'v18.0.0'
     expect(await problems()).toEqual(['appium: noNode'])
@@ -136,6 +145,12 @@ describe('checkMobileReady', () => {
       'avd.ini.displayname=Pixel 9\nimage.sysdir.1=system-images/android-35/x/\n'
     )
     expect(await problems()).toEqual([])
+    // An emulator of the file's own is the chosen one or another
+    await writeCaps(`${android()}  avd: Pixel_9\n`)
+    expect(await checkMobileReady(project, options())).not.toHaveProperty('otherDevice')
+    await writeCaps(`${android()}  udid: R58M123ABC\n`)
+    expect(await checkMobileReady(project, options())).toHaveProperty('otherDevice', true)
+    await writeCaps(android())
   })
 
   it('says when the device is not on this computer, which a real phone never is', async () => {

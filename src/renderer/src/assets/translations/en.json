@@ -1773,6 +1773,7 @@
     "missing_one": "{{count}} thing to do before the first run",
     "missing_other": "{{count}} things to do before the first run",
     "checkAgain": "Check again",
+    "otherDevice": "This project's settings name another device, so tests run on that one.",
     "check": {
       "appium": "Appium",
       "driver": "Control of this kind of phone",

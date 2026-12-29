@@ -77,6 +77,8 @@ export interface MobileReadiness {
   /** True when every check is ok */
   ready: boolean
   checks: MobileCheck[]
+  /** The project's file names another device than the chosen one, and the tests run on that one */
+  otherDevice?: true
 }
 
 /** What the app is doing to get a phone ready for a run or a recording */

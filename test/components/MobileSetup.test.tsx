@@ -82,6 +82,20 @@ const press = async (name: string): Promise<void> => {
 }
 
 describe('the checklist', () => {
+  it('says that the tests run on the device in the file, folded or not', async () => {
+    const line = "This project's settings name another device, so tests run on that one."
+    api.checkMobileReady.mockResolvedValue({ ready: true, checks: OK, otherDevice: true })
+    await show()
+    expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
+    expect(screen.getByText(line)).toBeInTheDocument()
+    await press('Testing on a phone')
+    expect(screen.getByText(line)).toBeInTheDocument()
+    // The file was changed
+    answer(OK)
+    await press('Check again')
+    expect(screen.queryByText(line)).not.toBeInTheDocument()
+  })
+
   it('is one line when everything is ready, and unfolds', async () => {
     answer(OK)
     await show()

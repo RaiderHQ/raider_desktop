@@ -30,6 +30,10 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
       readiness.checks.some(({ id, ok }) => id === 'app' && !ok)
   )
 
+  const otherDevice = useMobileStore(
+    ({ readiness }) => readiness?.projectPath === projectPath && readiness.otherDevice === true
+  )
+
   // An answer that arrives after the user switched projects is about the old one
   const isCurrentProject = useCallback(
     (): boolean => useProjectStore.getState().projectPath === projectPath,
@@ -140,6 +144,7 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
                 fields={fields}
                 titled={both}
                 appMissing={active && appMissing && fields.app !== ''}
+                otherDevice={active && otherDevice}
                 appFileRef={active ? appFileRef : undefined}
                 onSave={(edit) => saveFields(os, edit)}
                 onAppChosen={check}

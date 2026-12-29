@@ -3,7 +3,7 @@
 // first connected device of the same version, real phones included.
 
 import yaml from 'js-yaml'
-import type { MobileOs } from '@shared/types/mobile'
+import type { MobileDevice, MobileOs } from '@shared/types/mobile'
 import { detectMobilePlatform } from './capabilitiesFile'
 import { capabilitiesPath, readSettingsFile } from './deviceFiles'
 import { findAndroidSdk, type DeviceTools } from './tools'
@@ -57,6 +57,27 @@ export function readNamedDevice(capsText: string, os: MobileOs): NamedDevice {
   if (avd) return 'exact'
   if (udid) return os === 'ios' && udid.toLowerCase() === 'auto' ? 'anyPhone' : 'exact'
   return hasUdid ? 'blank' : 'none'
+}
+
+/**
+ * Whether a settings file names one device that isn't the chosen one, of the `devices` on this
+ * computer. The tests then run on the file's device. Says no where it can't be known.
+ */
+export function namesOtherDevice(
+  capsText: string,
+  os: MobileOs,
+  chosen: MobileDevice | null,
+  devices: MobileDevice[]
+): boolean {
+  if (!chosen || readNamedDevice(capsText, os) !== 'exact') return false
+  const { avd, udid } = namesIn(capsText, os)
+  // An emulator gets such an id when it starts, so it can be the chosen one's
+  if (!avd && EMULATOR_ID.test(udid)) return false
+  // The app saves a name and a version, so it can't tell two devices apart that share them
+  return !devices.some(
+    ({ id, name, version }) =>
+      id === (avd || udid) && name === chosen.name && version === chosen.version
+  )
 }
 
 export async function namedDevice(project: string, os: MobileOs): Promise<NamedDevice> {

@@ -17,6 +17,7 @@ import { ownsAppium } from './appiumServer'
 import { appiumStatus, type PortState } from './appiumStatus'
 import { activeDevice, capabilitiesPath, readDeviceSettings, readSettingsFile } from './deviceFiles'
 import { listDevices, matchDevice } from './devices'
+import { namesOtherDevice } from './exactDevice'
 import { appiumFolder } from './folders'
 import {
   deviceTools,
@@ -156,11 +157,11 @@ export async function inspectMobile(
   const nothing = { ready: true, checks: [], found: null }
   if ((overrides?.env ?? process.env).TEST_ENV === 'browserstack') return nothing
   // After a save that is still being written, which can name another device or app
-  const [settings, hasFile] = await queueConfigWrite(project, async () => [
+  const [settings, caps] = await queueConfigWrite(project, async () => [
     await readDeviceSettings(project),
-    (await readSettingsFile(capabilitiesPath(project))) !== null
+    await readSettingsFile(capabilitiesPath(project))
   ])
-  if (!hasFile) return nothing
+  if (caps === null) return nothing
   const active = settings && activeDevice(settings)
   if (!active) {
     const check: MobileCheck = { id: 'device', ok: false, detail: '', problem: 'noPlatform' }
@@ -176,6 +177,7 @@ export async function inspectMobile(
   ])
   // The app's own server is judged by what it was installed with, like one not started yet
   const own = ownServer()
+  const chosen = matchDevice(devices, fields)
   const found: MobileFindings = {
     project,
     os,
@@ -186,7 +188,7 @@ export async function inspectMobile(
     install: appiumFound?.install ?? null,
     hasDriver: appiumFound?.hasDriver ?? false,
     devices,
-    device: matchDevice(devices, fields),
+    device: chosen,
     tools
   }
   const checks = await Promise.all(
@@ -194,15 +196,16 @@ export async function inspectMobile(
       runCheck(check as Check<MobileCheckId>, found)
     )
   )
-  return { ready: checks.every(({ ok }) => ok), checks, found }
+  const otherDevice = namesOtherDevice(caps, os, chosen, devices)
+  return { ready: checks.every(({ ok }) => ok), checks, ...(otherDevice && { otherDevice }), found }
 }
 
 export async function checkMobileReady(
   project: string,
   options?: ReadyOptions
 ): Promise<MobileReadiness> {
-  const { ready, checks } = await inspectMobile(project, options)
-  return { ready, checks }
+  const { ready, checks, otherDevice } = await inspectMobile(project, options)
+  return { ready, checks, ...(otherDevice && { otherDevice }) }
 }
 
 /** 'check-mobile-ready': the checks, for the open project only */

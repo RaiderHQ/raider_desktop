@@ -21,7 +21,7 @@ export type RecordingProblem = (
 
 interface MobileStore {
   /** The last answer about what the open project needs on this computer */
-  readiness: { projectPath: string; checks: MobileCheck[] } | null
+  readiness: { projectPath: string; checks: MobileCheck[]; otherDevice?: true } | null
   /** Asks again. An answer that a later question or a project switch overtook is dropped. */
   refresh: (projectPath: string) => Promise<void>
   /** Whether the last answer is worth asking for again just because the window is back */
@@ -63,10 +63,11 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
     refresh: async (projectPath): Promise<void> => {
       const token = ++newest
       let checks: MobileCheck[] | null = null
+      let otherDevice: true | undefined
       asking++
       try {
         const result = await window.api.checkMobileReady(projectPath)
-        if ('checks' in result) checks = result.checks
+        if ('checks' in result) ({ checks, otherDevice } = result)
       } catch (error) {
         console.error('Checking the mobile project failed:', error)
       } finally {
@@ -74,7 +75,7 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
         answeredAt = performance.now()
       }
       if (token !== newest || useProjectStore.getState().projectPath !== projectPath) return
-      set({ readiness: checks && { projectPath, checks } })
+      set({ readiness: checks && { projectPath, checks, ...(otherDevice && { otherDevice }) } })
       // The panel of a run that didn't start shows the same list
       const { notReady } = useRunStore.getState()
       if (checks && notReady) useRunStore.setState({ notReady: { ...notReady, checks } })
