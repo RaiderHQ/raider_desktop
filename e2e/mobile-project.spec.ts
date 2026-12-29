@@ -16,8 +16,14 @@ let projectPath: string
 const appMissing = {
   error: 'mobileNotReady' as const,
   checks: [
-    { id: 'appium' as const, ok: true, detail: '' },
-    { id: 'app' as const, ok: false, detail: 'RaiderTestApp.app' }
+    { id: 'appium' as const, ok: true as const, detail: '' },
+    {
+      id: 'app' as const,
+      ok: false as const,
+      detail: 'RaiderTestApp.app',
+      problem: 'missing' as const,
+      canSkip: false
+    }
   ]
 }
 
@@ -97,7 +103,7 @@ test.describe('Mobile (Appium) project', () => {
       .toMatch(/^platform: android$/m)
   })
 
-  test('says Appium is not running, and Run anyway skips the check', async ({
+  test('says what Appium lacks, and Run anyway skips the check', async ({
     electronApp,
     page
   }) => {
@@ -105,13 +111,15 @@ test.describe('Mobile (Appium) project', () => {
       events: [],
       startResult: {
         error: 'mobileNotReady',
-        checks: [{ id: 'appium', ok: false, detail: '' }]
+        checks: [
+          { id: 'appium', ok: false, detail: '', problem: 'portTaken', canSkip: true }
+        ]
       }
     })
     await goToOverviewFiles(page)
     await page.getByTitle('Run tests').click()
     await expect(page.getByTestId('mobile-not-ready')).toContainText(
-      "Appium isn't running on this computer"
+      'Another program is using port 4723'
     )
     await page.getByRole('button', { name: 'Run anyway' }).click()
     await expect
