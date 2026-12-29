@@ -648,14 +648,16 @@
       "testId": "Found by test id · {{value}}",
       "text": "Found by text · \"{{text}}\"",
       "id": "Found by id",
+      "mobileId": "Found by id · {{value}}",
+      "place": "Found by its place on the screen",
       "css": "Found by CSS",
       "xpath": "Found by XPath",
       "cssOlder": "Found by CSS (older recording)",
       "xpathOlder": "Found by XPath (older recording)",
-      "weak": "This step finds the element by its position in the page, which can break when the page changes. Re-record the step to pick a steadier one."
+      "weak": "This step finds the element by its position in the page, which can break when the page changes. Re-record the step to pick a steadier one.",
+      "weakMobile": "This step finds the element by its place on the screen, which can break when the app changes. An id for it in the app would hold up better."
     },
     "unsupported": {
-      "mobile": "Raider can't record or import tests in a mobile project yet.",
       "minitest": "This project uses a test style Raider can't record into yet.",
       "capybara": "This project uses a test style Raider can't record into yet.",
       "noGemfile": "Raider couldn't find the files it needs to set up this project.",
@@ -663,6 +665,8 @@
       "gemTooOld": "This project uses a ruby_raider older than 4.0, so Raider can't record into it or run it. Use Update ruby_raider beside the tests list."
     },
     "saveFailed": "Raider couldn't save this test. Your work is still here.",
+    "phoneExport": "A test for a phone needs the rest of its project, so it can't be saved as a file of its own.",
+    "wrongKind": "A test for a website and a test for a phone can't be mixed, so Raider didn't save this one.",
     "runFailed": "Raider couldn't run this test.",
     "noRuby": "Raider can't find Ruby on this computer, so it can't run tests yet.",
     "noStartUrl": "There's no page to start recording on. Enter a URL for this test, or set the project's base URL in Settings.",
@@ -771,6 +775,18 @@
       "waitForElementEnabled": "Wait for \"{{element}}\" to be enabled",
       "clickElement": "Click \"{{element}}\"",
       "clickRegion": "Click an empty area of the page",
+      "openApp": "Open the app",
+      "tapElement": "Tap \"{{element}}\"",
+      "tapRegion": "Tap an area without a name",
+      "clearText": "Clear \"{{element}}\"",
+      "scrollTo": "Scroll to \"{{element}}\"",
+      "back": "Go back",
+      "swipe": {
+        "up": "Swipe up",
+        "down": "Swipe down",
+        "left": "Swipe left",
+        "right": "Swipe right"
+      },
       "pressKey": "Press the {{key}} key on \"{{element}}\"",
       "typeText": "Type \"{{text}}\" into \"{{element}}\"",
       "typeSecret": "Type secret (from {{name}}) into \"{{element}}\"",
@@ -791,6 +807,8 @@
       "custom": "Custom code step",
       "thisElement": "this element",
       "notFound": "Couldn't find {{element}}",
+      "checkFailed": "This check didn't pass.",
+      "notDone": "The phone couldn't do this step.",
       "delete": "Delete step",
       "secretRename": "Change variable",
       "secretNameLabel": "Variable name",
@@ -805,6 +823,8 @@
   "guide": {
     "title": "Recording a test",
     "step1": "Use the page on the right as you normally would. Every click and keystroke becomes a step here.",
+    "phoneStep1": "Click the picture of the phone on the right to tap, and drag or scroll on it to swipe. Every action becomes a step here.",
+    "phoneStep2": "To add a validation, press Add validation…, click something on the picture, and choose what to check.",
     "step2": "To add a validation, press Add validation… (or right-click the page) and choose what to check.",
     "step3Before": "Press Stop & save",
     "step3Middle": " when you are done, then Run",
@@ -1652,13 +1672,61 @@
       "android": "Choose an .apk or .aab file."
     }
   },
+  "phoneRecorder": {
+    "picture": "The phone's screen",
+    "back": "Back",
+    "refresh": "Refresh",
+    "busy": "Working on the phone…",
+    "replaying": "Running the earlier steps on the phone…",
+    "typeInto": "Type into {{field}}",
+    "typeIntoField": "Type into this field",
+    "type": "Type",
+    "clear": "Clear",
+    "tapField": "Tap it",
+    "secret": "This is a password field. Raider types it on the phone but never saves it.",
+    "ended": "The app or the phone was closed, so the recording ended. Your steps are still here. Press Stop & save to keep them.",
+    "notReady": "The phone isn't ready to record on yet",
+    "readyNow": "Everything is ready. Press Record to start.",
+    "hint": {
+      "none": "Click to tap. Drag or scroll to swipe.",
+      "changed": "The screen changed. Look at the new picture and try again.",
+      "nothingHere": "There is nothing to tap there.",
+      "webView": "This part of the app is a web page. Raider can't look inside it yet.",
+      "keyboard": "To type, click a field on the picture and type here.",
+      "noText": "There is nothing with words there. Click on a text or a field.",
+      "notScrollable": "Nothing scrolls there. Start on a part that does.",
+      "failed": "The phone couldn't do that. Try again.",
+      "ended": "The recording ended."
+    },
+    "notStarted": {
+      "settingUp": "Appium is still being set up. Try again when it is done.",
+      "appiumFailed": "Appium didn't start. Try again.",
+      "deviceFailed": "Raider couldn't start the phone. Try to start it in Xcode or Android Studio.",
+      "deviceTimeout": "The phone took too long to start. Try again when it is ready.",
+      "running": "Tests are running. Record when they are done.",
+      "otherPlatform": "These steps were recorded on another kind of phone. Choose that phone in the device settings, or start over.",
+      "noPhone": "This project's tests don't use a phone on this computer, so Raider can't record on it.",
+      "sessionFailed": "Raider couldn't open the app on the phone. Check the app file in the device settings, then try again."
+    },
+    "recordedOn": {
+      "ios": "iPhone",
+      "android": "Android"
+    },
+    "otherPhone": {
+      "title": "Run on another kind of phone?",
+      "ios": "This test was recorded on an iPhone, and the project now runs on Android. It may not work there.",
+      "android": "This test was recorded on Android, and the project now runs on an iPhone. It may not work there."
+    }
+  },
   "mobileRun": {
+    "recording": "The phone is being used for a recording. Stop & save it first.",
     "title": "The tests can't run yet",
     "tryAgain": "Try again",
     "openDeviceSettings": "Open device settings",
     "runAnyway": "Run anyway",
     "firstTime": "Preparing the phone. The first time takes a minute or two.",
     "step": {
+      "openingApp": "Opening the app…",
       "checking": "Checking what the tests need…",
       "startingAppium": "Starting Appium…",
       "startingDevice": "Starting {{device}}…",

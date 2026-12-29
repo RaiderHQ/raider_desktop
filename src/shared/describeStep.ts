@@ -36,8 +36,8 @@ export const elementName = (el: ElementTarget | undefined): string => {
   if (el.label) return el.label
   const l = el.locator
   if (l?.by === 'role') return l.name
-  if (l?.by === 'label' || l?.by === 'text') return l.text
-  if (l?.by === 'testId') return l.value
+  if (l?.by === 'label' || l?.by === 'text' || l?.by === 'mobileText') return l.text
+  if (l?.by === 'testId' || l?.by === 'accessibilityId') return l.value
   return THIS_ELEMENT
 }
 
@@ -93,13 +93,17 @@ export function foundBy(el?: ElementTarget): FoundBy | null {
     case 'testId':
       return { key: `${F}.testId`, values: { value: l.value }, weak }
     case 'text':
+    case 'mobileText':
       return { key: `${F}.text`, values: { text: l.text }, weak }
+    case 'accessibilityId':
+    case 'resourceId':
+      return { key: `${F}.mobileId`, values: { value: l.value }, weak }
     case 'id':
       return { key: `${F}.id`, values: {}, weak }
     case 'css':
       return { key: `${F}.css`, values: {}, weak }
     case 'xpath':
-      return { key: `${F}.xpath`, values: {}, weak }
+      return { key: el.os ? `${F}.place` : `${F}.xpath`, values: {}, weak }
   }
 }
 
@@ -110,12 +114,21 @@ export function describeStep(step: Step): StepDescription {
     case 'navigate':
       return { key: `${P}.visit`, values: { url: step.url } }
     case 'click':
+      if (step.element.os) {
+        return elementName(step.element) === THIS_ELEMENT
+          ? { key: `${P}.tapRegion`, values: {} }
+          : { key: `${P}.tapElement`, values: { element: elementName(step.element) } }
+      }
       // A region with a name (<nav aria-label="Main">, a role locator) is still "Main"; a bare one is an area
       if (step.element.region && elementName(step.element) === THIS_ELEMENT) {
         return { key: `${P}.clickRegion`, values: {} }
       }
       return { key: `${P}.clickElement`, values: { element: elementName(step.element) } }
     case 'type':
+      // Emptying a field is a step of its own on a phone
+      if (step.element.os && !step.secret && step.text === '') {
+        return { key: `${P}.clearText`, values: { element: elementName(step.element) } }
+      }
       if (step.secret) {
         return {
           key: `${P}.typeSecret`,
@@ -159,6 +172,14 @@ export function describeStep(step: Step): StepDescription {
         : { key: `${P}.switchToDefaultContent`, values: {} }
     case 'custom':
       return { key: 'recorder.step.custom', values: {} }
+    case 'openApp':
+      return { key: `${P}.openApp`, values: {} }
+    case 'swipe':
+      return { key: `${P}.swipe.${step.direction}`, values: {} }
+    case 'scrollTo':
+      return { key: `${P}.scrollTo`, values: { element: elementName(step.element) } }
+    case 'back':
+      return { key: `${P}.back`, values: {} }
     default:
       // A kind this build doesn't know (e.g. from a newer file): describe it generically
       return { key: 'recorder.step.custom', values: {} }
