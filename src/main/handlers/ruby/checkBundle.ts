@@ -17,7 +17,7 @@ const handler = async (projectPath: string, rubyCommand: string): Promise<Comman
     const normalizedPath = path.resolve(projectPath)
     const command = `${rubyCommand} -S bundle check`
 
-    const result = await safeExec(command, { cwd: normalizedPath, timeout: 30_000 })
+    const result = await safeExec(command, { cwd: normalizedPath, timeout: 120_000 })
 
     if (result.exitCode !== 0) {
       // 'bundle check' returns a non-zero exit code if gems are missing.

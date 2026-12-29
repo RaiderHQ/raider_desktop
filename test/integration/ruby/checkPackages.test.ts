@@ -1,0 +1,139 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const exec = vi.hoisted(() => vi.fn())
+vi.mock('../../../src/main/utils/safeExec', () => ({ safeExec: exec }))
+vi.mock('fix-path', () => ({ default: vi.fn() }))
+
+import { checkPackages, type PackagesCheck } from '../../../src/main/handlers/ruby/checkPackages'
+import { packagesPlace } from '../../../src/main/handlers/ruby/packagesPlace'
+
+const RUBY_DIR = '/rubies/3.4.12/lib/ruby/gems/3.4.0'
+// As Bundler 2.6 and 4.0 print it
+const LIST =
+  'The following gems are missing\n * diff-lcs (1.6.2)\n * rspec (3.13.2)\n * ruby_raider (4.3.0)\nInstall missing gems with `bundle install`'
+
+type Out = { stdout?: string; stderr?: string; exitCode: number | null }
+let project: string
+let bundle: Out
+let place: Out
+
+const placeIs = (folder: string, own = RUBY_DIR): Out => ({
+  stdout: `rvm says hello\nraider-place:${JSON.stringify(['3.4.12', folder, own])}\n`,
+  exitCode: 0
+})
+const missing = (check: PackagesCheck): Extract<PackagesCheck, { state: 'missing' }>['missing'] => {
+  if (check.state !== 'missing') throw new Error(`Expected missing, got ${check.state}`)
+  return check.missing
+}
+
+beforeEach(() => {
+  project = fs.mkdtempSync(path.join(os.tmpdir(), 'packages-'))
+  fs.writeFileSync(
+    path.join(project, 'Gemfile'),
+    "source 'https://rubygems.org'\ngem 'rspec'\ngem \"ruby_raider\", '~> 4.3'\n# gem 'old'\n"
+  )
+  bundle = { stderr: LIST, exitCode: 1 }
+  place = placeIs(RUBY_DIR)
+  exec.mockReset()
+  exec.mockImplementation(async (command: string) => ({
+    stdout: '',
+    stderr: '',
+    ...(command.includes('bundle check') ? bundle : place)
+  }))
+})
+afterEach(() => {
+  fs.rmSync(project, { recursive: true, force: true })
+  // Whatever it finds, a check never installs
+  for (const [command] of exec.mock.calls) expect(command).not.toMatch(/install|update/)
+})
+
+describe('checkPackages', () => {
+  it('is ready when everything is there, without asking Ruby where packages go', async () => {
+    bundle = { stdout: "The Gemfile's dependencies are satisfied", exitCode: 0 }
+    expect(await checkPackages(project, 'ruby')).toEqual({ state: 'ready' })
+    expect(exec).toHaveBeenCalledTimes(1)
+  })
+
+  it("names what is missing, the project's own packages first, and where it goes", async () => {
+    expect(missing(await checkPackages(project, 'ruby'))).toMatchObject({
+      names: ['rspec', 'ruby_raider', 'diff-lcs'],
+      exact: true,
+      place: { rubyVersion: '3.4.12', folder: RUBY_DIR, shared: true }
+    })
+  })
+
+  it("falls back to the Gemfile's packages when Bundler can't list them (offline)", async () => {
+    bundle = {
+      stderr:
+        "Bundler can't satisfy your Gemfile's dependencies.\nInstall missing gems with `bundle install`.",
+      exitCode: 1
+    }
+    expect(missing(await checkPackages(project, 'ruby'))).toMatchObject({
+      names: ['rspec', 'ruby_raider'],
+      exact: false
+    })
+  })
+
+  it.each([
+    ['no Gemfile', 'Could not locate Gemfile', 10],
+    ['another Ruby', 'Your Ruby version is 3.4.12, but your Gemfile specified 2.7.0', 18],
+    ['a broken Gemfile', '[!] There was an error parsing `Gemfile`', 4],
+    ['a timeout', 'Command timed out after 120000ms', null]
+  ])('%s is an error to show, not a question', async (_what, stderr, exitCode) => {
+    bundle = { stderr, exitCode }
+    expect(await checkPackages(project, 'ruby')).toEqual({ state: 'failed', error: stderr })
+  })
+
+  it('still asks when Ruby does not say where packages go', async () => {
+    place = { exitCode: 1 }
+    expect(missing(await checkPackages(project, 'ruby')).place).toBeNull()
+  })
+
+  it('the key is the same for the same answer, and another one for other packages or places', async () => {
+    const key = async (): Promise<string> => missing(await checkPackages(project, 'ruby')).key
+    const first = await key()
+    expect(await key()).toBe(first)
+
+    place = placeIs('/elsewhere')
+    expect(await key()).not.toBe(first)
+    place = placeIs(RUBY_DIR)
+
+    bundle = { stderr: LIST.replace('4.3.0', '4.4.0'), exitCode: 1 }
+    expect(await key()).not.toBe(first)
+    bundle = { stderr: LIST, exitCode: 1 }
+
+    fs.appendFileSync(path.join(project, 'Gemfile'), "gem 'watir'\n")
+    expect(await key()).not.toBe(first)
+  })
+})
+
+describe('packagesPlace', () => {
+  it("a folder set for the project's packages is not the shared one", async () => {
+    place = placeIs('/work/shop/vendor/bundle/ruby/3.4.0')
+    expect(await packagesPlace('ruby', project)).toEqual({
+      rubyVersion: '3.4.12',
+      folder: '/work/shop/vendor/bundle/ruby/3.4.0',
+      shared: false
+    })
+    expect(exec.mock.calls[0][1]).toMatchObject({ cwd: project })
+  })
+
+  it('without a project it asks where gem install puts packages', async () => {
+    expect(await packagesPlace('ruby')).toMatchObject({ folder: RUBY_DIR, shared: true })
+    expect(exec.mock.calls[0][0]).not.toContain('Bundler')
+  })
+
+  it('runs nothing for a command that is not a Ruby', async () => {
+    expect(await packagesPlace('ruby; rm -rf /', project)).toBeNull()
+    expect(exec).not.toHaveBeenCalled()
+  })
+
+  it('answers null for an answer it cannot read', async () => {
+    place = { stdout: 'raider-place:nope', exitCode: 0 }
+    expect(await packagesPlace('ruby')).toBeNull()
+  })
+})
