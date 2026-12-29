@@ -3,6 +3,7 @@ import TestResultCard from '@components/TestResultCard'
 import '@testing-library/jest-dom'
 import { foundText, type FoundText } from '@shared/foundText'
 import type { Step } from '@shared/types/step'
+import type { TestResult } from '@foundation/Types/testResult'
 import { readFileSync } from 'fs'
 import { loadRaiderResults } from '@foundation/raiderResults'
 
@@ -107,6 +108,27 @@ describe('TestResultCard', () => {
     expect(el.getAttribute('preload')).toBe('metadata')
     expect(el.closest('details')).not.toHaveAttribute('open')
     expect(screen.getByText('testResults.video')).toBeInTheDocument()
+  })
+
+  it('asks for the video of this run, and says so when it cannot be played', () => {
+    const video = '/proj/raider-results/attachments/1-video.mp4'
+    const card = (finishedAt: string): React.JSX.Element => (
+      <TestResultCard
+        name="vid test"
+        status="failed"
+        video={video}
+        result={{ ...({} as TestResult), finishedAt }}
+      />
+    )
+    const { rerender } = render(card('10:00'))
+    fireEvent.click(screen.getByText('vid test'))
+    const src = screen.getByTestId('result-video').getAttribute('src')
+    fireEvent.error(screen.getByTestId('result-video'))
+    expect(screen.queryByTestId('result-video')).not.toBeInTheDocument()
+    expect(screen.getByText('testResults.videoUnplayable')).toBeInTheDocument()
+    // The next run has another one
+    rerender(card('10:05'))
+    expect(screen.getByTestId('result-video').getAttribute('src')).not.toBe(src)
   })
 
   it('renders no video element when video is absent', () => {

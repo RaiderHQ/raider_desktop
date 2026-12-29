@@ -130,7 +130,9 @@ export const handleMediaRequest = async (request: Request): Promise<Response> =>
 
     const headers: Record<string, string> = {
       'Content-Type': CONTENT_TYPES[path.extname(filePath).toLowerCase()],
-      'Accept-Ranges': 'bytes'
+      'Accept-Ranges': 'bytes',
+      // The next run puts another video in the same place
+      'Cache-Control': 'no-store'
     }
 
     const range = parseRange(request.headers.get('range'), size)

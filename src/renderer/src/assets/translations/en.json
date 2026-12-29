@@ -348,6 +348,7 @@
     "status": "Status",
     "viewScreenshot": "View screenshot",
     "video": "Failure video",
+    "videoUnplayable": "This video can't be played here. It may be missing, or in a format that older versions used. Run the test again to get a new one.",
     "passed": "Passed",
     "failed": "Failed",
     "skipped": "Skipped",

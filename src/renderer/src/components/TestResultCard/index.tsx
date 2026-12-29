@@ -22,8 +22,8 @@ import { MessageContent } from './MessageContent'
 import { shownMessage } from '@shared/failureReason'
 import type { FoundText } from '@shared/foundText'
 import type { Step } from '@shared/types/step'
+import ResultVideo from '@components/ResultVideo'
 import Tooltip from '@components/Tooltip'
-import { toMediaUrl } from '@foundation/mediaUrl'
 import { imageDataUrl } from '@foundation/imageDataUrl'
 import type { TraceStep } from '@foundation/Types/traceStep'
 import type { FailureInfo, TestResult } from '@foundation/Types/testResult'
@@ -236,13 +236,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
               <summary className="text-xs text-ruby cursor-pointer hover:underline">
                 {t('testResults.video')}
               </summary>
-              <video
-                controls
-                preload="metadata"
-                src={toMediaUrl(video)}
-                data-testid="result-video"
-                className="mt-2 w-full max-w-xl rounded border border-neutral-bdr"
-              />
+              <ResultVideo path={video} finishedAt={result?.finishedAt} />
             </details>
           )}
 

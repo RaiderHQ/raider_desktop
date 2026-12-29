@@ -68,6 +68,15 @@ describe('resolveMediaPath', () => {
     )
   })
 
+  it('takes no notice of the run in the address', async () => {
+    const run = '?run=2026-12-29T10%3A00%3A00Z'
+    expect(await resolveMediaPath(url(clip) + run)).toBe(clip)
+    for (const refused of [clip.replace('clip.webm', 'page.html'), path.join(root, 'clip.webm')]) {
+      expect(await resolveMediaPath(url(refused) + run)).toBeNull()
+      expect(await resolveMediaPath(`${url(refused)}?run=${encodeURIComponent(clip)}`)).toBeNull()
+    }
+  })
+
   it('resolves under attachments-2 (shards)', async () => {
     const p = path.join(root, 'raider-results', 'attachments-2', 'clip.webm')
     expect(await resolveMediaPath(url(p))).toBe(p)
@@ -282,6 +291,7 @@ describe('handleMediaRequest', () => {
     expect(res.headers.get('Content-Type')).toBe('video/webm')
     expect(res.headers.get('Content-Length')).toBe(String(bytes.length))
     expect(res.headers.get('Accept-Ranges')).toBe('bytes')
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(Buffer.from(await res.arrayBuffer()).equals(bytes)).toBe(true)
   })
 
