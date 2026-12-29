@@ -185,12 +185,19 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
         </p>
         {field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />}
       </div>
-      <div className="flex-1 min-w-0 min-h-0 flex justify-center">
+      <div
+        className="flex-1 min-w-0 min-h-0 flex justify-center items-start"
+        style={{ containerType: 'size' }}
+      >
         <div
           data-testid="phone-screen"
           aria-busy={busy}
-          className={`relative h-full max-w-full select-none touch-none ${busy ? 'cursor-progress' : 'cursor-pointer'}`}
-          style={{ aspectRatio: `${screen.width} / ${screen.height}` }}
+          className={`relative select-none touch-none ${busy ? 'cursor-progress' : 'cursor-pointer'}`}
+          // As large as fits both ways: a phone on its side is as wide as there is room
+          style={{
+            aspectRatio: `${screen.width} / ${screen.height}`,
+            width: `min(100cqw, ${(screen.width / screen.height) * 100}cqh)`
+          }}
           onPointerDown={(e) => {
             if (e.button !== 0 || busy) return
             pressed.current = pointOf(e)
