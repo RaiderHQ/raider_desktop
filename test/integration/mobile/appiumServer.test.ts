@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createServer, type Server } from 'http'
-import { mkdtemp, readFile, rm } from 'fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import type { AddressInfo } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -10,6 +10,8 @@ import {
   ownsAppium,
   startAppium,
   stopAppium,
+  stopAppiumOnQuit,
+  waitForOldServer,
   type StartAppium
 } from '../../../src/main/handlers/mobile/appiumServer'
 import { fakeTools, installed } from './fakePrograms'
@@ -156,6 +158,51 @@ describe('startAppium', () => {
     expect(await startAppium({ ...start, install })).toBe(true)
     expect(alive(first)).toBe(false)
     expect((await report()).pid).not.toBe(first)
+  })
+
+  it('starts one for two callers at once', async () => {
+    const start = await options()
+    expect(await Promise.all([startAppium(start), startAppium(start)])).toEqual([true, true])
+    expect(await readFile(join(home, 'report.starts'), 'utf-8')).toBe('x')
+  })
+
+  it("goes on when one of Appium's own threads ends its input", async () => {
+    const threads = `new (require('worker_threads').Worker)('setTimeout(() => {}, 100)', { eval: true })`
+    await startAppium(await options(FAKE_APPIUM + threads))
+    const { pid } = await report()
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    expect(alive(pid)).toBe(true)
+  })
+
+  it('ends only what it started, not another program that got the same number', async () => {
+    // The child becomes another program while Appium stops
+    const main = FAKE_APPIUM.replace("spawn('sleep', ['300']", "spawn('/bin/sh', ['-c', process.env.CHILD]").replace(
+      'process.exit(0)',
+      "{ process.kill(child.pid, 'SIGUSR1'); setTimeout(() => process.exit(0), 500) }"
+    )
+    const start = await options(main)
+    start.tools.env.CHILD = 'trap "exec /bin/sleep 301" USR1; while :; do /bin/sleep 0.05; done'
+    await startAppium(start)
+    const { child } = await report()
+    await stopAppium()
+    expect(alive(child)).toBe(true)
+    process.kill(child, 'SIGKILL')
+  })
+
+  it('an app that is opened again waits for the one that is still stopping', async () => {
+    const slow = FAKE_APPIUM.replace('process.exit(0)', 'setTimeout(() => process.exit(0), 700)')
+    await startAppium(await options(slow))
+    const { pid } = await report()
+    stopAppiumOnQuit()
+    await vi.waitFor(async () =>
+      expect(await readFile(join(home, 'server', 'stopping'), 'utf-8')).toBe(String(pid))
+    )
+    await waitForOldServer(join(home, 'server'), new AbortController().signal)
+    expect(alive(pid)).toBe(false)
+    // A number left behind by a crash is somebody else's by now: waited for once only
+    await writeFile(join(home, 'server', 'stopping'), String(process.pid))
+    await waitForOldServer(join(home, 'server'), new AbortController().signal, 300)
+    await expect(readFile(join(home, 'server', 'stopping'))).rejects.toThrow()
   })
 
   it('says when it ends by itself or never answers', async () => {

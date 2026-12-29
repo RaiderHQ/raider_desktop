@@ -1,7 +1,7 @@
 // The Appium server this app starts, at most one. A server the user started is never touched.
 
 import { spawn, type ChildProcess } from 'child_process'
-import { mkdir, writeFile } from 'fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { join } from 'path'
 import { setTimeout as sleep } from 'timers/promises'
 import { safeWarn } from '../../utils/safeLog'
@@ -21,7 +21,12 @@ const LOG_TAIL = 4000
  * Whatever it started that is still there afterwards is ended too, and nothing else.
  */
 const GUARD = `'use strict'
+// Appium's own worker threads load this too, and have an input that has ended
+if (!require('worker_threads').isMainThread) return
 const { execFileSync } = require('child_process')
+const { rmSync, writeFileSync } = require('fs')
+const { join } = require('path')
+const note = join(__dirname, 'stopping')
 const STOP_MS = 15000
 process.execArgv = []
 for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {})
@@ -57,6 +62,9 @@ let stopping = false
 const stop = () => {
   if (stopping) return
   stopping = true
+  try {
+    writeFileSync(note, String(process.pid))
+  } catch {}
   remember()
   setTimeout(() => process.exit(1), STOP_MS)
   process.kill(process.pid, 'SIGTERM')
@@ -64,6 +72,7 @@ const stop = () => {
 process.stdin.on('end', stop).on('close', stop).on('error', stop).resume()
 
 process.on('exit', () => {
+  if (stopping) rmSync(note, { force: true })
   const now = processes()
   for (const [pid, command] of started) {
     if (now.get(pid)?.command !== command) continue
@@ -102,6 +111,32 @@ export function stopAppiumOnQuit(): void {
   own?.child.stdin?.end()
 }
 
+/**
+ * After quitting, this app's Appium needs a few seconds to stop, and still answers. An app that
+ * is opened again right away waits for it instead of taking it for an Appium the user started.
+ */
+export async function waitForOldServer(
+  folder: string,
+  signal: AbortSignal,
+  waitMs = STOP_MS
+): Promise<void> {
+  const note = join(folder, 'stopping')
+  const pid = Number(await readFile(note, 'utf-8').catch(() => ''))
+  if (!Number.isInteger(pid) || pid <= 0) return
+  const deadline = Date.now() + waitMs
+  while (isAlive(pid) && Date.now() < deadline) await sleep(POLL_MS, undefined, { signal })
+  await rm(note, { force: true })
+}
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export interface StartAppium {
   tools: DeviceTools
   node: string
@@ -112,8 +147,19 @@ export interface StartAppium {
   startMs?: number
 }
 
-/** Makes sure this app's Appium answers. False when it doesn't start; throws when cancelled. */
-export async function startAppium({
+let queue: Promise<unknown> = Promise.resolve()
+
+/**
+ * Makes sure this app's Appium answers. False when it doesn't start; throws when cancelled. One
+ * at a time: a second caller waits, then finds the first one's.
+ */
+export function startAppium(options: StartAppium): Promise<boolean> {
+  const work = queue.then(() => start(options))
+  queue = work.catch(() => undefined)
+  return work
+}
+
+async function start({
   tools,
   node,
   install,

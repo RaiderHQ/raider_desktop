@@ -40,6 +40,7 @@ beforeEach(() => {
   deps = {
     inspect: vi.fn(async () => ({ ready: true, checks: [], found })),
     startAppium: vi.fn(async () => true),
+    waitForOldServer: vi.fn(async () => {}),
     startDevice: vi.fn(async () => 'ready' as const),
     isSettingUp: () => false,
     serverFolder: () => '/data/server',
@@ -88,8 +89,18 @@ describe('ensureReady', () => {
     expect(await ensureReady('/p', {}, deps)).toEqual({ ready: false, error: 'deviceTimeout' })
     deps.startAppium = vi.fn(async () => false)
     expect(await ensureReady('/p', {}, deps)).toEqual({ ready: false, error: 'appiumFailed' })
+  })
+
+  it('does not go on during a setup, which replaces Appium, not even with Run anyway', async () => {
+    const settingUp = { ready: false, error: 'settingUp' }
     deps.isSettingUp = (): boolean => true
-    expect(await ensureReady('/p', {}, deps)).toEqual({ ready: false, error: 'settingUp' })
+    expect(await ensureReady('/p', {}, deps)).toEqual(settingUp)
+    expect(await ensureReady('/p', { skip: true }, deps)).toEqual(settingUp)
+    expect(deps.inspect).not.toHaveBeenCalled()
+    // One that began during the checks
+    deps.isSettingUp = (): boolean => vi.mocked(deps.inspect).mock.calls.length > 0
+    expect(await ensureReady('/p', {}, deps)).toEqual(settingUp)
+    expect(deps.startAppium).not.toHaveBeenCalled()
   })
 
   it('run anyway starts what it can and goes on', async () => {
@@ -128,6 +139,14 @@ describe('ensureReady', () => {
     expect(await Promise.all(both)).toEqual([cancelled, cancelled])
     deps.startDevice = vi.fn(async () => 'ready' as const)
     expect(await ensureReady('/p', {}, deps)).toEqual({ ready: true })
+  })
+
+  it('can be cancelled while the checks run', async () => {
+    deps.inspect = vi.fn(() => new Promise<never>(() => {}))
+    const pending = ensureReady('/p', {}, deps)
+    await vi.waitFor(() => expect(deps.inspect).toHaveBeenCalled())
+    cancelPrepare()
+    expect(await pending).toEqual({ ready: false, error: 'cancelled' })
   })
 
   it('passes on that the project could not be checked', async () => {

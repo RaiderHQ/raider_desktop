@@ -3,7 +3,7 @@
 import { app } from 'electron'
 import type { MobileCheck, MobileEvent, PrepareError, PrepareStep } from '@shared/types/mobile'
 import { appState } from '../appState'
-import { startAppium } from './appiumServer'
+import { startAppium, waitForOldServer } from './appiumServer'
 import { inspectMobile } from './checkMobileReady'
 import { serverFolder } from './folders'
 import { isSettingUp } from './setupAppium'
@@ -23,6 +23,7 @@ export interface PrepareOptions {
 export interface PrepareDeps {
   inspect: typeof inspectMobile
   startAppium: typeof startAppium
+  waitForOldServer: typeof waitForOldServer
   startDevice: typeof startDevice
   isSettingUp: () => boolean
   serverFolder: () => string
@@ -37,10 +38,21 @@ export const sendMobileEvent = (event: MobileEvent): void => {
 const defaultDeps: PrepareDeps = {
   inspect: inspectMobile,
   startAppium,
+  waitForOldServer,
   startDevice,
   isSettingUp,
   serverFolder: () => serverFolder(app.getPath('userData')),
   send: sendMobileEvent
+}
+
+/** `work`, or an AbortError as soon as `signal` says so; the work itself then ends unseen */
+function orAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted()
+    const abort = (): void => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
 }
 
 async function prepare(
@@ -54,18 +66,19 @@ async function prepare(
   const failed = (error: PrepareError): PrepareResult =>
     skip ? { ready: true } : { ready: false, error }
 
-  // A setup replaces the Appium this would start
-  if (deps.isSettingUp()) return failed('settingUp')
+  // A setup replaces the Appium this would start, so not even Run anyway goes on
+  const settingUp: PrepareResult = { ready: false, error: 'settingUp' }
+  if (deps.isSettingUp()) return settingUp
   step('checking')
-  const { ready, checks, found } = await deps.inspect(project)
-  signal.throwIfAborted()
+  await deps.waitForOldServer(deps.serverFolder(), signal)
+  const { ready, checks, found } = await orAborted(deps.inspect(project), signal)
   if (!ready && !skip) return { ready: false, checks }
   if (!found) return { ready: true }
 
   const { appiumAnswers, portTaken, node, install, hasDriver, device, tools } = found
   if (!appiumAnswers && !portTaken && node && install && hasDriver) {
     // The setup may have begun during the checks
-    if (deps.isSettingUp()) return failed('settingUp')
+    if (deps.isSettingUp()) return settingUp
     step('startingAppium')
     const folder = deps.serverFolder()
     if (!(await deps.startAppium({ tools, node, install, folder, signal }))) {
