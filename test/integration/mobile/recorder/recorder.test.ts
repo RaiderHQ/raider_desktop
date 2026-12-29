@@ -525,6 +525,41 @@ describe('a screen that is hard to read', () => {
   })
 })
 
+describe('a tap where nothing takes one', () => {
+  // An element is tapped in its middle, where a big one often has a button
+  it.each([
+    ['ios', 'ios-login', 'below the form', 200, 740],
+    ['ios', 'ios-login', 'beside the credentials', 30, 512],
+    ['ios', 'ios-login', 'below the tabs', 100, 865],
+    ['ios', 'ios-login-typed', 'beside the keys', 11, 665],
+    ['android', 'and-login', 'below the form', 20, 2000],
+    ['android', 'and-login', 'beside the credentials', 80, 1360],
+    ['android', 'and-login', 'below the tabs', 300, 2380],
+    ['android', 'and-detail-landscape', 'beside the quantity', 300, 400]
+  ] as const)(
+    'does nothing on the phone and makes no step (%s, %s, %s)',
+    async (os, first, _where, x, y) => {
+      await open(os, first)
+      await startPhoneRecording(project)
+      fake.received.length = 0
+      expect(await tapAt(x, y)).toEqual({ hint: 'nothingHere' })
+      expect(fake.received).toEqual([])
+      expect(steps()).toEqual([])
+      // Picking taps nothing, and gives the element as before
+      setPhonePick('repick')
+      expect(await tapAt(x, y)).toEqual({})
+      expect(sent('recorder-picked')).toMatchObject([{ element: { os } }])
+    }
+  )
+
+  it('is one for what is right beside it', async () => {
+    await open('android', 'and-detail-landscape')
+    await startPhoneRecording(project)
+    await tapAt(1344, 420)
+    expect(steps()).toMatchObject([{ element: { locator: { value: 'plus-button' } } }])
+  })
+})
+
 describe('a phone that is turned', () => {
   const view = (attributes: string, bounds: string, inside = ''): string =>
     `<android.view.View class="android.view.View" ${attributes} bounds="${bounds}">${inside}</android.view.View>`

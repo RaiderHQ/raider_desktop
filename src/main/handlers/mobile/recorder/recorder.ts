@@ -33,7 +33,7 @@ import { showCheckMenu } from './checkMenu'
 import { findInTree, locate, nameOf } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
-import { ancestors, type ScreenTree, type TreeNode } from './tree'
+import { ancestors, tapsAnother, type ScreenTree, type TreeNode } from './tree'
 import { isOver, WebDriverError } from './webdriver'
 
 /** What the next click is for, when it isn't a tap: an element for a step, or one to check */
@@ -424,6 +424,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   if (isInWebView(node)) return { hint: 'webView' }
   // Keys come and go with the phone's keyboard, and would be the letters of a password
   if (isTypingKey(node)) return { hint: 'keyboard' }
+  if (!pick && tapsAnother(tree, node)) return { hint: 'nothingHere' }
   const located = await locate(tree, node, phone)
   if (!located) {
     await readScreen(recording)

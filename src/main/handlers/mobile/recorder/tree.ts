@@ -1,7 +1,7 @@
 // The element tree of the phone's screen, in one shape for iOS and Android.
 
 import type { MobileOs } from '@shared/types/mobile'
-import type { Rect, ScreenElement } from '../../../../shared/types/mobileScreen'
+import { elementAt, type Rect, type ScreenElement } from '../../../../shared/types/mobileScreen'
 import { parseXml, XmlError, type XmlNode } from './xml'
 
 export interface TreeNode extends ScreenElement {
@@ -134,4 +134,26 @@ export function readTree(xml: string, os: MobileOs): ScreenTree {
 
 export function* ancestors(node: TreeNode): Generator<TreeNode> {
   for (let at = node.parent; at; at = at.parent) yield at
+}
+
+/** On an iPhone words and pictures count as tappable, but leave a tap to what they are in */
+const isOnlyShown = ({ tag, attributes }: TreeNode): boolean =>
+  /^XCUIElementType(?:StaticText|Image)$/.test(tag) && !/Button|Link/.test(attributes.traits ?? '')
+
+/**
+ * Whether a tap on this element would press another one: Appium taps its middle, and in a part of
+ * the screen that only holds others there is often a button. The click was meant for neither.
+ */
+export function tapsAnother({ os, nodes }: ScreenTree, node: TreeNode): boolean {
+  // Typed into, not tapped
+  if (node.field) return false
+  const { x, y, width, height } = node.rect
+  const middle = elementAt(nodes, x + width / 2, y + height / 2, 'tap')
+  if (!middle || middle === node || !middle.tappable) return false
+  // It would type a letter
+  if (middle.key) return true
+  const isInside = [...ancestors(middle)].includes(node)
+  // An iPhone has one tappable element for a card, and any others in it are its words
+  if (node.tappable) return os === 'android' && isInside
+  return !(isInside && isOnlyShown(middle))
 }

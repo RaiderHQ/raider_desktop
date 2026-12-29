@@ -55,6 +55,7 @@ export type MobileAction =
 export type MobileHint =
   /** The screen isn't the one the user saw any more */
   | 'changed'
+  /** Or only something whose middle, where it would be tapped, is another element */
   | 'nothingHere'
   | 'webView'
   | 'keyboard'

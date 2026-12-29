@@ -1,0 +1,90 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy class="hierarchy" rotation="0" width="1080" height="2400">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" resource-id="com.raidertestapp:id/action_bar_root" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" resource-id="android:id/content" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.widget.ScrollView class="android.widget.ScrollView" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,279]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,279]" displayed="true">
+<android.widget.ImageButton class="android.widget.ImageButton" text="" content-desc="Navigate up" clickable="true" enabled="true" password="false" scrollable="false" bounds="[0,132][147,279]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="Product Details" clickable="false" enabled="true" password="false" scrollable="false" bounds="[189,170][556,241]" displayed="true"/>
+</android.view.ViewGroup>
+</android.widget.LinearLayout>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,279][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,279][1080,2208]" displayed="true">
+<android.widget.ScrollView class="android.widget.ScrollView" text="" resource-id="product-detail-screen" clickable="false" enabled="true" password="false" scrollable="true" bounds="[0,279][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,279][1080,2162]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="&#127890;" resource-id="product-image" clickable="false" enabled="true" password="false" scrollable="false" bounds="[376,384][704,734]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="Ruby Raider Backpack" resource-id="product-name" clickable="false" enabled="true" password="false" scrollable="false" bounds="[249,786][830,864]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="$29.99" resource-id="product-price" clickable="false" enabled="true" password="false" scrollable="false" bounds="[441,885][639,970]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="★★★★☆" resource-id="product-rating" clickable="false" enabled="true" password="false" scrollable="false" bounds="[422,991][657,1064]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="Carry all the things with the sleek, streamlined Ruby Raider Backpack. Enough room for your laptop and lunch." resource-id="product-description" clickable="false" enabled="true" password="false" scrollable="false" bounds="[53,1096][1027,1285]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="Color" clickable="false" enabled="true" password="false" scrollable="false" bounds="[52,1337][153,1394]" displayed="true"/>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" resource-id="color-selector" clickable="false" enabled="true" password="false" scrollable="false" bounds="[53,1416][399,1510]" displayed="true"/>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="" resource-id="color-000000" clickable="true" enabled="true" password="false" scrollable="false" bounds="[53,1416][147,1510]" displayed="true"/>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="" resource-id="color-808080" clickable="true" enabled="true" password="false" scrollable="false" bounds="[179,1416][273,1510]" displayed="true"/>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="" resource-id="color-FF0000" clickable="true" enabled="true" password="false" scrollable="false" bounds="[305,1416][399,1510]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="Quantity" clickable="false" enabled="true" password="false" scrollable="false" bounds="[52,1562][210,1619]" displayed="true"/>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="-" resource-id="minus-button" clickable="true" enabled="true" password="false" scrollable="false" bounds="[343,1641][448,1746]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="-" clickable="false" enabled="true" password="false" scrollable="false" bounds="[385,1658][406,1729]" displayed="true"/>
+</android.view.ViewGroup>
+<android.widget.TextView class="android.widget.TextView" text="1" resource-id="quantity-value" clickable="false" enabled="true" password="false" scrollable="false" bounds="[500,1658][580,1729]" displayed="true"/>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="+" resource-id="plus-button" clickable="true" enabled="true" password="false" scrollable="false" bounds="[632,1641][737,1746]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="+" clickable="false" enabled="true" password="false" scrollable="false" bounds="[670,1658][699,1729]" displayed="true"/>
+</android.view.ViewGroup>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="Add to Cart" resource-id="add-to-cart-button" clickable="true" enabled="true" password="false" scrollable="false" bounds="[53,1809][1028,1958]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="Add to Cart" clickable="false" enabled="true" password="false" scrollable="false" bounds="[418,1851][663,1916]" displayed="true"/>
+</android.view.ViewGroup>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="Back to Products" resource-id="back-to-catalog" clickable="true" enabled="true" password="false" scrollable="false" bounds="[380,1989][700,2109]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="Back to Products" clickable="false" enabled="true" password="false" scrollable="false" bounds="[380,2020][700,2077]" displayed="true"/>
+</android.view.ViewGroup>
+</android.view.ViewGroup>
+</android.widget.ScrollView>
+</android.view.ViewGroup>
+</android.view.ViewGroup>
+</android.widget.ScrollView>
+</android.view.ViewGroup>
+</android.view.ViewGroup>
+</android.view.ViewGroup>
+</android.widget.FrameLayout>
+</android.view.ViewGroup>
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,2208][1080,2400]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,2209][1080,2400]" displayed="true"/>
+<android.view.View class="android.view.View" text="" content-desc="&#128717;️, Shop" clickable="true" enabled="true" password="false" scrollable="false" bounds="[0,2209][216,2337]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="&#128717;️" clickable="false" enabled="true" password="false" scrollable="false" bounds="[71,2222][143,2296]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="Shop" clickable="false" enabled="true" password="false" scrollable="false" bounds="[77,2295][138,2332]" displayed="true"/>
+</android.view.View>
+<android.view.View class="android.view.View" text="" content-desc="&#128722;, Cart" clickable="true" enabled="true" password="false" scrollable="false" bounds="[216,2209][432,2337]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="&#128722;" clickable="false" enabled="true" password="false" scrollable="false" bounds="[287,2222][359,2296]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="Cart" clickable="false" enabled="true" password="false" scrollable="false" bounds="[297,2295][350,2332]" displayed="true"/>
+</android.view.View>
+<android.view.View class="android.view.View" text="" content-desc="&#127912;, Drawing" clickable="true" enabled="true" password="false" scrollable="false" bounds="[432,2209][648,2337]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="Drawing" clickable="false" enabled="true" password="false" scrollable="false" bounds="[490,2295][590,2332]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="&#127912;" clickable="false" enabled="true" password="false" scrollable="false" bounds="[503,2222][575,2296]" displayed="true"/>
+</android.view.View>
+<android.view.View class="android.view.View" text="" content-desc="&#127760;, WebView" clickable="true" enabled="true" password="false" scrollable="false" bounds="[648,2209][864,2337]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="WebView" clickable="false" enabled="true" password="false" scrollable="false" bounds="[700,2295][811,2332]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="&#127760;" clickable="false" enabled="true" password="false" scrollable="false" bounds="[719,2222][791,2296]" displayed="true"/>
+</android.view.View>
+<android.view.View class="android.view.View" text="" content-desc="☰, Menu" clickable="true" enabled="true" password="false" scrollable="false" bounds="[864,2209][1080,2337]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="Menu" clickable="false" enabled="true" password="false" scrollable="false" bounds="[938,2295][1006,2332]" displayed="true"/>
+<android.widget.TextView class="android.widget.TextView" text="☰" clickable="false" enabled="true" password="false" scrollable="false" bounds="[947,2222][996,2296]" displayed="true"/>
+</android.view.View>
+</android.view.ViewGroup>
+</android.view.ViewGroup>
+</android.widget.FrameLayout>
+</android.widget.FrameLayout>
+</android.widget.LinearLayout>
+</android.widget.FrameLayout>
+</android.widget.LinearLayout>
+</android.widget.FrameLayout>
+</hierarchy>

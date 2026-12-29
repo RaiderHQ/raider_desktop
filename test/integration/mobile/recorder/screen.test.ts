@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { elementAt } from '../../../../src/shared/types/mobileScreen'
-import { readTree, type TreeNode } from '../../../../src/main/handlers/mobile/recorder/tree'
+import {
+  readTree,
+  tapsAnother,
+  type TreeNode
+} from '../../../../src/main/handlers/mobile/recorder/tree'
 import { parseXml, XmlError } from '../../../../src/main/handlers/mobile/recorder/xml'
 import { fixture } from '../../../helpers/fakeAppium'
 
@@ -60,6 +64,77 @@ describe('parseXml', () => {
   it('has no names of its own', () => {
     expect(parseXml('<a __proto__="x" constructor="y"/>').attributes.constructor).toBe('y')
     expect(parseXml('<a/>').attributes.constructor).toBeUndefined()
+  })
+})
+
+describe('what takes the tap in the middle of an element', () => {
+  const SCREENS = [
+    'and-alert',
+    'and-catalog',
+    'and-catalog-landscape',
+    'and-detail',
+    'and-detail-landscape',
+    'and-login',
+    'ios-catalog',
+    'ios-detail',
+    'ios-login',
+    'ios-login-typed'
+  ]
+
+  it.each(SCREENS)('is every button, row, card, tab and field itself (%s)', (name) => {
+    const tree = readTree(fixture(name), name.startsWith('ios') ? 'ios' : 'android')
+    const meant = new Set<TreeNode>()
+    for (let x = 2; x < 2400; x += name.startsWith('ios') ? 4 : 12) {
+      for (let y = 2; y < 2400; y += name.startsWith('ios') ? 4 : 12) {
+        const node = elementAt(tree.nodes, x, y, 'tap')
+        if (node && (node.tappable || node.field)) meant.add(node)
+      }
+    }
+    expect(meant.size).toBeGreaterThan(0)
+    const refused = [...meant].filter((node) => tapsAnother(tree, node))
+    // Its keyboard itself, between the keys, and nothing else
+    const keyboard = name === 'ios-login-typed' ? [{ x: 0, y: 573, width: 402, height: 301 }] : []
+    expect(refused.map(({ rect }) => rect)).toEqual(keyboard)
+  })
+
+  const android = (inside: string, attributes = 'clickable="true"', type = 'a.Card'): boolean => {
+    const tree = readTree(
+      `<hierarchy width="100" height="100"><a.Card class="${type}" ${attributes} bounds="[0,0][100,100]">${inside}</a.Card></hierarchy>`,
+      'android'
+    )
+    return tapsAnother(tree, tree.nodes[0])
+  }
+  const button = (bounds: string, clickable = true): string =>
+    `<a.Button class="a.Button" clickable="${clickable}" bounds="${bounds}"/>`
+
+  it("is a button inside Android's card, unless it is beside the middle", () => {
+    expect(android(button('[40,40][60,60]'))).toBe(true)
+    expect(android(button('[40,40][60,60]', false))).toBe(false)
+    expect(android(button('[70,70][90,90]'))).toBe(false)
+    expect(android(button('[40,40][60,60]'), 'clickable="false"')).toBe(true)
+    expect(android(button('[40,40][60,60]', false), 'clickable="false"')).toBe(false)
+    // A field is typed into, not tapped
+    expect(android(button('[40,40][60,60]'), '', 'android.widget.EditText')).toBe(false)
+  })
+
+  const ios = (card: string, inside: string): boolean => {
+    const tree = readTree(
+      `<AppiumAUT><XCUIElementTypeOther visible="true" ${card} x="0" y="0" width="100" height="100">${inside}</XCUIElementTypeOther></AppiumAUT>`,
+      'ios'
+    )
+    return tapsAnother(tree, tree.nodes[0])
+  }
+  const inMiddle = (type: string, traits: string): string =>
+    `<XCUIElementType${type} label="Hi" visible="true" accessible="true" traits="${traits}" x="40" y="40" width="20" height="20"/>`
+
+  it("is an iPhone's card with words in the middle, but not one with a button there", () => {
+    for (const card of ['accessible="true"', 'accessible="false"']) {
+      expect(ios(card, inMiddle('StaticText', 'StaticText'))).toBe(false)
+      expect(ios(card, inMiddle('Image', 'Image'))).toBe(false)
+    }
+    expect(ios('accessible="false"', inMiddle('Button', 'Button'))).toBe(true)
+    expect(ios('accessible="false"', inMiddle('StaticText', 'Link'))).toBe(true)
+    expect(ios('accessible="false"', inMiddle('Other', ''))).toBe(true)
   })
 })
 

@@ -1725,7 +1725,7 @@
     "hint": {
       "none": "Click to tap. Drag or scroll to swipe.",
       "changed": "The screen changed. Look at the new picture and try again.",
-      "nothingHere": "There is nothing to tap there.",
+      "nothingHere": "There is nothing to tap there. Click directly on a button, a field or a text.",
       "webView": "This part of the app is a web page. Raider can't look inside it yet.",
       "keyboard": "To type, click a field on the picture and type here.",
       "noText": "There is nothing with words there. Click on a text or a field.",
