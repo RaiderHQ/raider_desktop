@@ -419,6 +419,18 @@ describe('a screen that is hard to read', () => {
     expect(screen().elements.length).toBeGreaterThan(5)
   })
 
+  it("goes on when Appium can't read it either", async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.answer = ({ path }) => {
+      if (path === '/source') throw new NotFound('unknown error')
+      return undefined
+    }
+    expect(await act({ kind: 'refresh' })).toEqual({ hint: 'unreadable' })
+    expect(screen()).toMatchObject({ revision: 2, elements: [] })
+    expect(isPhoneRecording()).toBe(true)
+  })
+
   it('shows a picture of the same moment as what can be tapped', async () => {
     await open('ios')
     await startPhoneRecording(project)
