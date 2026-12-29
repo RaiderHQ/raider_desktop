@@ -76,7 +76,9 @@ describe('FailureDetails', () => {
   })
 
   it('omits location and trace toggle without app_frame and backtrace', () => {
-    render(<FailureDetails failure={{ message: mayBeShown('m'), backtrace: [] }} projectPath="/p" />)
+    render(
+      <FailureDetails failure={{ message: mayBeShown('m'), backtrace: [] }} projectPath="/p" />
+    )
     expect(screen.getByText('m')).toBeInTheDocument()
     expect(screen.queryByTestId('failure-location')).toBeNull()
     expect(screen.queryByTestId('stack-trace-toggle')).toBeNull()

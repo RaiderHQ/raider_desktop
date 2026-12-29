@@ -69,6 +69,13 @@ describe('a field that shows its password', () => {
     expect(isSecretField(input('#user'))).toBe(false)
   })
 
+  it('is still secret when nothing names it', () => {
+    show('<input type="password"><button>Show</button>')
+    document.querySelector('button')!.click()
+    input('input').type = 'text'
+    expect(isSecretField(input('input'))).toBe(true)
+  })
+
   it('is not mistaken for a box to tick', () => {
     show('<input type="checkbox" name="pass">')
     expect(isSecretField(input('input'))).toBe(false)

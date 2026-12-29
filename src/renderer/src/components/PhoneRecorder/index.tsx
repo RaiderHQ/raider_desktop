@@ -216,7 +216,9 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
           </button>
         </div>
         <p role="status" className="text-xs text-neutral-dk">
-          {busy ? t('phoneRecorder.busy') : t(`phoneRecorder.hint.${hint ?? (isPicking ? 'pick' : 'none')}`)}
+          {busy
+            ? t('phoneRecorder.busy')
+            : t(`phoneRecorder.hint.${hint ?? (isPicking ? 'pick' : 'none')}`)}
         </p>
         {field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />}
       </div>

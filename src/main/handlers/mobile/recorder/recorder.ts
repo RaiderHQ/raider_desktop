@@ -144,7 +144,8 @@ async function readScreen(recording: Recording): Promise<void> {
   recording.turned = turned
   recording.revision++
   recording.field = null
-  for (const node of tree.nodes) if (node.secret) recording.known.addField(fieldSigns(tree, node, 'remember'))
+  for (const node of tree.nodes)
+    if (node.secret) recording.known.addField(fieldSigns(tree, node, 'remember'))
   sendEvent({
     type: 'screen',
     screen: {
@@ -432,11 +433,7 @@ const SUBMIT_KEYS = [
   'continue'
 ]
 const isTypingKey = ({ key, tag, accessibilityId }: TreeNode): boolean =>
-  !(
-    key &&
-    tag.endsWith('Button') &&
-    SUBMIT_KEYS.includes(accessibilityId.trim().toLowerCase())
-  )
+  !(key && tag.endsWith('Button') && SUBMIT_KEYS.includes(accessibilityId.trim().toLowerCase()))
 
 const isInWebView = (node: TreeNode): boolean =>
   node.webView || [...ancestors(node)].some(({ webView }) => webView)

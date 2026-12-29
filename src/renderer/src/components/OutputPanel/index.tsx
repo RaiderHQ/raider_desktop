@@ -13,8 +13,7 @@ interface OutputPanelProps {
 const OutputPanel: React.FC<OutputPanelProps> = ({ output, steps = [] }) => {
   const { t } = useTranslation()
 
-  const shown = (text: string): string =>
-    shownLog(foundText(text), steps, t('run.hiddenValue'))
+  const shown = (text: string): string => shownLog(foundText(text), steps, t('run.hiddenValue'))
 
   const formatOutput = (text: string): string => {
     try {

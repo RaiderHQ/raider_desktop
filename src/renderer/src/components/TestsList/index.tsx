@@ -284,7 +284,8 @@ const TestsList: React.FC<TestsListProps> = ({
             const selected = key === selectedKey
             const editedInCode =
               row.ownership === 'code' || row.ownership === 'codeOwnedWasRecorded'
-            const status = row.file && !(notRun && runsFile(notRun, row.file)) ? fileStatus(run, row.file) : null
+            const status =
+              row.file && !(notRun && runsFile(notRun, row.file)) ? fileStatus(run, row.file) : null
             const isTicked = !!row.file && tickedSet.has(row.file)
             return (
               <li
