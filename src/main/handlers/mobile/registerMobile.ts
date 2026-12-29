@@ -9,6 +9,7 @@ import { chooseAppFileHandler } from './chooseAppFile'
 import { getDeviceSettingsHandler, saveDeviceSettingsHandler } from './deviceSettingsIpc'
 import { listMobileDevicesHandler } from './devices'
 import { cancelPrepare } from './ensureReady'
+import { actOnPhone, stopPhoneOnQuit, stopPhoneRecording } from './recorder/recorder'
 import { cancelSetup, killSetupOnQuit } from './setupAppium'
 import { appiumSetupHandler, setUpAppiumHandler } from './setupIpc'
 
@@ -26,12 +27,21 @@ export function registerMobile(ipcMain: IpcMain): void {
   handle('set-up-appium', (path) => setUpAppiumHandler(path))
   handle('cancel-appium-setup', () => cancelSetup())
   handle('cancel-mobile-prepare', () => cancelPrepare())
+  handle('mobile-recording-action', (revision, action) => actOnPhone(revision, action))
 
-  // Getting a phone ready is for the project that asked
-  onActiveProjectChange(() => cancelPrepare())
-  // A quit can still be cancelled at before-quit
-  app.on('will-quit', () => {
+  // Getting a phone ready, and recording on it, is for the project that asked
+  onActiveProjectChange(() => {
     cancelPrepare()
+    void stopPhoneRecording()
+  })
+  // A quit can still be cancelled at before-quit
+  app.on('will-quit', (event) => {
+    cancelPrepare()
+    // Before Appium itself: it can be the user's own, which would keep the session
+    if (stopPhoneOnQuit(() => app.quit())) {
+      event.preventDefault()
+      return
+    }
     killSetupOnQuit()
     stopAppiumOnQuit()
   })

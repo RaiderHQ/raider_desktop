@@ -148,6 +148,8 @@ export type StartRunResult =
   | { error: 'runningWriteFailed' }
   | { error: 'mobileNotReady'; checks: MobileCheck[] }
   | { error: 'mobileNotStarted'; reason: PrepareError }
+  /** A phone is being recorded */
+  | { error: 'recording' }
   | { error: 'busy' | string }
 
 export interface ActiveRun {

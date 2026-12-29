@@ -89,6 +89,7 @@ describe('IPC Contract', () => {
     'cancelAppiumSetup',
     'cancelMobilePrepare',
     'onMobileEvent',
+    'actOnPhone',
 
     // Test Execution
     'runCommand',

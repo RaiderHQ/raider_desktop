@@ -1,5 +1,8 @@
 import type { ElementTarget } from './step'
 
+/** What picking is for: a new element for a step, for one that checks something, or a new check */
+export type PickPurpose = 'repick' | 'repickCheck' | 'assert'
+
 /** What the recorder preload sends for the element the user picked */
 export interface PickCandidate {
   selector: string

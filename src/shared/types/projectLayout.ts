@@ -14,7 +14,7 @@ export interface ProjectLayout {
   rubyRaiderVersion?: string
   /** False when that version is known and below 4.0: nothing runs or records, the update is offered */
   runtimeSupported?: boolean
-  /** False for mobile (runs, but can't be recorded yet) / minitest / capybara / no Gemfile / a ruby_raider below 4.0 */
+  /** False for minitest / capybara / no Gemfile / a ruby_raider below 4.0 */
   recordable: boolean
-  unsupportedReason?: 'mobile' | 'minitest' | 'capybara' | 'noGemfile' | 'gemTooOld'
+  unsupportedReason?: 'minitest' | 'capybara' | 'noGemfile' | 'gemTooOld'
 }

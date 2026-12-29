@@ -5,6 +5,7 @@ import { isRunActive } from '../run/runner'
 import { readDeviceSettings } from './deviceFiles'
 import { sendMobileEvent } from './ensureReady'
 import { platformsToInstall, setUpAppium, setupInfo } from './setupAppium'
+import { isPhoneRecording } from './recorder/active'
 import { deviceTools } from './tools'
 
 /** The platforms the open project tests on; none when it isn't an open mobile project */
@@ -27,8 +28,8 @@ export async function appiumSetupHandler(projectPath: unknown): Promise<AppiumSe
 export async function setUpAppiumHandler(projectPath: unknown): Promise<AppiumSetupResult> {
   const needed = await neededPlatforms(projectPath)
   if (needed.length === 0) return { error: 'failed' }
-  // A run may be using the Appium that would be replaced
-  if (isRunActive()) return { error: 'busy' }
+  // A run or a recording may be using the Appium that would be replaced
+  if (isRunActive() || isPhoneRecording()) return { error: 'busy' }
   const result = await setUpAppium({
     tools: await deviceTools(),
     needed,

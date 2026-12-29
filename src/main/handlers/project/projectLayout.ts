@@ -89,8 +89,8 @@ export async function detectProjectLayout(projectPath: string): Promise<ProjectL
   if (version !== null) base.rubyRaiderVersion = version
   base.runtimeSupported = supportsRuntime(version)
 
-  // A mobile project opens and runs, but nothing can be recorded into it yet
-  if (has('appium_lib')) return { ...unsupported('mobile'), automation: 'appium' }
+  // Tests an app on a phone
+  if (has('appium_lib')) base.automation = 'appium'
   if (has('minitest') && !has('rspec')) return unsupported('minitest')
   if (has('capybara')) return unsupported('capybara')
   if (!base.runtimeSupported) return unsupported('gemTooOld')

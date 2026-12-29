@@ -33,6 +33,7 @@ import { appState } from '../../../src/main/handlers/appState'
 import { pushToLongship } from '../../../src/main/handlers/longship/pushToLongship'
 import { shellQuote } from '../../../src/main/utils/shellCommand'
 import { listedFiles } from '../../../src/main/handlers/tests/projectTestIpc'
+import { setPhoneRecording } from '../../../src/main/handlers/mobile/recorder/active'
 import {
   cancelRun,
   getActiveRun,
@@ -279,6 +280,15 @@ describe('runner', () => {
     expect(stderr.map((e) => (e.type === 'run:output' ? e.chunk : '')).join('')).toContain(
       'LoadError'
     )
+  })
+
+  it('starts nothing while a phone is recorded', async () => {
+    setPhoneRecording(true)
+    try {
+      expect(await startRun(ALL, deps)).toEqual({ error: 'recording' })
+    } finally {
+      setPhoneRecording(false)
+    }
   })
 
   it("second startRun while running returns {error:'busy'}", async () => {

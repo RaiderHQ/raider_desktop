@@ -3,7 +3,8 @@ import { activationSettled } from '../project/setActiveProject'
 import { listProjectTests } from './listProjectTests'
 import { readCodeTest } from './readCodeTest'
 import { ExampleNotUniqueError, replaceExample } from './replaceExample'
-import { isStep } from '../../../shared/types/step'
+import { englishText } from '../../../shared/describeStepEnglish'
+import { isStep, stepsFitProject } from '../../../shared/types/step'
 import type { CodeTestView, ProjectTestEntry } from '../../../shared/types/projectTest'
 import type { ProjectLayout } from '../../../shared/types/projectLayout'
 
@@ -68,6 +69,9 @@ export async function recordOverExampleHandler(
     const target = await listedFile(file)
     if (typeof exampleName !== 'string') throw new Error('No example name was given.')
     if (!Array.isArray(steps) || !steps.every(isStep)) throw new Error('The steps are not valid.')
+    if (!stepsFitProject(steps, target.layout.automation)) {
+      throw new Error(englishText('recorder.wrongKind'))
+    }
     await replaceExample(
       target.projectPath,
       target.file,

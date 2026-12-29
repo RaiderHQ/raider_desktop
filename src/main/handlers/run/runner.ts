@@ -15,6 +15,7 @@ import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
 import { NOT_CHECKED } from '../mobile/checkMobileReady'
 import { ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
+import { isPhoneRecording } from '../mobile/recorder/active'
 import checkBundle from '../ruby/checkBundle'
 import bundleInstall from '../ruby/bundleInstall'
 import { pushToLongship } from '../longship/pushToLongship'
@@ -260,6 +261,8 @@ export async function startRun(
   expectedProject?: string
 ): Promise<StartRunResult> {
   if (isRunActive()) return { error: 'busy' }
+  // The phone does one thing at a time
+  if (isPhoneRecording()) return { error: 'recording' }
   starting = true
   let running: RunningLock | null = null
   try {

@@ -14,6 +14,7 @@ vi.mock('../../../src/main/handlers/mobile/setupAppium', () => ({
 }))
 
 import setActiveProject from '../../../src/main/handlers/project/setActiveProject'
+import { setPhoneRecording } from '../../../src/main/handlers/mobile/recorder/active'
 import { isRunActive } from '../../../src/main/handlers/run/runner'
 import { setUpAppium } from '../../../src/main/handlers/mobile/setupAppium'
 import { setUpAppiumHandler } from '../../../src/main/handlers/mobile/setupIpc'
@@ -40,6 +41,16 @@ describe("'set-up-appium'", () => {
     vi.mocked(isRunActive).mockReturnValueOnce(true)
     expect(await setUpAppiumHandler(project)).toEqual({ error: 'busy' })
     expect(setUpAppium).not.toHaveBeenCalled()
+  })
+
+  it('refuses while a phone is recorded', async () => {
+    setPhoneRecording(true)
+    try {
+      expect(await setUpAppiumHandler(project)).toEqual({ error: 'busy' })
+      expect(setUpAppium).not.toHaveBeenCalled()
+    } finally {
+      setPhoneRecording(false)
+    }
   })
 
   it('refuses a project that is not open', async () => {

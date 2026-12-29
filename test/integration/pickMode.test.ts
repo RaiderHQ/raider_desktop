@@ -23,6 +23,16 @@ vi.mock('../../src/main/handlers/recording/assertionContextMenu', () => ({
   showAssertionContextMenu: (...args: unknown[]): unknown => showMenu(...args)
 }))
 
+const phonePick = vi.hoisted(() => vi.fn(() => true))
+let phoneRecording = false
+vi.mock('../../src/main/handlers/mobile/recorder/active', () => ({
+  isPhoneRecording: (): boolean => phoneRecording
+}))
+vi.mock('../../src/main/handlers/mobile/recorder/recorder', () => ({
+  setPhonePick: phonePick,
+  stopPhoneRecording: vi.fn()
+}))
+
 vi.mock('../../src/main/handlers/appState', () => ({
   appState: {
     pickMode: false,
@@ -439,5 +449,19 @@ describe('pick mode in main', () => {
     expect(guestSend).toHaveBeenCalledWith('recorder-pick-mode', false)
     expect(picked()).toEqual([['recorder-picked', { cancelled: true }]])
     expect(state.recorderWebContentsId).toBe(12)
+  })
+
+  it('goes to the phone while one is recorded, and tells what for', async () => {
+    phoneRecording = true
+    try {
+      expect(await handleSetPickMode(1, true, 'repickCheck')).toEqual({ success: true })
+      expect(phonePick).toHaveBeenLastCalledWith('repickCheck')
+      await handleSetPickMode(1, false)
+      expect(phonePick).toHaveBeenLastCalledWith(null)
+      expect(await handleSetPickMode(7, true)).toEqual({ success: false })
+      expect(guestSend).not.toHaveBeenCalled()
+    } finally {
+      phoneRecording = false
+    }
   })
 })

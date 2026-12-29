@@ -1,3 +1,4 @@
+import type { MobileOs } from './mobile'
 import type { Step } from './step'
 
 /** Where one step's code sits in its spec file: 1-based, inclusive lines. */
@@ -52,6 +53,8 @@ export interface ProjectTestEntry {
   tags: string[]
   /** Sidecar exists but the file is gone */
   missingFile?: true
+  /** The phone it was recorded on, in a project for both kinds */
+  os?: MobileOs
 }
 
 export interface CodeTestView {

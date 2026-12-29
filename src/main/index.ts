@@ -54,6 +54,12 @@ import { runTestHandler } from './handlers/testing/runProjectTests'
 import getTests from './handlers/getTests'
 import { registerRunIpc } from './handlers/run/runIpc'
 import { registerMobile } from './handlers/mobile/registerMobile'
+import { isPhoneRecording } from './handlers/mobile/recorder/active'
+import {
+  cancelPhoneReplay,
+  replayStepsOnPhone,
+  stopPhoneRecording
+} from './handlers/mobile/recorder/recorder'
 import { registerSchedulesIpc } from './handlers/schedules/schedulesIpc'
 import { openTraceFromDialog, registerTraceIpc } from './handlers/trace/traceIpc'
 import { makeBaselineConfirm } from './handlers/results/baselineConfirm'
@@ -187,6 +193,7 @@ function createWindow(): void {
   const closeOrQuit = (): void => (quitting ? app.quit() : newMainWindow.close())
 
   resetRecordingOnWindowLoss(newMainWindow, () => {
+    void stopPhoneRecording()
     appState.recording = false
     setRecordingMenuState(false)
   })
@@ -439,7 +446,7 @@ app.whenReady().then(() => {
     return { selectorPriority, testIdAttribute }
   })
   ipcMain.handle('load-url-request', (_event, url: string) => loadUrlRequest(url))
-  ipcMain.handle('start-recording-main', startRecordingMain)
+  ipcMain.handle('start-recording-main', (_event, testOs: unknown) => startRecordingMain(testOs))
   ipcMain.handle(
     'replay-steps-and-record',
     (event, testName: string, stepsToReplay: Step[], rubyCommand: string) =>
@@ -451,10 +458,11 @@ app.whenReady().then(() => {
       appState.activeReplayProcess = null
     }
     cancelWebviewReplay()
+    cancelPhoneReplay()
     return { success: true }
   })
   ipcMain.handle('replay-in-webview', (event, steps: Step[]) =>
-    replayInWebview(event, steps)
+    isPhoneRecording() ? replayStepsOnPhone(steps) : replayInWebview(event, steps)
   )
   ipcMain.handle('stop-recording-main', stopRecordingMain)
   ipcMain.on('recorder-event', (_event, data: RecorderEventData) => recorderEvent(data))

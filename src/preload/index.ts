@@ -12,7 +12,12 @@ import type { RecentProjectEntry } from '@shared/types/recentProject'
 import type { ProjectCreationOptions } from '@shared/types/projectCreationTypes'
 import type { RecorderSettings } from '@shared/types/recorderSettings'
 import type { ProjectLayout } from '@shared/types/projectLayout'
-import type { PickResult } from '@shared/types/pick'
+import type { PickPurpose, PickResult } from '@shared/types/pick'
+import type {
+  MobileAction,
+  MobileActionResult,
+  StartRecordingResult
+} from '@shared/types/mobileScreen'
 import type { LegacyRunResult, PrepareTestRunResult } from '@shared/types/prepareRun'
 import type { CodeTestView, ProjectTestEntry } from '@shared/types/projectTest'
 import type { ProjectFileResult } from '@shared/types/projectFiles'
@@ -335,12 +340,10 @@ const api = {
     }
   },
   // Recording Session Control
-  startRecordingMain: async (): Promise<{
-    success: boolean
-    url: string
-    preloadPath: string
-    reason?: 'unsupportedUrl'
-  }> => ipcRenderer.invoke('start-recording-main'),
+  startRecordingMain: async (testOs?: MobileOs | null): Promise<StartRecordingResult> =>
+    ipcRenderer.invoke('start-recording-main', testOs),
+  actOnPhone: (revision: number, action: MobileAction): Promise<MobileActionResult> =>
+    ipcRenderer.invoke('mobile-recording-action', revision, action),
   replayStepsAndRecord: async (
     testName: string,
     stepsToReplay: Step[],
@@ -382,7 +385,7 @@ const api = {
   },
   flushRecordingDone: (): void => ipcRenderer.send('flush-recording-done'),
   /** Turns picking one element in the recorder on or off; fails when no recorder is open */
-  setPickMode: async (on: boolean, purpose?: 'repick' | 'assert'): Promise<{ success: boolean }> =>
+  setPickMode: async (on: boolean, purpose?: PickPurpose): Promise<{ success: boolean }> =>
     ipcRenderer.invoke('set-pick-mode', on, purpose),
   /** Called once when picking ends, with the element or a cancel; returns an unsubscribe */
   onRecorderPicked: (callback: (result: PickResult) => void): (() => void) => {
@@ -476,7 +479,7 @@ const api = {
   // --- Main-to-renderer events: payload only, never the IpcRendererEvent; each returns an unsubscribe ---
   onTestsUpdated: (callback: (tests: Test[]) => void): (() => void) =>
     subscribe('tests-updated', callback),
-  onRecordingStarted: (callback: (loadedUrl: string) => void): (() => void) =>
+  onRecordingStarted: (callback: (loadedUrl: string, os?: MobileOs) => void): (() => void) =>
     subscribe('recording-started', callback),
   onRecordingStopped: (callback: () => void): (() => void) =>
     subscribe('recording-stopped', callback),

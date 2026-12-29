@@ -73,14 +73,14 @@ describe('detectProjectLayout', () => {
     expect(layout.featurePath).toBe('features')
   })
 
-  it('an appium project is a mobile project, and its tests cannot be recorded', async () => {
+  it('an appium project is a mobile project, and its tests can be recorded', async () => {
     await project("gem 'appium_lib'\ngem 'rspec'\n")
     const layout = await detectProjectLayout(dir)
     expect(layout).toMatchObject({
       automation: 'appium',
-      recordable: false,
-      unsupportedReason: 'mobile'
+      recordable: true
     })
+    expect(layout).not.toHaveProperty('unsupportedReason')
   })
 
   it('minitest and capybara are not recordable', async () => {
@@ -195,13 +195,13 @@ describe('detectProjectLayout, ruby_raider version gate', () => {
     expect(layout).not.toHaveProperty('rubyRaiderVersion')
   })
 
-  it('an appium project with an old lock stays mobile but reports its version', async () => {
+  it('an appium project with an old lock needs a newer ruby_raider first', async () => {
     await project("gem 'appium_lib'\ngem 'rspec'\ngem 'ruby_raider'\n")
     await lockFile('3.13.0')
     expect(await detectProjectLayout(dir)).toMatchObject({
       automation: 'appium',
       recordable: false,
-      unsupportedReason: 'mobile',
+      unsupportedReason: 'gemTooOld',
       rubyRaiderVersion: '3.13.0'
     })
   })

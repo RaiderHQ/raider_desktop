@@ -6,7 +6,8 @@ import {
   setTagsForFile
 } from './recordedTests'
 import { safeError } from '../../utils/safeLog'
-import { isStep } from '../../../shared/types/step'
+import { englishText } from '../../../shared/describeStepEnglish'
+import { isStep, stepsFitProject } from '../../../shared/types/step'
 import { normalizeTags } from '../../../shared/tags'
 import type { ProjectLayout } from '../../../shared/types/projectLayout'
 import type { Sidecar } from '../../../shared/types/projectTest'
@@ -112,6 +113,9 @@ export async function saveRecordedTestInProject(
 ): Promise<SaveResult> {
   if (!isCurrent(store)) return { success: false, error: PROJECT_CHANGED_ERROR }
   if (!isStorableTest(input)) return { success: false, error: INVALID_TEST_ERROR }
+  if (!stepsFitProject(input.steps, store.layout.automation)) {
+    return { success: false, error: englishText('recorder.wrongKind') }
+  }
   const test: Test = { id: input.id, name: input.name, url: input.url ?? '', steps: input.steps }
 
   // Where a known test's file is, so the save reads that one sidecar instead of scanning them

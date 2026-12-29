@@ -1,15 +1,15 @@
 import { webContents, type WebContents } from 'electron'
 import { appState } from '../appState'
 import { toElementTarget, type LabelHints } from './recorderEvent'
-import type { PickResult } from '../../../shared/types/pick'
+import type { PickPurpose, PickResult } from '../../../shared/types/pick'
+import { isPhoneRecording } from '../mobile/recorder/active'
+import { setPhonePick } from '../mobile/recorder/recorder'
 import { showAssertionContextMenu, type AssertionMenuRequest } from './assertionContextMenu'
 
 // Stops watching the guest for navigation; set while pick mode is on
 let unwatchGuest: (() => void) | null = null
 // Bumped whenever pick mode ends: a pick still waiting for the page to settle never starts
 let pickGeneration = 0
-
-type PickPurpose = 'repick' | 'assert'
 
 /** How long the page must have stopped loading before picking starts */
 export const PICK_SETTLE_MS = 300
@@ -98,7 +98,7 @@ function watchGuest(wc: WebContents): () => void {
  */
 export async function setPickMode(
   on: boolean,
-  purpose: PickPurpose = 'repick'
+  purpose: Exclude<PickPurpose, 'repickCheck'> = 'repick'
 ): Promise<{ success: boolean }> {
   if (!on) {
     endPickMode()
@@ -122,6 +122,9 @@ export async function setPickMode(
   return { success: true }
 }
 
+const isPurpose = (value: unknown): value is PickPurpose =>
+  value === 'repick' || value === 'repickCheck' || value === 'assert'
+
 /** Only the app window may switch pick mode; the guest page never can */
 export async function handleSetPickMode(
   senderId: number,
@@ -129,10 +132,9 @@ export async function handleSetPickMode(
   purpose?: unknown
 ): Promise<{ success: boolean }> {
   if (senderId !== appState.mainWindow?.webContents.id) return { success: false }
-  if (purpose !== undefined && purpose !== 'repick' && purpose !== 'assert') {
-    return { success: false }
-  }
-  return setPickMode(on === true, purpose)
+  if (purpose !== undefined && !isPurpose(purpose)) return { success: false }
+  if (isPhoneRecording()) return { success: setPhonePick(on === true ? (purpose ?? 'repick') : null) }
+  return setPickMode(on === true, purpose === 'assert' ? 'assert' : 'repick')
 }
 
 // The guest page is untrusted: accept its messages only while picking, and only from the recorder
