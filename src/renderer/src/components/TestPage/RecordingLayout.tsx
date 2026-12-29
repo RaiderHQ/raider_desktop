@@ -13,7 +13,12 @@ import type { TestRecording } from '../../hooks/useTestRecording'
 interface RecordingLayoutProps {
   /** The steps, on the left */
   steps: React.ReactNode
-  recording: Pick<TestRecording, 'recordingUrl' | 'preloadPath' | 'cancelReplay'>
+  recording: Pick<
+    TestRecording,
+    'recordingUrl' | 'preloadPath' | 'cancelReplay' | 'recordAgain' | 'isRecordingAgain'
+  >
+  /** Stop & save */
+  onStop: () => void
   isReplaying: boolean
   /** Gives the embedded website the keyboard, e.g. so Esc reaches it while picking */
   focusBrowser?: boolean
@@ -23,6 +28,7 @@ interface RecordingLayoutProps {
 const RecordingLayout: React.FC<RecordingLayoutProps> = ({
   steps,
   recording,
+  onStop,
   isReplaying,
   focusBrowser = false
 }) => {
@@ -35,6 +41,7 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
   const [seen, setSeen] = useState(hasSeenGuide)
   // Only for a real recording, not while re-picking an element or replaying to a breakpoint
   const showGuide = (!seen || guideOpen) && !isPicking && !isReplayingToBreakpoint
+  const cancel = (): void => (recording.isRecordingAgain ? onStop() : void recording.cancelReplay())
   return (
     <div className="flex-1 flex flex-row gap-4 min-h-[24rem]">
       <div className="w-[40%] min-h-0 flex flex-col">
@@ -49,7 +56,11 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
       </div>
       <div className="w-[60%] border border-neutral-bdr rounded-lg overflow-hidden bg-white relative">
         {mobile ? (
-          <PhoneRecorder onCancel={() => void recording.cancelReplay()} />
+          <PhoneRecorder
+            onCancel={cancel}
+            onStop={onStop}
+            onRecordAgain={() => void recording.recordAgain()}
+          />
         ) : (
           <RecordingBrowser
             url={recording.recordingUrl}
@@ -64,7 +75,7 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
               {t(mobile ? 'phoneRecorder.replaying' : 'recorder.mainRecorderPanel.replaying')}
             </p>
             <button
-              onClick={() => void recording.cancelReplay()}
+              onClick={cancel}
               className="px-4 py-1.5 text-sm rounded border border-amber-400 bg-white text-amber-700 hover:bg-amber-50 font-medium"
             >
               {t('recorder.breakpoint.stopReplay')}

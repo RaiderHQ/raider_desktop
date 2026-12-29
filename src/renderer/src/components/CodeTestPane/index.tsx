@@ -300,6 +300,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
             <RecordingLayout
               steps={recordedSteps}
               recording={recording}
+              onStop={() => void stop()}
               isReplaying={isReplaying}
               focusBrowser={assertPicking}
             />

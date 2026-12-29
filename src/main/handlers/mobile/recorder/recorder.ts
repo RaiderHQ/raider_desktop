@@ -30,6 +30,7 @@ import { cancelPrepare, ensureReady, type PrepareResult } from '../ensureReady'
 import { setPhoneRecording } from './active'
 import { passedOptions, recordingCapabilities } from './capabilities'
 import { showCheckMenu } from './checkMenu'
+import { deviceRuns } from '../deviceRuns'
 import { findInTree, locate, nameOf } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
@@ -49,6 +50,8 @@ interface Swiped {
 
 interface Recording {
   phone: Phone
+  /** What Appium calls the simulator or emulator, when it is known */
+  udid?: string
   tree: ScreenTree
   revision: number
   /** One thing at a time, so nothing lands on a screen the user hasn't seen */
@@ -234,6 +237,7 @@ export async function startPhoneRecording(
     if (!phone) return failed('cancelled')
     const recording: Recording = {
       phone,
+      udid: ready.udid,
       tree: { os: session.os, width: 0, height: 0, nodes: [] },
       revision: 0,
       busy: false,
@@ -599,6 +603,20 @@ export async function finishPhoneAction(): Promise<PhoneRecorded[]> {
   return action.said
 }
 
+/**
+ * After an action failed: shows the screen as it is now. Without even a picture the phone may be
+ * gone, so its own tools are asked, as Appium only says that something went wrong.
+ */
+async function afterFailure(recording: Recording): Promise<MobileHint> {
+  try {
+    await readScreen(recording)
+    return 'failed'
+  } catch (error) {
+    if (isOver(error)) return 'ended'
+    return (await deviceRuns(recording.phone.os, recording.udid)) === false ? 'ended' : 'noAnswer'
+  }
+}
+
 /** 'mobile-recording-action': does it on the phone, says the step, and shows the new screen */
 export async function actOnPhone(
   revision: unknown,
@@ -620,11 +638,12 @@ export async function actOnPhone(
   } catch (error) {
     if (current !== recording) return {}
     safeWarn('An action on the phone failed:', action.kind, messageOf(error))
-    const hint: MobileHint = isOver(error) ? 'ended' : 'failed'
+    const hint = isOver(error) ? 'ended' : await afterFailure(recording)
+    // Stopped while that was being found out
+    if (current !== recording) return {}
     if (hint === 'ended') await stopPhoneRecording()
-    else await readScreen(recording).catch(() => undefined)
     return {
-      hint: hint === 'ended' ? hint : hintFor(recording, hint),
+      hint: hint === 'failed' ? hintFor(recording, hint) : hint,
       revision: recording.revision
     }
   } finally {

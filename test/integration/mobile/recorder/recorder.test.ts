@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   running: false,
   ready: { ready: true } as object,
   cancelPrepare: vi.fn(),
+  deviceRuns: vi.fn(),
   ownsAppium: false,
   warn: vi.fn(),
   send: vi.fn()
@@ -44,6 +45,9 @@ vi.mock('../../../../src/main/handlers/run/runner', () => ({
 vi.mock('../../../../src/main/handlers/mobile/ensureReady', () => ({
   ensureReady: async (): Promise<object> => mocks.ready,
   cancelPrepare: mocks.cancelPrepare
+}))
+vi.mock('../../../../src/main/handlers/mobile/deviceRuns', () => ({
+  deviceRuns: mocks.deviceRuns
 }))
 vi.mock('../../../../src/main/handlers/mobile/appiumServer', () => ({
   ownsAppium: (): boolean => mocks.ownsAppium
@@ -106,6 +110,7 @@ beforeEach(async () => {
   mocks.warn.mockClear()
   mocks.send.mockClear()
   mocks.cancelPrepare.mockClear()
+  mocks.deviceRuns.mockReset().mockResolvedValue(true)
   process.defaultApp = true
 })
 afterEach(async () => {
@@ -365,6 +370,60 @@ describe('what does not reach the phone', () => {
     expect(await tapAt(200, 440)).toEqual({ hint: 'ended' })
     expect(isPhoneRecording()).toBe(false)
     expect(await actOnPhone(1, { kind: 'refresh' })).toEqual({ hint: 'ended' })
+  })
+
+  describe('when the phone gives nothing any more', () => {
+    const gone = (message = 'socket hang up'): void => {
+      fake.answer = ({ method }): unknown => {
+        if (method === 'DELETE') return undefined
+        throw new NotFound('unknown error', message)
+      }
+    }
+    const start = async (): Promise<void> => {
+      await open('ios')
+      mocks.ready = { ready: true, udid: 'SIM-1' }
+      await startPhoneRecording(project)
+    }
+
+    it.each([{ kind: 'tap', x: 200, y: 440 } as const, { kind: 'refresh' } as const])(
+      'says that it was closed ($kind)',
+      async (action) => {
+        await start()
+        gone()
+        mocks.deviceRuns.mockResolvedValue(false)
+        expect(await act(action)).toEqual({ hint: 'ended' })
+        expect(mocks.deviceRuns).toHaveBeenCalledWith('ios', 'SIM-1')
+        expect(isPhoneRecording()).toBe(false)
+        expect(sent<MobileEvent>('mobile-event').at(-1)).toEqual({ type: 'screen', screen: null })
+      }
+    )
+
+    it.each([true, null])('goes on when it runs, or nobody knows (%s)', async (runs) => {
+      await start()
+      gone()
+      mocks.deviceRuns.mockResolvedValue(runs)
+      expect(await tapAt(200, 440)).toEqual({ hint: 'noAnswer' })
+      expect(isPhoneRecording()).toBe(true)
+      fake.answer = (): unknown => undefined
+      expect(await act({ kind: 'refresh' })).toEqual({})
+    })
+
+    it("knows that Android's driver stopped for good", async () => {
+      await start()
+      gone('cannot be proxied because the instrumentation process is not running (crashed)')
+      expect(await tapAt(200, 440)).toEqual({ hint: 'ended' })
+      expect(mocks.deviceRuns).not.toHaveBeenCalled()
+    })
+
+    it('asks nobody while the screen can still be shown', async () => {
+      await start()
+      fake.answer = ({ path }): unknown => {
+        if (path.endsWith('/click')) throw new NotFound('unknown error')
+        return undefined
+      }
+      expect(await tapAt(200, 440)).toEqual({ hint: 'failed' })
+      expect(mocks.deviceRuns).not.toHaveBeenCalled()
+    })
   })
 })
 
@@ -1060,65 +1119,6 @@ describe('checks', () => {
     ])
   })
 
-  it('never reads a password', async () => {
-    await open('ios')
-    await startPhoneRecording(project)
-    setPhonePick('assert')
-    await tapAt(200, 360)
-    const labels = mocks.menu.map(({ label }) => label)
-    expect(labels).toContain('Check it is visible')
-    expect(labels).not.toContain('Check its value is…')
-    expect(fake.received.some(({ path }) => path.endsWith('/text'))).toBe(false)
-  })
-
-  it('gives a step another element', async () => {
-    await open('ios')
-    await startPhoneRecording(project)
-    setPhonePick('repick')
-    await tapAt(200, 440)
-    expect(sent('recorder-picked')).toEqual([
-      {
-        element: expect.objectContaining({
-          locator: { by: 'accessibilityId', value: 'login-button' }
-        })
-      }
-    ])
-    expect(steps()).toEqual([])
-  })
-})
-
-describe('running the earlier steps', () => {
-  const on = (value: string): Extract<Step, { kind: 'click' }>['element'] => ({
-    strategy: 'xpath',
-    value: '',
-    os: 'ios',
-    locator: { by: 'accessibilityId', value }
-  })
-  const login: Step[] = [
-    { id: '1', kind: 'openApp', os: 'ios' },
-    { id: '2', kind: 'type', element: on('username-input'), text: DEMO.user },
-    {
-      id: '3',
-      kind: 'type',
-      element: on('password-input'),
-      text: '',
-      secret: true,
-      secretName: 'RAIDER_SECRET_DEMO'
-    },
-    { id: '4', kind: 'click', element: on('login-button') },
-    { id: '5', kind: 'assert', check: 'displayed', element: on('product-item-1') }
-  ]
-
-  it('gets to where they lead, with the password from the environment', async () => {
-    await open('ios')
-    vi.stubEnv('RAIDER_SECRET_DEMO', DEMO.password)
-    await startPhoneRecording(project)
-    expect(await replayStepsOnPhone(login)).toEqual({ success: true, skippedStepIds: [] })
-    expect(sent('replay-progress').at(-1)).toEqual({ current: 5, total: 5, skipped: false })
-    await tapAt(100, 222)
-    expect(steps()).toHaveLength(1)
-  })
-
   describe('of a button being enabled', () => {
     const ENABLED = ['Check it is enabled', 'is enabled']
     const labels = (): string[] =>
@@ -1184,6 +1184,65 @@ describe('running the earlier steps', () => {
       setPhonePick('repickEnabled')
       expect(await tapAt(100, 200)).toEqual({ hint: 'nothingHere' })
     })
+  })
+
+  it('never reads a password', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    setPhonePick('assert')
+    await tapAt(200, 360)
+    const labels = mocks.menu.map(({ label }) => label)
+    expect(labels).toContain('Check it is visible')
+    expect(labels).not.toContain('Check its value is…')
+    expect(fake.received.some(({ path }) => path.endsWith('/text'))).toBe(false)
+  })
+
+  it('gives a step another element', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    setPhonePick('repick')
+    await tapAt(200, 440)
+    expect(sent('recorder-picked')).toEqual([
+      {
+        element: expect.objectContaining({
+          locator: { by: 'accessibilityId', value: 'login-button' }
+        })
+      }
+    ])
+    expect(steps()).toEqual([])
+  })
+})
+
+describe('running the earlier steps', () => {
+  const on = (value: string): Extract<Step, { kind: 'click' }>['element'] => ({
+    strategy: 'xpath',
+    value: '',
+    os: 'ios',
+    locator: { by: 'accessibilityId', value }
+  })
+  const login: Step[] = [
+    { id: '1', kind: 'openApp', os: 'ios' },
+    { id: '2', kind: 'type', element: on('username-input'), text: DEMO.user },
+    {
+      id: '3',
+      kind: 'type',
+      element: on('password-input'),
+      text: '',
+      secret: true,
+      secretName: 'RAIDER_SECRET_DEMO'
+    },
+    { id: '4', kind: 'click', element: on('login-button') },
+    { id: '5', kind: 'assert', check: 'displayed', element: on('product-item-1') }
+  ]
+
+  it('gets to where they lead, with the password from the environment', async () => {
+    await open('ios')
+    vi.stubEnv('RAIDER_SECRET_DEMO', DEMO.password)
+    await startPhoneRecording(project)
+    expect(await replayStepsOnPhone(login)).toEqual({ success: true, skippedStepIds: [] })
+    expect(sent('replay-progress').at(-1)).toEqual({ current: 5, total: 5, skipped: false })
+    await tapAt(100, 222)
+    expect(steps()).toHaveLength(1)
   })
 
   it('says which step failed', async () => {

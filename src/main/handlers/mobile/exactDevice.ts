@@ -18,7 +18,7 @@ export type NamedDevice =
   | 'none'
 
 // Ids that an emulator gets when it starts, so any emulator can have them
-const EMULATOR_ID = /^(emulator-\d+|(localhost|127\.0\.0\.1):\d+)$/
+export const EMULATOR_ID = /^(emulator-\d+|(localhost|127\.0\.0\.1):\d+)$/
 const ANY_IPHONE = /udid['"]?\s*:\s*['"]?auto\b/i
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

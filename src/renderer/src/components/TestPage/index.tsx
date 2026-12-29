@@ -757,6 +757,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
             <RecordingLayout
               steps={steps}
               recording={recording}
+              onStop={() => void recording.stop()}
               isReplaying={isReplaying}
               focusBrowser={pickingStep !== null || assertPicking}
             />

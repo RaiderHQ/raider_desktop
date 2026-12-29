@@ -66,6 +66,8 @@ export type MobileHint =
   /** Only the picture could be read, not what is on it, or it is from before a turn */
   | 'unreadable'
   | 'failed'
+  /** Not even a picture of the screen came, and nothing says that the phone was closed */
+  | 'noAnswer'
   /** The session is over: the app or the phone was closed */
   | 'ended'
 

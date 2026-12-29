@@ -13,10 +13,13 @@ export class WebDriverError extends Error {
   }
 }
 
+// What Android's driver says for good once its part on the phone has stopped
+const STOPPED = 'the instrumentation process is not running'
+
 /** The session is gone, or Appium is; anything else may work the next time */
 export const isOver = (error: unknown): boolean =>
   error instanceof WebDriverError
-    ? error.code === 'invalid session id'
+    ? error.code === 'invalid session id' || error.message.includes(STOPPED)
     : typeof (error as NodeJS.ErrnoException)?.syscall === 'string' ||
       (error as NodeJS.ErrnoException)?.code === 'ECONNRESET'
 

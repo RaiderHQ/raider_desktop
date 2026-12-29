@@ -51,6 +51,10 @@ export interface TestRecording {
   saveFixedTest(test: Test): Promise<boolean>
   run(): Promise<void>
   cancelReplay(): Promise<void>
+  /** After the phone was closed: opens the app again, runs the steps so far and goes on */
+  recordAgain(): Promise<void>
+  /** The phone is being made ready for that. The steps aren't saved yet: ending it saves them */
+  isRecordingAgain: boolean
   recordingUrl: string | null
   preloadPath: string | null
   isRecording: boolean
@@ -710,12 +714,16 @@ export function useTestRecording(): TestRecording {
         const at = store().activeTest?.steps.findIndex(({ id }) => id === test.steps[index]?.id)
         if (at !== undefined && at >= 0) void recordFromHere(at, { ...target })
       }
-      if (!(await openRecorder(t, test, target, stepsToReplay, retry))) {
+      // A recording that ended has its own button to go on
+      const offered = store().isRecording ? undefined : retry
+      if (!(await openRecorder(t, test, target, stepsToReplay, offered))) {
         // Another recording, started after this one was left, has its own
         if (store().recordingTarget === null) {
           stepsBeforeReplay.current = null
           setIsReplayingToBreakpoint(false)
           setBreakpointIndex(null)
+          // Going on after the phone was closed: Stop & save still has to find what to save
+          if (store().isRecording) store().setRecordingTarget(target)
         }
         return
       }
@@ -753,6 +761,19 @@ export function useTestRecording(): TestRecording {
     },
     [recordFromHere]
   )
+
+  const [isRecordingAgain, setIsRecordingAgain] = useState(false)
+  const recordAgain = useCallback(async (): Promise<void> => {
+    const { recordingTarget: ended, activeTest: test } = store()
+    if (!ended || !test) return
+    const target = { ...ended }
+    setIsRecordingAgain(true)
+    try {
+      await (test.steps.length > 0 ? continueRecording(target) : start(target))
+    } finally {
+      setIsRecordingAgain(false)
+    }
+  }, [continueRecording, start])
 
   const rePick = useCallback(
     async (index: number, corrected?: Step): Promise<RePickOutcome> => {
@@ -887,6 +908,8 @@ export function useTestRecording(): TestRecording {
     saveFixedTest,
     run,
     cancelReplay,
+    recordAgain,
+    isRecordingAgain,
     recordingUrl,
     preloadPath,
     isRecording,

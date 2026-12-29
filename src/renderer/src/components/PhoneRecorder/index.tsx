@@ -39,6 +39,9 @@ interface Point {
 interface PhoneRecorderProps {
   /** Ends getting the phone ready */
   onCancel: () => void
+  /** What there is to do once the phone was closed */
+  onStop: () => void
+  onRecordAgain: () => void
 }
 
 /**
@@ -46,7 +49,7 @@ interface PhoneRecorderProps {
  * then shows the result. While that takes, nothing can be done, so no tap lands on a screen the
  * user hasn't seen.
  */
-const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
+const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecordAgain }) => {
   const { t } = useTranslation()
   const screen = useMobileStore((s) => s.screen)
   const [working, setWorking] = useState(false)
@@ -59,6 +62,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
   const pressed = useRef<Point | null>(null)
   const wheel = useRef<{ timer: number; at: Point; x: number; y: number } | null>(null)
   const isRecording = useRecorderStore((s) => s.isRecording)
+  const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
   const assertPicking = useRecorderStore((s) => s.assertPicking)
   // Picking a new element for a step that checks something looks for words too
   const picksCheck = useRecorderStore((s) => {
@@ -77,11 +81,20 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
     []
   )
 
-  if (!screen && isRecording) {
+  if (!screen && isRecording && !isReplaying) {
     return (
-      <p role="alert" className="p-6 text-sm text-neutral-dark">
-        {t('phoneRecorder.ended')}
-      </p>
+      <div role="alert" className="p-6 space-y-3 text-sm text-neutral-dark">
+        <p>{t('phoneRecorder.ended')}</p>
+        <p>{t('phoneRecorder.endedNext')}</p>
+        <div className="flex gap-2">
+          <button type="button" className={buttonClass} onClick={onStop}>
+            {t('testPage.stop')}
+          </button>
+          <button type="button" className={buttonClass} onClick={onRecordAgain}>
+            {t('phoneRecorder.recordAgain')}
+          </button>
+        </div>
+      </div>
     )
   }
   if (!screen) {

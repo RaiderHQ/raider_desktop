@@ -1731,7 +1731,9 @@
     "clear": "Clear",
     "tapField": "Tap it",
     "secret": "This is a password field. Raider types it on the phone but never saves it.",
-    "ended": "The app or the phone was closed, so the recording ended. Your steps are still here. Press Stop & save to keep them.",
+    "ended": "The phone was closed, or the app on it stopped, so the recording ended. Your steps are still here.",
+    "endedNext": "Stop & save keeps them. Record again opens the app, runs these steps and lets you go on.",
+    "recordAgain": "Record again",
     "notReady": "The phone isn't ready to record on yet",
     "readyNow": "Everything is ready. Press Record to start.",
     "hint": {
@@ -1744,6 +1746,7 @@
       "notScrollable": "Nothing scrolls there. Start on a part that does.",
       "keyboardOpen": "Raider couldn't close the phone's keyboard, and this swipe would type on it. Press Back, or swipe a part in the upper half of the screen.",
       "failed": "The phone couldn't do that. Try again.",
+      "noAnswer": "Raider can't get a picture from the phone. Press Refresh. If that doesn't help, Stop & save keeps your steps.",
       "unreadable": "Raider can't read this screen, so nothing on it can be tapped. Press Refresh to try again.",
       "ended": "The recording ended."
     },

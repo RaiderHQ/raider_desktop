@@ -1229,6 +1229,68 @@ describe('recording on a phone', () => {
     expect(useRecorderStore.getState().activeTest?.steps).toEqual(phoneSteps)
   })
 
+  describe('recording again after the phone was closed', () => {
+    const recorded: Test['steps'] = [...phoneSteps, { id: 'n', kind: 'back' }]
+    const closed = async (): Promise<Awaited<ReturnType<typeof mountHook>>> => {
+      const hook = await mountHook()
+      await act(() => hook.result.current.start({ kind: 'test' }))
+      await emit('recording-started', '', 'ios')
+      act(() =>
+        useRecorderStore.getState().updateActiveTest((p) => p && { ...p, steps: recorded })
+      )
+      return hook
+    }
+
+    it('runs the steps so far and goes on after them', async () => {
+      const { result } = await closed()
+      api.replayInWebview.mockImplementation(async () => {
+        await emit('recording-started', '', 'ios')
+        return { success: true }
+      })
+      await act(() => result.current.recordAgain())
+      expect(api.replayInWebview).toHaveBeenCalledWith(recorded)
+      const { isRecording, recordingTarget, activeTest } = useRecorderStore.getState()
+      expect({ isRecording, recordingTarget }).toEqual({
+        isRecording: true,
+        recordingTarget: { kind: 'test' }
+      })
+      expect(activeTest?.steps).toEqual(recorded)
+      expect(result.current.isRecordingAgain).toBe(false)
+    })
+
+    it('can still save them when it does not start', async () => {
+      const { result } = await closed()
+      api.startRecordingMain.mockResolvedValue({
+        success: false,
+        url: '',
+        preloadPath: '',
+        phoneError: 'deviceFailed'
+      })
+      await act(() => result.current.recordAgain())
+      expect(useMobileStore.getState().recordingProblem).toEqual({ error: 'deviceFailed' })
+      expect(useRecorderStore.getState().isReplayingToBreakpoint).toBe(false)
+      await act(() => result.current.stop())
+      expect(api.saveRecording.mock.lastCall?.[1].steps).toEqual(recorded)
+    })
+
+    it('can save them while it is starting, which ends it', async () => {
+      const { result } = await closed()
+      let started: (result: object) => void = () => undefined
+      api.startRecordingMain.mockReturnValue(new Promise((resolve) => (started = resolve)))
+      let done = Promise.resolve()
+      await act(async () => void (done = result.current.recordAgain()))
+      expect(result.current.isRecordingAgain).toBe(true)
+      await act(() => result.current.stop())
+      expect(api.saveRecording.mock.lastCall?.[1].steps).toEqual(recorded)
+      await act(async () => {
+        started({ success: false, url: '', preloadPath: '', phoneError: 'cancelled' })
+        await done
+      })
+      expect(useRecorderStore.getState().recordingTarget).toBeNull()
+      expect(useRecorderStore.getState().isRecording).toBe(false)
+    })
+  })
+
   it('shows what is missing on this computer', async () => {
     const checks = [{ id: 'java', ok: false, detail: '', problem: 'missing' }]
     api.startRecordingMain.mockResolvedValue({ success: false, url: '', preloadPath: '', checks })

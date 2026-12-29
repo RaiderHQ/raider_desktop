@@ -28,6 +28,7 @@ const phone: MobileScreen = {
   elements: [element(0, 0, true), element(0, 0, false)]
 }
 const actOnPhone = vi.fn()
+const props = { onCancel: vi.fn(), onStop: vi.fn(), onRecordAgain: vi.fn() }
 
 /** The picture is shown at half its size */
 const picture = (): HTMLElement => {
@@ -58,6 +59,7 @@ beforeEach(() => {
   useMobileStore.setState({ screen: phone, preparing: null })
   useRecorderStore.setState({
     isRecording: true,
+    isReplayingToBreakpoint: false,
     assertPicking: false,
     recordingTarget: { kind: 'draft' },
     activeTest: null
@@ -72,13 +74,13 @@ afterEach(() => {
 
 describe('PhoneRecorder', () => {
   it('sends a click in the units of the phone, with the picture it was made on', async () => {
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     await press([60, 120])
     expect(actOnPhone).toHaveBeenCalledWith(3, { kind: 'tap', x: 100, y: 200 })
   })
 
   it('makes a swipe of a drag', async () => {
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     await press([110, 320], [110, 120])
     expect(actOnPhone).toHaveBeenCalledWith(3, {
       kind: 'swipe',
@@ -91,7 +93,7 @@ describe('PhoneRecorder', () => {
 
   it('makes one swipe of a turn of the wheel, with the finger going the other way', async () => {
     vi.useFakeTimers()
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     const shown = picture()
     for (let i = 0; i < 3; i++) fireEvent.wheel(shown, { clientX: 110, clientY: 220, deltaY: 30 })
     await act(async () => vi.advanceTimersByTime(200))
@@ -105,7 +107,7 @@ describe('PhoneRecorder', () => {
   it('takes nothing while the phone is working, and says so', async () => {
     let finish: (value: object) => void = () => undefined
     actOnPhone.mockReturnValue(new Promise((resolve) => (finish = resolve)))
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     await press([60, 120])
     expect(screen.getByText('phoneRecorder.busy')).toBeInTheDocument()
     await press([60, 120])
@@ -116,7 +118,7 @@ describe('PhoneRecorder', () => {
 
   it('stays busy until the picture of the new screen is there', async () => {
     actOnPhone.mockResolvedValue({ revision: 4 })
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     await press([60, 120])
     await press([60, 120])
     expect(actOnPhone).toHaveBeenCalledTimes(1)
@@ -126,7 +128,7 @@ describe('PhoneRecorder', () => {
   })
 
   it('outlines what a click would be for', () => {
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     fireEvent.pointerMove(picture(), { clientX: 20, clientY: 30 })
     expect(screen.getByTestId('phone-outline')).toHaveStyle({ width: '25%', height: '6.25%' })
     fireEvent.pointerMove(picture(), { clientX: 200, clientY: 400 })
@@ -137,7 +139,7 @@ describe('PhoneRecorder', () => {
     const plus = { ...element(0, 0, true), rect: { x: 1292, y: 368, width: 104, height: 104 } }
     const onItsSide = { ...phone, os: 'android' as const, width: 2400, height: 1080 }
     useMobileStore.setState({ screen: { ...onItsSide, elements: [plus] } })
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     const shown = screen.getByTestId('phone-screen')
     shown.getBoundingClientRect = (): DOMRect =>
       ({ left: 0, top: 0, width: 800, height: 360 }) as DOMRect
@@ -158,7 +160,7 @@ describe('PhoneRecorder', () => {
 
   it('offers typing for a field, hides a password, and forgets it with the next screen', async () => {
     actOnPhone.mockResolvedValue({ field: { name: 'Password', secret: true } })
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     await press([60, 120])
     const input = screen.getByLabelText('phoneRecorder.typeInto')
     expect(input).toHaveAttribute('type', 'password')
@@ -171,11 +173,11 @@ describe('PhoneRecorder', () => {
   })
 
   it('has a Back button on Android only', () => {
-    const { unmount } = render(<PhoneRecorder onCancel={vi.fn()} />)
+    const { unmount } = render(<PhoneRecorder {...props} />)
     expect(screen.queryByText('phoneRecorder.back')).not.toBeInTheDocument()
     unmount()
     useMobileStore.setState({ screen: { ...phone, os: 'android' } })
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    render(<PhoneRecorder {...props} />)
     expect(screen.getByText('phoneRecorder.back')).toBeInTheDocument()
   })
 
@@ -183,7 +185,7 @@ describe('PhoneRecorder', () => {
     useMobileStore.setState({ screen: null, preparing: { step: 'openingApp', device: '' } })
     useRecorderStore.setState({ isRecording: false })
     const onCancel = vi.fn()
-    render(<PhoneRecorder onCancel={onCancel} />)
+    render(<PhoneRecorder {...props} onCancel={onCancel} />)
     expect(screen.getByText('mobileRun.step.openingApp')).toBeInTheDocument()
     fireEvent.click(screen.getByText('run.cancel'))
     expect(onCancel).toHaveBeenCalled()
@@ -191,8 +193,21 @@ describe('PhoneRecorder', () => {
 
   it('says that the steps are kept when the session ended', () => {
     useMobileStore.setState({ screen: null })
-    render(<PhoneRecorder onCancel={vi.fn()} />)
+    const [onStop, onRecordAgain] = [vi.fn(), vi.fn()]
+    render(<PhoneRecorder onCancel={vi.fn()} onStop={onStop} onRecordAgain={onRecordAgain} />)
     expect(screen.getByRole('alert')).toHaveTextContent('phoneRecorder.ended')
+    fireEvent.click(screen.getByText('testPage.stop'))
+    expect(onStop).toHaveBeenCalled()
+    fireEvent.click(screen.getByText('phoneRecorder.recordAgain'))
+    expect(onRecordAgain).toHaveBeenCalled()
+  })
+
+  it('shows how far it is while it is opened again', () => {
+    useMobileStore.setState({ screen: null, preparing: { step: 'openingApp', device: '' } })
+    useRecorderStore.setState({ isReplayingToBreakpoint: true })
+    render(<PhoneRecorder {...props} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('mobileRun.step.openingApp')).toBeInTheDocument()
   })
 })
 
