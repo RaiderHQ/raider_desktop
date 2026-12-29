@@ -21,13 +21,16 @@ export const isPasswordField = ({
   element,
   inputType,
   secret,
-  fieldLabel
+  fieldLabel,
+  reused
 }: {
   element?: ElementTarget
   inputType?: string
   secret?: boolean
   fieldLabel?: string
+  /** The page used the element for a password before, and for another field now */
+  reused?: boolean
 }): boolean =>
   !!secret ||
   inputType === 'password' ||
-  (!!element && known.isField(signsOnPage(element, fieldLabel)))
+  (!!element && !reused && known.isField(signsOnPage(element, fieldLabel)))

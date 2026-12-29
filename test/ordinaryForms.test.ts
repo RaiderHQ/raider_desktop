@@ -183,12 +183,26 @@ describe('ordinary forms', () => {
     click('button')
     const field = q('input')
     field.type = 'text'
+    field.value = ''
     for (const { name } of Array.from(field.attributes)) {
       if (field.getAttribute(name) === 'Password') field.setAttribute(name, 'City')
     }
     if (label) document.querySelector('label')!.textContent = 'City'
     isOrdinary('input', 'Berlin')
   })
+
+  it.each(['id="value"', 'name="value"', 'aria-label="Your answer"'])(
+    'goes to the next step when only the heading outside of the field changes: %s',
+    (names) => {
+      show(`<h1>Password</h1><input type="password" ${names}><button>Next</button>`)
+      isPassword('input')
+      click('button')
+      document.querySelector('h1')!.textContent = 'City'
+      Object.assign(q('input'), { type: 'text', value: '' })
+      expect(type('input', 'Berlin')).toMatchObject({ text: 'Berlin' })
+      expect(canCheckValue('input')).toBe(true)
+    }
+  )
 
   it.each([
     ['the same placeholder', 'placeholder="Type here"'],

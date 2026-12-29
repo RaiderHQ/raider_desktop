@@ -8,9 +8,18 @@ type Input = HTMLInputElement
 const saysSo = (input: Input): boolean =>
   input.type.toLowerCase() === 'password' || /password/i.test(input.autocomplete)
 
-// What the password fields of this page were called. By element too, for one that shows its
-// password; and by name, as a page can put another field in its place for that
-let seen = new WeakMap<Element, string>()
+/** A password field when the user last did something, before the page reacted to it */
+interface Before {
+  names: string
+  /** Only to compare with what is in it next; it is sent nowhere */
+  content: string
+  isShown: boolean
+}
+
+// The password fields of this page by element, for one that shows its password; 'another' once the
+// page uses it for another field. And what they were called, as a page can put another element in
+// the place of one for that
+let seen = new WeakMap<Element, Before | 'another'>()
 let known = new Map<string, FieldNames>()
 
 function namesOf(input: Input): FieldNames {
@@ -27,27 +36,47 @@ function namesOf(input: Input): FieldNames {
 }
 
 /**
- * Whether a text field was a password field before. Only as long as it is called the same: a page
- * can use one element for the next step of a form, where it is another field.
+ * Whether the element is the password field it was, now that it is a text field. A page that shows
+ * the password keeps it there, whatever else changes. One that uses the element for the next step
+ * of a form empties or fills it. Without a password in it, only the names tell.
  */
+function isStill({ names, content, isShown }: Before, input: Input): boolean {
+  if (content && input.value === content) return true
+  if (content && !isShown) return false
+  const now = namesOf(input)
+  return Object.keys(now).length > 0 && JSON.stringify(now) === names
+}
+
+/** Whether a text field was a password field before */
 function wasSecret(input: Input): boolean {
-  if (known.size === 0 || input.type !== 'text') return false
-  const names = namesOf(input)
+  if (input.type !== 'text') return false
   const before = seen.get(input)
-  if (before) return before === JSON.stringify(names)
+  if (before) return before !== 'another' && isStill(before, input)
+  if (known.size === 0) return false
+  const names = namesOf(input)
   return [...known.values()].some((field) => isSameField(field, names))
 }
 
+const remember = (input: Input, names: FieldNames): unknown =>
+  seen.set(input, {
+    names: JSON.stringify(names),
+    content: input.value,
+    isShown: input.type === 'text'
+  })
+
 function look(doc: Document): void {
   const inputs = Array.from(doc.querySelectorAll('input'))
+  for (const input of inputs) {
+    if (saysSo(input) || !seen.has(input)) continue
+    if (wasSecret(input)) remember(input, namesOf(input))
+    else seen.set(input, 'another')
+  }
   const secrets = inputs.filter(saysSo)
   if (secrets.length === 0) return
   const others = inputs.filter((input) => !saysSo(input) && !wasSecret(input)).map(namesOf)
   for (const input of secrets) {
     const names = namesOf(input)
-    // Without any, nothing would tell it from the next field
-    if (Object.keys(names).length === 0) continue
-    seen.set(input, JSON.stringify(names))
+    remember(input, names)
     const own = ownNames(names, others)
     known.set(JSON.stringify(own), own)
   }
@@ -60,7 +89,15 @@ function look(doc: Document): void {
 export function watchSecretFields(win: Window): void {
   seen = new WeakMap()
   known = new Map()
-  for (const type of ['pointerdown', 'click', 'focusin', 'keydown', 'input', 'change']) {
+  for (const type of [
+    'pointerdown',
+    'click',
+    'focusin',
+    'keydown',
+    'beforeinput',
+    'input',
+    'change'
+  ]) {
     win.addEventListener(type, () => look(win.document), true)
   }
 }
@@ -73,10 +110,13 @@ export function isSecretField(el: Element): boolean {
 export const fieldLabel = (el: Element): string | undefined =>
   (labelledBy(el) || labelText(el))?.slice(0, 200)
 
+/** Whether the element was a password field and is another field now, whatever it is found by */
+export const isReused = (el: Element): boolean => seen.has(el) && !isSecretField(el)
+
 /** What the recorder sends for a changed field: its value, or only a flag for a secret. */
 export function fieldValue(
   el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-): { value: string; fieldLabel?: string } | { secret: true; fieldLabel?: string } {
-  const label = { fieldLabel: fieldLabel(el) }
-  return isSecretField(el) ? { secret: true, ...label } : { value: el.value, ...label }
+): ({ value: string } | { secret: true }) & { fieldLabel?: string; reused: boolean } {
+  const facts = { fieldLabel: fieldLabel(el), reused: isReused(el) }
+  return isSecretField(el) ? { secret: true, ...facts } : { value: el.value, ...facts }
 }

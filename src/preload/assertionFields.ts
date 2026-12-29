@@ -1,4 +1,4 @@
-import { fieldLabel, isSecretField } from './secretField'
+import { fieldLabel, isReused, isSecretField } from './secretField'
 
 /** What the assertion menu needs about the element and page; a secret field's value is never read */
 export const assertionFields = (
@@ -9,6 +9,7 @@ export const assertionFields = (
   inputType: string
   secret: boolean
   fieldLabel?: string
+  reused: boolean
   pageTitle: string
   pageUrl: string
 } => ({
@@ -18,6 +19,7 @@ export const assertionFields = (
   inputType: target.tagName === 'INPUT' ? (target as HTMLInputElement).type.toLowerCase() : '',
   secret: isSecretField(target),
   fieldLabel: fieldLabel(target),
+  reused: isReused(target),
   pageTitle: document.title,
   pageUrl: window.location.href
 })

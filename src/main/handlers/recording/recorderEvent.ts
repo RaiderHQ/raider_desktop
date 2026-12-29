@@ -20,6 +20,8 @@ export interface RecorderEventData {
   secret?: boolean
   /** The words of the field's label */
   fieldLabel?: string
+  /** The page used the element for a password before, and for another field now */
+  reused?: boolean
   pageUrl?: string
   innerText?: string
   ariaLabel?: string
@@ -106,11 +108,11 @@ export function recorderEventToStep(data: RecorderEventData): Step | null {
 }
 
 /** A password field that shows its password looks like any other to a page opened since */
-function withoutPassword(step: Step, fieldLabel: string | undefined): Step {
+function withoutPassword(step: Step, { fieldLabel, reused }: RecorderEventData): Step {
   if (step.kind !== 'type') return step
   const known = pageSecrets()
   const signs = signsOnPage(step.element, fieldLabel)
-  if (!step.secret && !known.isField(signs)) {
+  if (!step.secret && (reused || !known.isField(signs))) {
     known.addPlain(step.text)
     return step
   }
@@ -127,7 +129,7 @@ function recorderEvent(data: RecorderEventData): void {
 
   const recorded = recorderEventToStep(data)
   if (!recorded) return
-  const step = withoutPassword(recorded, data.fieldLabel)
+  const step = withoutPassword(recorded, data)
 
   appState.mainWindow?.webContents.send('new-recorded-step', step)
 

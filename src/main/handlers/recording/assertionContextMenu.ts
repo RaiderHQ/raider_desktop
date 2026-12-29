@@ -28,6 +28,8 @@ export interface AssertionMenuRequest {
   secret?: boolean
   /** The words of the field's label */
   fieldLabel?: string
+  /** The page used the element for a password before, and for another field now */
+  reused?: boolean
   pageTitle?: string
   pageUrl?: string
 }
@@ -50,6 +52,7 @@ export function showAssertionContextMenu(
     inputType,
     secret,
     fieldLabel,
+    reused,
     pageTitle,
     pageUrl
   }: AssertionMenuRequest
@@ -88,7 +91,7 @@ export function showAssertionContextMenu(
 
   // A password is never read, so it can't be checked either
   const known = pageSecrets()
-  const isSecret = isPasswordField({ element, inputType, secret, fieldLabel })
+  const isSecret = isPasswordField({ element, inputType, secret, fieldLabel, reused })
   const text = known.toCheck(elementText ?? foundText(''), isSecret)
   const value = known.toCheck(elementValue ?? foundText(''), isSecret)
   const [title, address] = [pageTitle, pageUrl].map((found = '') =>

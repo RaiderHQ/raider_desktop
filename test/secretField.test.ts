@@ -30,13 +30,13 @@ describe('fieldValue', () => {
   it('sends the value of an ordinary field', () => {
     const input = field('<input type="text">')
     input.value = 'me@example.com'
-    expect(fieldValue(input)).toEqual({ value: 'me@example.com' })
+    expect(fieldValue(input)).toEqual({ value: 'me@example.com', reused: false })
   })
 
   it('sends only a secret flag for a password field, never its value', () => {
     const input = field('<input type="password">')
     input.value = 'hunter2'
-    expect(fieldValue(input)).toEqual({ secret: true })
+    expect(fieldValue(input)).toEqual({ secret: true, reused: false })
   })
 })
 
@@ -58,7 +58,7 @@ describe('a field that shows its password', () => {
     input('#pw').type = 'text'
     input('#pw').value = 'hunter2'
     expect(isSecretField(input('#pw'))).toBe(true)
-    expect(fieldValue(input('#pw'))).toEqual({ secret: true })
+    expect(fieldValue(input('#pw'))).toEqual({ secret: true, reused: false })
     expect(isSecretField(input('#user'))).toBe(false)
   })
 
@@ -89,7 +89,7 @@ describe('a field that shows its password', () => {
     reused.type = 'text'
     reused.setAttribute(attribute, value)
     reused.value = 'Berlin'
-    expect(fieldValue(reused)).toEqual({ value: 'Berlin' })
+    expect(fieldValue(reused)).toEqual({ value: 'Berlin', reused: true })
   })
 
   it.each(['for="same"', 'id="words"'])('is another field once its label (%s) changed', (at) => {
@@ -130,6 +130,59 @@ describe('a field that shows its password', () => {
     document.querySelector('button')!.click()
     input('input').type = 'text'
     expect(isSecretField(input('input'))).toBe(false)
+  })
+
+  describe('with a password in it', () => {
+    const [clickOn, type] = [
+      (): void => document.querySelector('button')!.click(),
+      (value: string): void => {
+        input('input').dispatchEvent(new Event('beforeinput', { bubbles: true }))
+        input('input').value = value
+        input('input').dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    ]
+    const page = (names = ''): void => {
+      show(`<label for="one">Password <span>Show</span></label>
+        <input type="password" id="one" ${names}><button>Go</button>`)
+      type('hunter2')
+      clickOn()
+      input('input').type = 'text'
+    }
+    const label = (text: string): void => void (document.querySelector('label')!.textContent = text)
+
+    it('is still secret when the page keeps it, whatever the field is called', () => {
+      page('aria-label="Password, hidden"')
+      label('Password Hide')
+      input('input').setAttribute('aria-label', 'Password, shown')
+      expect(isSecretField(input('input'))).toBe(true)
+      // What the page says of it goes on changing
+      type('hunter')
+      label('Password Hide Too short')
+      type('hunter2hunter2')
+      expect(fieldValue(input('input'))).toMatchObject({ secret: true, reused: false })
+      // Emptied to type it again
+      type('')
+      type('other')
+      expect(isSecretField(input('input'))).toBe(true)
+    })
+
+    it('is still secret when nothing names it', () => {
+      show('<input type="password"><button>Show</button>')
+      type('hunter2')
+      clickOn()
+      input('input').type = 'text'
+      expect(isSecretField(input('input'))).toBe(true)
+    })
+
+    it.each(['', 'Berlin'])('is another field when the page puts "%s" there', (content) => {
+      page()
+      input('input').value = content
+      type('Hamburg')
+      expect(fieldValue(input('input'))).toMatchObject({ value: 'Hamburg', reused: true })
+      // And a password field again when the page says so
+      input('input').type = 'password'
+      expect(isSecretField(input('input'))).toBe(true)
+    })
   })
 
   it('is not mistaken for a box to tick', () => {

@@ -60,6 +60,18 @@ describe('what a website recording knows of its passwords', () => {
     expect(isPasswordField({ element })).toBe(false)
   })
 
+  it('watches a page once, though it registers at every load', () => {
+    const contents = guest(1)
+    for (let load = 0; load < 12; load++) registerRecorderWebContents(1)
+    expect(contents.listenerCount('render-process-gone')).toBe(1)
+    expect(contents.listenerCount('destroyed')).toBe(1)
+    // It can crash again after a reload
+    contents.emit('render-process-gone')
+    pageSecrets().addSteps([{ id: 't', kind: 'type', element, text: '', secret: true }], {})
+    contents.emit('render-process-gone')
+    expect(isPasswordField({ element })).toBe(false)
+  })
+
   it('stays when the page of an earlier one goes away', () => {
     const earlier = guest(1)
     guest(2)

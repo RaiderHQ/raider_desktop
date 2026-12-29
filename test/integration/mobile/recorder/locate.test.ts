@@ -4,6 +4,7 @@ import type { Locator } from '../../../../src/shared/types/step'
 import { elementAt } from '../../../../src/shared/types/mobileScreen'
 import { mobileQuery } from '../../../../src/shared/mobileLocators'
 import {
+  fieldSigns,
   locate,
   looksGeneratedNative,
   nameOf,
@@ -314,5 +315,22 @@ describe('the name of an element', () => {
     const [, text] = readTree(xml, 'ios').nodes
     expect(nameOf(text)).toBe('Free returns within thirty days on everything that you…')
     expect(text.label).toBe(words)
+  })
+})
+
+describe('what a field is known by again', () => {
+  const signs = (names: string): Record<string, string> => {
+    const field = `<android.widget.EditText class="android.widget.EditText" text="" ${names}
+      clickable="true" enabled="true" displayed="true" bounds="[0,0][100,100]"/>`
+    const tree = readTree(`<hierarchy width="100" height="200">${field}</hierarchy>`, 'android')
+    return fieldSigns(tree, tree.nodes.find((node) => node.field)!)
+  }
+
+  it('has no label when that is only the placeholder', () => {
+    expect(signs('hint="Type here"')).toEqual({ placeholder: 'Type here' })
+    expect(signs('hint="Type here" content-desc="Password"')).toMatchObject({
+      label: 'Password',
+      placeholder: 'Type here'
+    })
   })
 })

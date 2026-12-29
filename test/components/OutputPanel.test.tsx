@@ -56,6 +56,13 @@ describe('OutputPanel', () => {
     }
   })
 
+  it('shows nothing that could be a password in JSON without examples either', () => {
+    const message = 'expected the block to have value "x", last seen "hunter2" after 1.0s'
+    const { container } = render(<OutputPanel output={JSON.stringify({ message })} />)
+    expect(container.textContent).toContain('last seen run.hiddenValue after 1.0s')
+    expect(container.textContent).not.toContain('hunter')
+  })
+
   it('renders pretty-printed JSON when it has no summary field', () => {
     const jsonWithoutSummary = JSON.stringify({ foo: 'bar' })
     render(<OutputPanel output={jsonWithoutSummary} />)
