@@ -11,15 +11,16 @@ import type {
   RunScope,
   StartRunResult
 } from '@shared/types/runEvents'
+import type { MobileReadiness } from '@shared/types/mobile'
 import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
-import { MOBILE_UNSUPPORTED } from '../project/projectLayout'
+import { checkMobileReady, NOT_CHECKED, type ReadyOptions } from '../mobile/checkMobileReady'
 import checkBundle from '../ruby/checkBundle'
 import bundleInstall from '../ruby/bundleInstall'
 import { pushToLongship } from '../longship/pushToLongship'
 import { buildShellCommand } from '../../utils/shellCommand'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
-import { safeWarn } from '../../utils/safeLog'
+import { safeError, safeWarn } from '../../utils/safeLog'
 import { buildRunCommand, validateTags } from './runCommand'
 import { listedFiles } from '../tests/projectTestIpc'
 import { clampWorkers, runDefaults } from './runDefaults'
@@ -42,6 +43,8 @@ export interface RunnerDeps {
     rubyCommand: string,
     onInstalling: () => void
   ): Promise<{ ok: boolean; error?: string }>
+  /** Whether a mobile project's tests can run now. */
+  checkMobile(projectPath: string, options?: ReadyOptions): Promise<MobileReadiness>
   /** How long a cancelled run gets after SIGINT before SIGKILL. */
   graceMs: number
 }
@@ -93,6 +96,7 @@ function defaultDeps(): RunnerDeps {
       const installed = await bundleInstall(projectPath, rubyCommand)
       return installed.success ? { ok: true } : { ok: false, error: installed.error }
     },
+    checkMobile: checkMobileReady,
     graceMs: 10_000
   }
 }
@@ -116,7 +120,7 @@ const nonEmptyStrings = (value: unknown, what: string): string[] => {
 /** Checks the (untrusted) request; only listed project tests and safe tags may run. */
 async function validate(request: unknown): Promise<RunRequest> {
   if (typeof request !== 'object' || request === null) throw new Error('No run request was given.')
-  const { scope, rubyCommand, loginState, headed } = request as RunRequest
+  const { scope, rubyCommand, loginState, headed, skipMobileCheck } = request as RunRequest
   if (!isValidRubyCommand(rubyCommand)) {
     throw new Error('The Ruby command is not valid, so the tests were not run.')
   }
@@ -125,6 +129,9 @@ async function validate(request: unknown): Promise<RunRequest> {
   }
   if (headed !== undefined && typeof headed !== 'boolean') {
     throw new Error('The show the browser option is not valid, so the tests were not run.')
+  }
+  if (skipMobileCheck !== undefined && typeof skipMobileCheck !== 'boolean') {
+    throw new Error('The run anyway option is not valid, so the tests were not run.')
   }
   if (typeof scope !== 'object' || scope === null) throw new Error('No run scope was given.')
   const s = scope as RunScope
@@ -230,6 +237,16 @@ function settle(active: Active): void {
   releaseActive(active)
 }
 
+/** One phone runs one test at a time, and saved logins and showing the browser are for websites. */
+function mobileRequest({
+  scope,
+  rubyCommand,
+  quarantinedFails,
+  skipMobileCheck
+}: RunRequest): RunRequest {
+  return { scope, rubyCommand, quarantinedFails, skipMobileCheck }
+}
+
 const PROJECT_CHANGED = 'The project changed, so the tests were not run.'
 
 /**
@@ -252,9 +269,18 @@ export async function startRun(
     if (!projectPath) throw new Error('No project is open.')
     if (expectedProject !== undefined && projectPath !== expectedProject)
       throw new Error(PROJECT_CHANGED)
-    if (appState.layout?.unsupportedReason === 'mobile') throw new Error(MOBILE_UNSUPPORTED)
     if (appState.layout?.runtimeSupported === false) throw new Error(GEM_TOO_OLD)
-    const valid = await validate(request)
+    const deps = { ...defaultDeps(), ...overrides }
+    const mobile = appState.layout?.automation === 'appium'
+    const checked = await validate(request)
+    const valid = mobile ? mobileRequest(checked) : checked
+    if (mobile && !valid.skipMobileCheck) {
+      const { ready, checks } = await deps.checkMobile(projectPath).catch((error: unknown) => {
+        safeError('Checking the mobile project failed:', error)
+        throw new Error(NOT_CHECKED)
+      })
+      if (!ready) return { error: 'mobileNotReady', checks }
+    }
     // The files were checked against the project open now; run only if it's still the same one
     if (appState.projectPath !== projectPath) throw new Error(PROJECT_CHANGED)
     const { command, workers } = buildRunCommand({
@@ -263,8 +289,6 @@ export async function startRun(
       rubyCommand: valid.rubyCommand
     })
     const liveEvents = await readLiveEvents(projectPath)
-
-    const deps = { ...defaultDeps(), ...overrides }
 
     // A scheduled run (the gem's wrapper) may hold the project; else this run says it holds it
     const claim = acquireRunning(projectPath)

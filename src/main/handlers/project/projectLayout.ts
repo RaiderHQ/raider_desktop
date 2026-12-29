@@ -5,9 +5,6 @@ import type { ProjectLayout } from '@shared/types/projectLayout'
 import { rubyRaiderPin, rubyRaiderVersion, supportsRuntime } from '../logins/rubyRaiderVersion'
 import { DEFAULT_TEST_ID_ATTRIBUTE, testIdAttributeFrom } from '../../../shared/testIdAttribute'
 
-/** Why a mobile (Appium) project is refused: this version opens web projects only. */
-export const MOBILE_UNSUPPORTED = 'Mobile projects are not supported in this version.'
-
 const DEFAULT_PATHS = {
   specPath: 'spec',
   featurePath: 'features',
@@ -92,8 +89,8 @@ export async function detectProjectLayout(projectPath: string): Promise<ProjectL
   if (version !== null) base.rubyRaiderVersion = version
   base.runtimeSupported = supportsRuntime(version)
 
-  // Mobile (Appium) projects are not supported in this version: nothing opens past the message
-  if (has('appium_lib')) return unsupported('mobile')
+  // A mobile project opens and runs, but nothing can be recorded into it yet
+  if (has('appium_lib')) return { ...unsupported('mobile'), automation: 'appium' }
   if (has('minitest') && !has('rspec')) return unsupported('minitest')
   if (has('capybara')) return unsupported('capybara')
   if (!base.runtimeSupported) return unsupported('gemTooOld')

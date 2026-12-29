@@ -7,7 +7,6 @@ import type { ScaffoldParams, ScaffoldResult } from '@shared/types/scaffoldTypes
 import { isFolderScaffoldType, isScaffoldName, scaffoldFileName } from '@shared/scaffoldName'
 import { quoteShellArg } from '../../utils/shellQuote'
 import { scaffoldTarget } from '../io/projectFiles'
-import { detectProjectLayout, MOBILE_UNSUPPORTED } from './projectLayout'
 
 const NAME_RULE = 'A name starts with a letter and has only letters, digits and underscores.'
 
@@ -71,10 +70,6 @@ const handler = async (
     // Validate project path exists
     if (!fs.existsSync(projectPath)) {
       return { success: false, output: '', error: `Project path does not exist: ${projectPath}` }
-    }
-    // Mobile (Appium) projects are not supported in this version, so nothing is generated into one
-    if ((await detectProjectLayout(projectPath)).unsupportedReason === 'mobile') {
-      return { success: false, output: '', error: MOBILE_UNSUPPORTED }
     }
 
     const prepared = await prepareInFolder(params, projectPath)

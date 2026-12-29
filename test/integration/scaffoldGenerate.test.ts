@@ -272,14 +272,11 @@ describe('scaffoldGenerate into a folder (--path)', () => {
     }
   })
 
-  it('still generates nothing into a mobile project', async () => {
+  it('generates into a mobile project like any other', async () => {
     writeFileSync(join(project, 'Gemfile'), "gem 'appium_lib'\n")
     const result = await generate({ type: 'page', name: 'checkout', path: 'page_objects/pages' })
-    expect(result).toMatchObject({
-      success: false,
-      error: 'Mobile projects are not supported in this version.'
-    })
-    expect(mockSafeExec).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ success: true })
+    expect(mockSafeExec).toHaveBeenCalled()
   })
 
   it("passes the gem's failure on", async () => {

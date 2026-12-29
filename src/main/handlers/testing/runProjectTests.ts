@@ -3,7 +3,6 @@ import runRecording from './runRecording'
 import { activationSettled } from '../project/setActiveProject'
 import { filesStore, PROJECT_CHANGED_ERROR } from '../tests/recordedStore'
 import { GEM_TOO_OLD } from '../run/runner'
-import { MOBILE_UNSUPPORTED } from '../project/projectLayout'
 import type { Test } from '../../../shared/types/test'
 import type { LegacyRunResult } from '../../../shared/types/prepareRun'
 
@@ -27,8 +26,9 @@ export async function runTestHandler(
   if (projectPath !== appState.projectPath) {
     return { success: false, output: PROJECT_CHANGED_ERROR }
   }
-  if (appState.layout?.unsupportedReason === 'mobile') return { success: false, output: MOBILE_UNSUPPORTED }
-  if (filesStore()) return { success: false, output: USE_LIVE_RUNNER }
+  // The generated file would drive a browser, so a mobile project never runs one
+  const mobile = appState.layout?.automation === 'appium'
+  if (filesStore() || mobile) return { success: false, output: USE_LIVE_RUNNER }
   if (appState.layout?.runtimeSupported === false) return { success: false, output: GEM_TOO_OLD }
 
   const cached = appState.tests.get(testId)
