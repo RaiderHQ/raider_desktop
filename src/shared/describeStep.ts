@@ -69,7 +69,7 @@ const W = 'recorder.withinRow'
  * '"Remove" in the row with "Ada"', or null for an element that isn't found by its row. It is
  * interpolated into the step's sentence, so like THIS_ELEMENT it is text and not a key.
  */
-function rowPhrase(el: ElementTarget | undefined): string | null {
+export function rowPhrase(el: ElementTarget | undefined): string | null {
   const l = el?.locator
   if (!el || l?.by !== 'within') return null
   const where = l.container.role === 'row' ? 'Row' : 'ListItem'
@@ -81,6 +81,9 @@ function rowPhrase(el: ElementTarget | undefined): string | null {
     text
   })
 }
+
+/** The element in a message about it: with its row, when it is found by one. */
+export const elementPhrase = (el: ElementTarget): string => rowPhrase(el) ?? elementName(el)
 
 const F = 'recorder.foundBy'
 

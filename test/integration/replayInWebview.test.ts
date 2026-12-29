@@ -375,6 +375,22 @@ describe('replayInWebview', () => {
     expect(result.error).not.toMatch(/css=|xpath=/)
   })
 
+  it('names the row of an element it could not find', async () => {
+    mockExecuteJavaScript.mockRejectedValue(new Error('navigating'))
+    const element: ElementTarget = {
+      strategy: 'xpath',
+      value: '//x',
+      label: 'Remove',
+      locator: {
+        by: 'within',
+        container: { role: 'row', text: 'Ada' },
+        inner: { by: 'role', role: 'button', name: 'Remove' }
+      }
+    }
+    const result = await run([{ id: '1', kind: 'click', element }])
+    expect(result.error).toContain('Couldn\'t find "Remove" in the row with "Ada"')
+  })
+
   it('resets isReplayingInWebview when progress reporting throws', async () => {
     mockSend.mockImplementationOnce(() => {
       throw new Error('window destroyed')
