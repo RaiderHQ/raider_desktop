@@ -1019,6 +1019,18 @@ describe('runner', () => {
       expect(deps.spawnCommand).not.toHaveBeenCalled()
     })
 
+    it('says which connected devices the tests could run on', async () => {
+      appState.layout = MOBILE
+      const devices = ['R58M']
+      deps.prepareMobile = vi.fn(async () => ({
+        ready: false as const,
+        error: 'otherPhone' as const,
+        devices
+      }))
+      const answer = { error: 'mobileNotStarted', reason: 'otherPhone', devices }
+      expect(await startRun(ALL, deps)).toEqual(answer)
+    })
+
     it('does not run when a project switch began while the phone was starting', async () => {
       appState.layout = MOBILE
       let settle!: () => void

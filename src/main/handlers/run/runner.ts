@@ -301,7 +301,11 @@ export async function startRun(
       if (!result.ready) {
         return 'checks' in result
           ? { error: 'mobileNotReady', checks: result.checks }
-          : { error: 'mobileNotStarted', reason: result.error }
+          : {
+              error: 'mobileNotStarted',
+              reason: result.error,
+              ...(result.devices && { devices: result.devices })
+            }
       }
     }
     // Getting a phone ready can take minutes: a switch may be on its way by now

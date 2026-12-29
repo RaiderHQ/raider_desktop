@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest'
 import {
-  hasOtherAndroid,
-  otherAndroidConnected,
+  otherAndroids,
+  otherAndroidsConnected,
   readNamedDevice
 } from '../../../src/main/handlers/mobile/exactDevice'
 import { findAndroidSdk } from '../../../src/main/handlers/mobile/tools'
@@ -63,28 +63,30 @@ describe('another Android device', () => {
     ['* daemon started successfully', 'List of devices attached', ...devices, '', ''].join('\n')
 
   it('is any but the chosen one', () => {
-    expect(hasOtherAndroid(list('emulator-5554\tdevice'), 'emulator-5554')).toBe(false)
-    expect(hasOtherAndroid(list('emulator-5556\toffline'), 'emulator-5554')).toBe(false)
-    expect(hasOtherAndroid(list('emulator-5556\tdevice'), 'emulator-5554')).toBe(true)
-    expect(hasOtherAndroid(list('R58M\tdevice', 'emulator-5554\tdevice'), 'emulator-5554')).toBe(
-      true
-    )
+    const others = (...devices: string[]): string[] =>
+      otherAndroids(list(...devices), 'emulator-5554')
+    expect(others('emulator-5554\tdevice')).toEqual([])
+    expect(others('emulator-5556\toffline')).toEqual([])
+    expect(others('emulator-5556\tdevice')).toEqual(['emulator-5556'])
+    expect(others('R58M\tdevice', 'emulator-5554\tdevice')).toEqual(['R58M'])
     // The phone can still be told to trust this computer while the tests run
-    expect(hasOtherAndroid(list('R58M\tunauthorized'), 'emulator-5554')).toBe(true)
-    expect(hasOtherAndroid(list('192.168.1.5:5555\tdevice'), 'emulator-5554')).toBe(true)
+    expect(others('R58M\tunauthorized')).toEqual(['R58M'])
+    expect(others('192.168.1.5:5555\tdevice')).toEqual(['192.168.1.5:5555'])
   })
 
   it('is a real phone when it is not known which one was chosen', () => {
-    expect(hasOtherAndroid(list('emulator-5554\tdevice'), undefined)).toBe(false)
-    expect(hasOtherAndroid(list('R58M\tdevice'), undefined)).toBe(true)
-    expect(hasOtherAndroid('', undefined)).toBe(false)
+    expect(otherAndroids(list('emulator-5554\tdevice'), undefined)).toEqual([])
+    expect(otherAndroids(list('R58M\tdevice', 'S1\tdevice'), undefined)).toEqual(['R58M', 'S1'])
+    expect(otherAndroids('', undefined)).toEqual([])
   })
 
   it('is looked for without addressing any device', async () => {
     vi.mocked(findAndroidSdk).mockResolvedValue({ adb: '/sdk/adb' } as never)
     const run = vi.fn(async () => list('R58M\tdevice'))
     const { signal } = new AbortController()
-    expect(await otherAndroidConnected({ run } as unknown as DeviceTools, 'e', signal)).toBe(true)
+    expect(await otherAndroidsConnected({ run } as unknown as DeviceTools, 'e', signal)).toEqual([
+      'R58M'
+    ])
     expect(run.mock.calls).toEqual([['/sdk/adb', ['devices'], expect.anything()]])
   })
 })

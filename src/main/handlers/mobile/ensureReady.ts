@@ -5,7 +5,7 @@ import type { MobileCheck, MobileEvent, PrepareError, PrepareStep } from '@share
 import { appState } from '../appState'
 import { startAppium, waitForOldServer } from './appiumServer'
 import { inspectMobile } from './checkMobileReady'
-import { namedDevice, otherAndroidConnected } from './exactDevice'
+import { namedDevice, otherAndroidsConnected } from './exactDevice'
 import { serverFolder } from './folders'
 import { isSettingUp } from './setupAppium'
 import { startDevice } from './startDevice'
@@ -15,7 +15,8 @@ export type PrepareResult =
   | { ready: true; udid?: string }
   /** Something is missing that the user has to do first; nothing was started */
   | { ready: false; checks: MobileCheck[] }
-  | { ready: false; error: PrepareError }
+  /** `devices`: for otherPhone, the ids of the devices the tests could run on */
+  | { ready: false; error: PrepareError; devices?: string[] }
 
 export interface PrepareOptions {
   /** Run anyway: starts what can be started, and lets nothing but a cancel stop the run */
@@ -33,7 +34,7 @@ export interface PrepareDeps {
   waitForOldServer: typeof waitForOldServer
   startDevice: typeof startDevice
   namedDevice: typeof namedDevice
-  otherAndroidConnected: typeof otherAndroidConnected
+  otherAndroidsConnected: typeof otherAndroidsConnected
   isSettingUp: () => boolean
   serverFolder: () => string
   send: (event: MobileEvent) => void
@@ -50,7 +51,7 @@ const defaultDeps: PrepareDeps = {
   waitForOldServer,
   startDevice,
   namedDevice,
-  otherAndroidConnected,
+  otherAndroidsConnected,
   isSettingUp,
   serverFolder: () => serverFolder(app.getPath('userData')),
   send: sendMobileEvent
@@ -105,9 +106,8 @@ async function prepare(
   const open = os === 'android' && (named === 'none' || named === 'blank')
   const onlyDevice = open && named === 'none' && startsAppium ? udid : undefined
   // Not even with Run anyway: the tests would open and change an app on somebody's phone
-  if (open && !onlyDevice && (await deps.otherAndroidConnected(tools, udid, signal))) {
-    return { ready: false, error: 'otherPhone' }
-  }
+  const devices = open && !onlyDevice ? await deps.otherAndroidsConnected(tools, udid, signal) : []
+  if (devices.length > 0) return { ready: false, error: 'otherPhone', devices }
   if (startsAppium) {
     // The setup may have begun during the checks
     if (deps.isSettingUp()) return settingUp

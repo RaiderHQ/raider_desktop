@@ -20,9 +20,17 @@ export interface RunOrigin {
 /** A mobile run that didn't start because something it needs is missing, kept to try again */
 export interface MobileNotReady {
   checks: MobileCheck[]
+  /** Set when nothing is missing, but the tests could run on a device that wasn't chosen */
+  unsure?: UnsureDevice
   scope: RunScope
   origin: RunOrigin
 }
+
+/** The project's file has to be changed first, so this can't be a message that goes away */
+export type UnsureDevice =
+  | { reason: 'anyPhone' }
+  /** The ids of the connected devices the tests could run on */
+  | { reason: 'otherPhone'; devices: string[] }
 
 /** A run with tests that may not work on this kind of phone, waiting for the user's yes */
 export interface OtherPhoneRun extends OtherPhone {
@@ -161,8 +169,14 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
         return 'error'
       }
       if (result.error === 'mobileNotStarted' && 'reason' in result) {
-        if (result.reason !== 'cancelled') {
-          toast.error(i18n.t(`mobileRun.notStarted.${result.reason}`))
+        const { reason, devices = [] } = result
+        if (reason === 'otherPhone' || reason === 'anyPhone') {
+          if (useProjectStore.getState().projectPath === projectPath) {
+            const unsure = reason === 'otherPhone' ? { reason, devices } : { reason }
+            set({ notReady: { checks: [], unsure, scope, origin } })
+          }
+        } else if (reason !== 'cancelled') {
+          toast.error(i18n.t(`mobileRun.notStarted.${reason}`))
         }
         return 'error'
       }

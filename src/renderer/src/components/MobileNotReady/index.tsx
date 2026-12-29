@@ -4,17 +4,51 @@ import Icon from '@components/Icon'
 import CheckList from '@components/MobileSetup/CheckList'
 import SetUpAppium from '@components/MobileSetup/SetUpAppium'
 import useProjectStore from '@foundation/Stores/projectStore'
-import { useRunStore, type MobileNotReady as NotReady } from '@foundation/Stores/runStore'
+import {
+  useRunStore,
+  type MobileNotReady as NotReady,
+  type UnsureDevice
+} from '@foundation/Stores/runStore'
 
 const buttonClass =
   'text-xs px-2.5 py-1 rounded border border-neutral-bdr text-neutral-dk bg-white hover:bg-neutral-50 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed'
+
+/** What to change in the project's file, for tests that could run on a device nobody chose. */
+const WhichDevice: React.FC<{ unsure: UnsureDevice }> = ({ unsure }) => {
+  const { t } = useTranslation()
+  if (unsure.reason === 'anyPhone') {
+    return (
+      <div className="text-sm text-neutral-dk space-y-1">
+        <p>{t('mobileRun.anyPhone.why')}</p>
+        <p>{t('mobileRun.anyPhone.simulator')}</p>
+        <p>{t('mobileRun.anyPhone.phone')}</p>
+      </div>
+    )
+  }
+  const { devices } = unsure
+  return (
+    <div className="text-sm text-neutral-dk space-y-1">
+      <p>{t('mobileRun.otherPhone.why')}</p>
+      <p>{t('mobileRun.otherPhone.add', { count: devices.length })}</p>
+      {devices.map((id) => (
+        <code
+          key={id}
+          className="block w-fit max-w-full break-all select-text rounded bg-neutral-50 px-2 py-1"
+        >
+          {`udid: "${id}"`}
+        </code>
+      ))}
+      <p>{t('mobileRun.otherPhone.where')}</p>
+    </div>
+  )
+}
 
 /** Why a mobile run didn't start, one line for each thing that is missing, and the ways forward. */
 const MobileNotReady: React.FC<{ notReady: NotReady }> = ({ notReady }) => {
   const { t } = useTranslation()
   const starting = useRunStore((s) => s.isStarting)
   const projectPath = useProjectStore((s) => s.projectPath)
-  const { checks, scope, origin } = notReady
+  const { checks, unsure, scope, origin } = notReady
   const missing = checks.filter((check) => !check.ok)
   const inSettings = missing.some(({ id }) => id === 'app' || id === 'device')
 
@@ -31,9 +65,9 @@ const MobileNotReady: React.FC<{ notReady: NotReady }> = ({ notReady }) => {
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0 space-y-1">
           <p className="text-sm font-medium text-neutral-dark">
-            {t(missing.length > 0 ? 'mobileRun.title' : 'mobileSetup.allReady')}
+            {t(unsure || missing.length > 0 ? 'mobileRun.title' : 'mobileSetup.allReady')}
           </p>
-          <CheckList checks={missing} />
+          {unsure ? <WhichDevice unsure={unsure} /> : <CheckList checks={missing} />}
         </div>
         <button
           aria-label={t('common.close')}

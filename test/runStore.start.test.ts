@@ -175,10 +175,24 @@ describe('runStore.start, mobile', () => {
     else expect(toast.error).not.toHaveBeenCalled()
   })
 
-  it('drops an answer about a project that is no longer open', async () => {
+  it.each([
+    ['otherPhone', { devices: ['R58M'] }],
+    ['anyPhone', {}]
+  ])('keeps what to change in the file (%s), and shows no toast', async (reason, more) => {
+    api.startRun.mockResolvedValue({ error: 'mobileNotStarted', reason, ...more })
+    expect(await useRunStore.getState().start(scope, origin)).toBe('error')
+    const unsure = { reason, ...more }
+    expect(useRunStore.getState().notReady).toEqual({ checks: [], unsure, scope, origin })
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { error: 'mobileNotReady', checks },
+    { error: 'mobileNotStarted', reason: 'anyPhone' }
+  ])('drops an answer about a project that is no longer open ($error)', async (answer) => {
     api.startRun.mockImplementation(async () => {
       project.state = { projectPath: '/other', layout: null }
-      return { error: 'mobileNotReady', checks }
+      return answer
     })
     await useRunStore.getState().start(scope, origin)
     expect(useRunStore.getState().notReady).toBeNull()

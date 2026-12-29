@@ -147,7 +147,8 @@ export type StartRunResult =
   | { error: 'scheduleBusy'; name?: string }
   | { error: 'runningWriteFailed' }
   | { error: 'mobileNotReady'; checks: MobileCheck[] }
-  | { error: 'mobileNotStarted'; reason: PrepareError }
+  /** `devices`: for otherPhone, the ids of the devices the tests could run on */
+  | { error: 'mobileNotStarted'; reason: PrepareError; devices?: string[] }
   /** A phone is being recorded */
   | { error: 'recording' }
   | { error: 'busy' | string }

@@ -17,30 +17,46 @@ export type NamedDevice =
   | 'blank'
   | 'none'
 
+const EMULATOR_ID = /^emulator-\d+$/
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** What a settings file says about the device to use, besides its name and version */
-export function readNamedDevice(capsText: string, os: MobileOs): NamedDevice {
+interface Names {
+  /** An emulator's own name; '' for an iPhone, whose driver knows no such setting */
+  avd: string
+  udid: string
+  /** There is a `udid`, with or without a value */
+  hasUdid: boolean
+}
+
+function namesIn(capsText: string, os: MobileOs): Names {
+  const nothing = { avd: '', udid: '', hasUdid: false }
   let root: unknown
   try {
     root = yaml.load(capsText)
   } catch {
-    return 'none'
+    return nothing
   }
   const block =
     isRecord(root) && detectMobilePlatform(capsText) === 'cross_platform' ? root[os] : root
-  if (!isRecord(block)) return 'none'
+  if (!isRecord(block)) return nothing
   const options = isRecord(block['appium:options']) ? block['appium:options'] : {}
   const all: Record<string, unknown> = { ...block, ...options }
-  const value = (name: string): unknown => all[name] ?? all[`appium:${name}`]
-  const isNamed = (name: string): boolean => String(value(name) ?? '').trim() !== ''
-  if (os === 'android' && isNamed('avd')) return 'exact'
-  if (isNamed('udid')) {
-    const auto = String(value('udid')).trim().toLowerCase() === 'auto'
-    return os === 'ios' && auto ? 'anyPhone' : 'exact'
+  const value = (name: string): string => String(all[name] ?? all[`appium:${name}`] ?? '').trim()
+  return {
+    avd: os === 'android' ? value('avd') : '',
+    udid: value('udid'),
+    hasUdid: 'udid' in all || 'appium:udid' in all
   }
-  return 'udid' in all || 'appium:udid' in all ? 'blank' : 'none'
+}
+
+/** What a settings file says about the device to use, besides its name and version */
+export function readNamedDevice(capsText: string, os: MobileOs): NamedDevice {
+  const { avd, udid, hasUdid } = namesIn(capsText, os)
+  if (avd) return 'exact'
+  if (udid) return os === 'ios' && udid.toLowerCase() === 'auto' ? 'anyPhone' : 'exact'
+  return hasUdid ? 'blank' : 'none'
 }
 
 export async function namedDevice(project: string, os: MobileOs): Promise<NamedDevice> {
@@ -48,26 +64,26 @@ export async function namedDevice(project: string, os: MobileOs): Promise<NamedD
 }
 
 /**
- * Whether Appium could take another Android device than `chosen`. Without a chosen one, whether
- * a real phone is connected.
+ * The ids of the Android devices that Appium could take instead of `chosen`. Without a chosen
+ * one, those of the real phones that are connected.
  */
-export function hasOtherAndroid(devices: string, chosen: string | undefined): boolean {
+export function otherAndroids(devices: string, chosen: string | undefined): string[] {
   // Each device is a line with its id, a tab and its state; other lines are adb's own words
   const connected = [...devices.matchAll(/^(\S+)\t(?!offline)\S/gm)].map(([, serial]) => serial)
-  return connected.some((serial) =>
-    chosen === undefined ? !/^emulator-\d+$/.test(serial) : serial !== chosen
+  return connected.filter((serial) =>
+    chosen === undefined ? !EMULATOR_ID.test(serial) : serial !== chosen
   )
 }
 
 /** Only lists what is connected; nothing is asked of the devices themselves */
-export async function otherAndroidConnected(
+export async function otherAndroidsConnected(
   tools: DeviceTools,
   chosen: string | undefined,
   signal: AbortSignal
-): Promise<boolean> {
+): Promise<string[]> {
   const sdk = await findAndroidSdk(tools)
-  if (!sdk?.adb) return false
+  if (!sdk?.adb) return []
   const list = await tools.run(sdk.adb, ['devices'], { signal, timeoutMs: 15_000 }).catch(() => '')
   signal.throwIfAborted()
-  return hasOtherAndroid(list, chosen)
+  return otherAndroids(list, chosen)
 }

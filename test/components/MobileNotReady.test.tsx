@@ -10,9 +10,11 @@ import useProjectStore from '@foundation/Stores/projectStore'
 import en from '@assets/translations/en.json'
 
 const translate = (key: string, options: Record<string, string | number> = {}): string => {
-  const value = key
-    .split('.')
-    .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], en)
+  const find = (path: string): unknown =>
+    path
+      .split('.')
+      .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], en)
+  const value = find(key) ?? find(`${key}_${options.count === 1 ? 'one' : 'other'}`)
   if (typeof value !== 'string') return key
   return value.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name] ?? ''))
 }
@@ -110,6 +112,35 @@ describe('MobileNotReady', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Open device settings' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run anyway' })).toBeInTheDocument()
+  })
+
+  describe('when the tests could run on a device nobody chose', () => {
+    const show = (unsure: NotReady['unsure']): void =>
+      renderAt('/overview', <MobileNotReady notReady={{ ...notReady(), unsure }} />)
+
+    it('gives the line to add for the connected phone, and says where', () => {
+      show({ reason: 'otherPhone', devices: ['R58M'] })
+      expect(screen.getByText("The tests can't run yet")).toBeInTheDocument()
+      expect(screen.getByText('udid: "R58M"')).toBeInTheDocument()
+      expect(screen.getByText(/capabilities.yml. Add this line right below/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+      expect(start).toHaveBeenLastCalledWith(scope, origin, { skipMobileCheck: false })
+      // It would only stop again
+      expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+    })
+
+    it('gives one line for each when there are more', () => {
+      show({ reason: 'otherPhone', devices: ['R58M', 'emulator-5556'] })
+      expect(screen.getByText(/Add one of these lines/)).toBeInTheDocument()
+      expect(screen.getByText('udid: "R58M"')).toBeInTheDocument()
+      expect(screen.getByText('udid: "emulator-5556"')).toBeInTheDocument()
+    })
+
+    it('says which line lets the tests run on any iPhone', () => {
+      show({ reason: 'anyPhone' })
+      expect(screen.getByText(/Delete the line that says udid: auto/)).toBeInTheDocument()
+      expect(screen.getByText(/replace the word auto/)).toBeInTheDocument()
+    })
   })
 
   it('says everything is ready once the last thing was fixed', () => {
