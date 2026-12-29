@@ -93,7 +93,10 @@ async function startEmulator(
   let ended = false
   if (!serial) {
     onStep('startingDevice')
-    launch(sdk.emulator, ['-avd', avd], { ...tools.env, ANDROID_HOME: sdk.root }, () => {
+    // Closing it would otherwise save its whole memory, several GB, next to the emulator's files.
+    // One saved before is still used, so only an emulator without one starts slower
+    const args = ['-avd', avd, '-no-snapshot-save']
+    launch(sdk.emulator, args, { ...tools.env, ANDROID_HOME: sdk.root }, () => {
       ended = true
     })
   }

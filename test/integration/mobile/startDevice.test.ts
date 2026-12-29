@@ -101,7 +101,7 @@ describe('an emulator', () => {
     expect(launch).toHaveBeenCalledTimes(1)
     expect(launch.mock.calls[0].slice(0, 2)).toEqual([
       join(sdk, 'emulator', 'emulator'),
-      ['-avd', 'Raider_C']
+      ['-avd', 'Raider_C', '-no-snapshot-save']
     ])
     expect(steps).toEqual(['startingDevice', 'waitingForDevice'])
   })

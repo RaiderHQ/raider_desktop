@@ -290,7 +290,7 @@ test.describe('Getting a phone ready', () => {
     await expect(page.getByTestId('mobile-setup')).toContainText('Everything is ready')
     await run(page)
     await expect.poll(() => calls('ruby').length).toBeGreaterThan(0)
-    expect(calls('emulator -avd')).toEqual(['emulator -avd Raider_C'])
+    expect(calls('emulator -avd')).toEqual(['emulator -avd Raider_C -no-snapshot-save'])
     expect(calls('npm')).toHaveLength(1)
 
     // Appium goes even when the app dies without a chance to stop it
