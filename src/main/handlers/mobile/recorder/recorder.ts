@@ -34,7 +34,14 @@ import { deviceRuns } from '../deviceRuns'
 import { findInTree, locate, nameOf } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
-import { ancestors, controlOf, tapsAnother, type ScreenTree, type TreeNode } from './tree'
+import {
+  ancestors,
+  controlOf,
+  partOfCard,
+  tapsAnother,
+  type ScreenTree,
+  type TreeNode
+} from './tree'
 import { isOver, WebDriverError } from './webdriver'
 
 /** What the next click is for, when it isn't a tap: an element for a step, or one to check */
@@ -431,7 +438,12 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   if (isInWebView(node)) return { hint: 'webView' }
   // Keys come and go with the phone's keyboard, and would be the letters of a password
   if (isTypingKey(node)) return { hint: 'keyboard' }
-  if (!pick && tapsAnother(tree, node)) return { hint: 'nothingHere' }
+  if (!pick && tapsAnother(tree, node)) {
+    const isCard = phone.os === 'android' && node.tappable
+    const part = isCard ? partOfCard(tree, node, x, y) : null
+    if (!part) return { hint: isCard ? 'buttonInMiddle' : 'nothingHere' }
+    node = part
+  }
   const located = await locate(tree, node, phone, { itself: forState })
   if (!located) {
     await readScreen(recording)

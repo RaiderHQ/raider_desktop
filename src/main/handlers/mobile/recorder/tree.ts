@@ -159,6 +159,29 @@ export function tapsAnother({ os, nodes }: ScreenTree, node: TreeNode): boolean 
 }
 
 /**
+ * What can be tapped at this point instead of the card there, whose middle is another button: the
+ * smallest element in the card, when a tap in its own middle reaches the card and nothing else.
+ */
+export function partOfCard(
+  { nodes }: ScreenTree,
+  card: TreeNode,
+  x: number,
+  y: number
+): TreeNode | null {
+  const inCard = nodes.filter((node) => [...ancestors(node)].includes(card))
+  const part = elementAt(
+    inCard.map((node) => ({ ...node, tappable: false, node })),
+    x,
+    y,
+    'tap'
+  )?.node
+  if (!part) return null
+  const { rect } = part
+  const middle = elementAt(nodes, rect.x + rect.width / 2, rect.y + rect.height / 2, 'tap')
+  return middle === card ? part : null
+}
+
+/**
  * What is on or off where this element is: itself, or the button or card that its words are in.
  * Android says of words that they are on, also inside a button that is off. Null for words that
  * are in neither, which are never off.

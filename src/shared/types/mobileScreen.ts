@@ -57,6 +57,8 @@ export type MobileHint =
   | 'changed'
   /** Or only something whose middle, where it would be tapped, is another element */
   | 'nothingHere'
+  /** A button is in the middle of a card, where a tap on the card would land */
+  | 'buttonInMiddle'
   | 'webView'
   | 'keyboard'
   | 'noText'

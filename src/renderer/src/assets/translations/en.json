@@ -1748,6 +1748,7 @@
       "webView": "This part of the app is a web page. Raider can't look inside it yet.",
       "keyboard": "To type, click a field on the picture and type here.",
       "noText": "There is nothing with words there. Click on a text or a field.",
+      "buttonInMiddle": "The phone would press the button in the middle of this. Click on that button, or on a text or picture beside it.",
       "notScrollable": "Nothing scrolls there. Start on a part that does.",
       "keyboardOpen": "Raider couldn't close the phone's keyboard, and this swipe would type on it. Press Back, or swipe a part in the upper half of the screen.",
       "failed": "The phone couldn't do that. Try again.",

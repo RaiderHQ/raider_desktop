@@ -619,6 +619,50 @@ describe('a tap where nothing takes one', () => {
   })
 })
 
+describe('a card with a button in its middle', () => {
+  const part = (type: string, attributes: string, bounds: string, inside = ''): string =>
+    `<a.${type} class="a.${type}" ${attributes} bounds="${bounds}">${inside}</a.${type}>`
+  const card = `<hierarchy width="1080" height="2400">${part(
+    'Card',
+    'clickable="true" resource-id="card"',
+    '[0,0][1000,1000]',
+    part('Text', 'text="Backpack"', '[50,50][400,150]') +
+      part('Text', 'text="Behind the button"', '[100,450][900,550]') +
+      part('Button', 'clickable="true" content-desc="Add"', '[400,400][600,600]')
+  )}</hierarchy>`
+  const showCard = async (): Promise<void> => {
+    await open('android')
+    await startPhoneRecording(project)
+    fake.show(card)
+    await act({ kind: 'refresh' })
+    fake.received.length = 0
+  }
+
+  it('is tapped on the text that was clicked', async () => {
+    await showCard()
+    expect(await tapAt(100, 100)).toEqual({})
+    expect(steps()).toMatchObject([
+      { kind: 'click', element: { locator: { by: 'mobileText', text: 'Backpack' } } }
+    ])
+  })
+
+  it.each([
+    ['on nothing else', 100, 900],
+    ['on a text whose own middle is behind the button', 150, 500]
+  ])('says what is in the way for a click %s', async (_where, x, y) => {
+    await showCard()
+    expect(await tapAt(x, y)).toEqual({ hint: 'buttonInMiddle' })
+    expect(fake.received).toEqual([])
+    expect(steps()).toEqual([])
+  })
+
+  it('is still pressed on its button', async () => {
+    await showCard()
+    await tapAt(500, 500)
+    expect(steps()).toMatchObject([{ element: { locator: { value: 'Add' } } }])
+  })
+})
+
 describe('a phone that is turned', () => {
   const view = (attributes: string, bounds: string, inside = ''): string =>
     `<android.view.View class="android.view.View" ${attributes} bounds="${bounds}">${inside}</android.view.View>`
