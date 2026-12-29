@@ -155,8 +155,7 @@ test('records from the end of a saved test, after running its steps on the phone
   await expect(page.getByRole('button', { name: 'Record', exact: true })).toBeEnabled()
   await expect.poll(() => appium.sessions).toBe(0)
 
-  const typed = (): number =>
-    appium.received.filter(({ body }) => body.text === DEMO.user).length
+  const typed = (): number => appium.received.filter(({ body }) => body.text === DEMO.user).length
   expect(typed()).toBe(1)
   await page.getByRole('button', { name: 'Record', exact: true }).click()
   await expect.poll(typed, { timeout: 15_000 }).toBe(2)
