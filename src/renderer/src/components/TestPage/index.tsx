@@ -22,13 +22,14 @@ import {
 import RunPanel from '@components/RunPanel'
 import FailedStepPanel from '@components/FailedStepPanel'
 import EditValueForm from '@components/FailedStepPanel/EditValueForm'
+import { canRePick, editableValue } from '@shared/stepFixes'
 import { removeStepWithUndo } from '@foundation/removeStepWithUndo'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import type { RecordingTarget } from '@foundation/Stores/recorderStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import { useRunStore } from '@foundation/Stores/runStore'
-import { buildAssertionStep, assertionModalType } from '@foundation/assertionStep'
+import { pendingAssertionStep, assertionModalType } from '@foundation/assertionStep'
 import { handleSaveResult } from '@foundation/saveResult'
 import { testKeyOf } from '@foundation/testKey'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
@@ -228,6 +229,8 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
 
   // The failed step's value being corrected; and the result it was corrected for
   const [editingValue, setEditingValue] = useState(false)
+  // What the user corrected it to, kept while the element is picked again
+  const [correctedValue, setCorrectedValue] = useState<string>()
   const [fixedFor, setFixedFor] = useState<TestResult | null>(null)
   // The step (1-based) a replay for Re-pick couldn't get past
   const [replayFailedStep, setReplayFailedStep] = useState<number | null>(null)
@@ -256,12 +259,17 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
       .catch((error: unknown) => console.error('Saving the fix failed:', error))
   }
 
-  const rePick = (index: number, result: TestResult): void => {
+  // With `corrected`, the step takes its new value along with the new element
+  const rePick = (index: number, result: TestResult, corrected?: Step): void => {
     setReplayFailedStep(null)
-    recording
-      .rePick(index)
+    if (corrected) setCorrectedValue(editableValue(corrected) ?? undefined)
+    const started = corrected ? recording.rePick(index, corrected) : recording.rePick(index)
+    started
       .then((outcome) => {
-        if (outcome.kind === 'picked') setFixedFor(result)
+        if (outcome.kind === 'picked') {
+          setFixedFor(result)
+          if (corrected) setEditingValue(false)
+        }
         if (outcome.kind === 'replayFailed') setReplayFailedStep(outcome.stepNumber)
       })
       .catch((error: unknown) => console.error('Picking the element failed:', error))
@@ -395,7 +403,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
   const saveAssertion = (expectedText: string): void => {
     const info = recording.assertionInfo
     if (info) {
-      const step = buildAssertionStep(info.pendingAssertion, info.element, expectedText)
+      const step = pendingAssertionStep(info, expectedText)
       updateActiveTest((p) => (p ? { ...p, steps: [...p.steps, step] } : null))
     }
     recording.setAssertionInfo(null)
@@ -468,11 +476,17 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
       markLatest={recording.isRecording}
       failedIndex={failedIndex}
       belowStep={(index) =>
-        editingValue && failedStep.status === 'mapped' && index === failedStep.index ? (
+        editingValue && !picking && failedStep.status === 'mapped' && index === failedStep.index ? (
           <EditValueForm
             step={failedStep.step}
             actualValue={failedStep.reason.actualValue}
+            startValue={correctedValue}
             onSave={(updated) => saveFixedStep(updated, failedStep.result)}
+            onRePick={
+              recordingDisabled || !test || !canRePick(test.steps, index)
+                ? undefined
+                : (corrected): void => rePick(index, failedStep.result, corrected)
+            }
             onCancel={() => setEditingValue(false)}
           />
         ) : null
@@ -669,7 +683,10 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
                   : () => rePick(failedStep.index, failedStep.result)
               }
               replayFailedStep={replayFailedStep}
-              onEditValue={() => setEditingValue(true)}
+              onEditValue={() => {
+                setCorrectedValue(undefined)
+                setEditingValue(true)
+              }}
               onReRecord={recordingDisabled ? undefined : setReRecordingFrom}
               fixed={fixed}
               onRunAgain={() => void recording.run()}

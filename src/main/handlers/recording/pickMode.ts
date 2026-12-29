@@ -92,6 +92,12 @@ function watchGuest(wc: WebContents): () => void {
   }
 }
 
+/** Tells the guest to pick; for a check it picks the very element clicked, not the button around */
+function startPicking(wc: WebContents | null): void {
+  if (appState.pickPurpose === 'assert') wc?.send('recorder-pick-mode', true, 'assert')
+  else wc?.send('recorder-pick-mode', true)
+}
+
 /**
  * Turns pick mode off at once, or on once the page has settled (see `settled`). Fails when
  * there is no recorder page, or when picking was ended or the page went away meanwhile.
@@ -118,7 +124,7 @@ export async function setPickMode(
       unwatchGuest = watchGuest(wc)
     }
   }
-  wc.send('recorder-pick-mode', true)
+  startPicking(wc)
   return { success: true }
 }
 
@@ -146,8 +152,8 @@ const capped = (v: unknown, max: number): string | undefined => text(v)?.slice(0
 
 const LOCATOR_KEYS = ['by', 'role', 'name', 'nameFrom', 'tag', 'text', 'attribute', 'value']
 
-/** The page's locator rebuilt from known keys only, each string capped; the step still validates it */
-function locatorFrom(v: unknown): unknown {
+/** Known string keys only, each capped */
+function knownKeys(v: unknown): Record<string, unknown> | undefined {
   if (typeof v !== 'object' || v === null) return undefined
   const d = v as Record<string, unknown>
   const out: Record<string, unknown> = {}
@@ -155,18 +161,39 @@ function locatorFrom(v: unknown): unknown {
     const value = capped(d[key], 500)
     if (value !== undefined) out[key] = value
   }
-  if (typeof d.positional === 'boolean') out.positional = d.positional
   return out
 }
+
+/** The page's locator rebuilt from known keys only, each string capped; the step still validates it */
+function locatorFrom(v: unknown): unknown {
+  const out = knownKeys(v)
+  if (!out) return undefined
+  const d = v as Record<string, unknown>
+  if (typeof d.positional === 'boolean') out.positional = d.positional
+  if (d.by === 'within') {
+    out.container = knownKeys(d.container)
+    out.inner = d.inner === null ? null : knownKeys(d.inner)
+  }
+  return out
+}
+
+const selectorFrom = (
+  d: Record<string, unknown>
+): { selector: string; strategy: string; locator: unknown } => ({
+  selector: capped(d.selector, 2000) ?? '',
+  strategy: capped(d.strategy, 32) ?? '',
+  locator: locatorFrom(d.locator)
+})
 
 /** Validates what the untrusted page sent for the assertion menu: strings only, each capped */
 export function assertionRequestFrom(data: unknown): AssertionMenuRequest | null {
   if (typeof data !== 'object' || data === null) return null
   const d = data as Record<string, unknown>
   return {
-    selector: capped(d.selector, 2000) ?? '',
-    strategy: capped(d.strategy, 32) ?? '',
-    locator: locatorFrom(d.locator),
+    ...selectorFrom(d),
+    ...(typeof d.plain === 'object' && d.plain !== null
+      ? { plain: selectorFrom(d.plain as Record<string, unknown>) }
+      : {}),
     ariaLabel: capped(d.ariaLabel, 200),
     placeholder: capped(d.placeholder, 200),
     // The full text, for an exact-text check; the pick path's `innerText` is only a label hint
@@ -204,7 +231,7 @@ export function handleRecorderPicked(senderId: number, data: unknown): void {
   const element = toElementTarget(request.strategy, request.selector, hints)
   // Nothing usable to find it by: the guest has already stopped, so keep it picking
   if (!element) {
-    guest()?.send('recorder-pick-mode', true)
+    startPicking(guest())
     return
   }
   if (appState.pickPurpose === 'assert') {
@@ -213,7 +240,10 @@ export function handleRecorderPicked(senderId: number, data: unknown): void {
     showAssertionContextMenu(null, request)
     return
   }
-  endPickMode({ element })
+  const { plain } = request
+  const plainElement =
+    plain && toElementTarget(plain.strategy, plain.selector, { ...hints, locator: plain.locator })
+  endPickMode({ element, ...(plainElement ? { plain: plainElement } : {}) })
 }
 
 export function handleRecorderPickCancelled(senderId: number): void {

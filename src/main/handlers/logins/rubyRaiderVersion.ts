@@ -47,3 +47,10 @@ export function supportsSchedules(version: string | null): boolean {
   const [major = 0, minor = 0] = version.split('.').map(Number)
   return major > 4 || (major === 4 && minor >= 2)
 }
+
+/** Finding a row by its text (`by_role(has_text:)`) needs 4.3 or later, and a known version. */
+export function supportsRowLocators(version: string | null): boolean {
+  if (!version) return false
+  const [major = 0, minor = 0] = version.split('.').map(Number)
+  return major > 4 || (major === 4 && minor >= 3)
+}

@@ -1,4 +1,4 @@
-import { THIS_ELEMENT } from './describeStep'
+import { rowPhrase, THIS_ELEMENT } from './describeStep'
 import type { Step } from './types/step'
 
 export interface FailureReason {
@@ -69,9 +69,11 @@ export function failureReason(
   const cls = failure.exceptionClass ?? ''
   const message = failure.message.replace(STILL_FAILING, '')
   const isThis = !element || element === THIS_ELEMENT
-  const params = { element: isThis ? THIS_ELEMENT : `"${element}"` }
+  const row = 'element' in step ? rowPhrase(step.element) : null
+  const params = { element: row ?? (isThis ? THIS_ELEMENT : `"${element}"`) }
 
-  const staleName = isThis ? 'This element' : params.element
+  // It starts the sentence
+  const staleName = params.element.replace(/^[a-z]/, (first) => first.toUpperCase())
 
   if (
     cls.includes('NoSuchElementError') ||

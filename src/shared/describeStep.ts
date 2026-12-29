@@ -1,7 +1,8 @@
 import { isWeakLocator } from './types/step'
-import type { AssertKind, ElementTarget, Step } from './types/step'
+import type { AssertKind, ElementTarget, InnerLocator, Locator, Step } from './types/step'
 import { secretNameOf } from './secretSteps'
 import { looksGenerated } from './looksGenerated'
+import { englishText } from './describeStepEnglish'
 
 /** An i18n key plus its interpolation values; the friendly view never shows Ruby. */
 export interface StepDescription {
@@ -38,8 +39,17 @@ export const elementName = (el: ElementTarget | undefined): string => {
   if (l?.by === 'role') return l.name
   if (l?.by === 'label' || l?.by === 'text') return l.text
   if (l?.by === 'testId') return l.value
+  if (l?.by === 'within' && l.inner) {
+    return elementName({ ...el, locator: innerAsLocator(l.inner) })
+  }
   return THIS_ELEMENT
 }
+
+// A role alone in its row goes by the role's own word
+const innerAsLocator = (inner: InnerLocator): Locator =>
+  inner.by === 'role'
+    ? { by: 'role', role: inner.role, name: inner.name ?? ROLE_WORDS[inner.role] ?? inner.role }
+    : inner
 
 export const ROLE_WORDS: Record<string, string> = {
   button: 'button',
@@ -48,8 +58,32 @@ export const ROLE_WORDS: Record<string, string> = {
   checkbox: 'checkbox',
   radio: 'radio button',
   combobox: 'dropdown',
-  heading: 'heading'
+  heading: 'heading',
+  searchbox: 'search box',
+  spinbutton: 'number box'
 }
+
+const W = 'recorder.withinRow'
+
+/**
+ * '"Remove" in the row with "Ada"', or null for an element that isn't found by its row. It is
+ * interpolated into the step's sentence, so like THIS_ELEMENT it is text and not a key.
+ */
+export function rowPhrase(el: ElementTarget | undefined): string | null {
+  const l = el?.locator
+  if (!el || l?.by !== 'within') return null
+  const where = l.container.role === 'row' ? 'Row' : 'ListItem'
+  const { text } = l.container
+  if (!l.inner) return englishText(`${W}.itself${where}`, { text })
+  const unnamed = !el.label && l.inner.by === 'role' && l.inner.name === undefined
+  return englishText(`${W}.${unnamed ? 'only' : 'named'}${where}`, {
+    element: elementName(el),
+    text
+  })
+}
+
+/** The element in a message about it: with its row, when it is found by one. */
+export const elementPhrase = (el: ElementTarget): string => rowPhrase(el) ?? elementName(el)
 
 const F = 'recorder.foundBy'
 
@@ -100,18 +134,37 @@ export function foundBy(el?: ElementTarget): FoundBy | null {
       return { key: `${F}.css`, values: {}, weak }
     case 'xpath':
       return { key: `${F}.xpath`, values: {}, weak }
+    case 'within':
+      return {
+        key: `${F}.${l.container.role === 'row' ? 'rowText' : 'listItemText'}`,
+        values: { text: l.container.text },
+        weak
+      }
   }
 }
 
 const keyName = (key: string): string => (key === ' ' ? 'Space' : key)
 
 export function describeStep(step: Step): StepDescription {
+  const described = describeKind(step)
+  const phrase = 'element' in step ? rowPhrase(step.element) : null
+  if (phrase === null || described.values.element === undefined) return described
+  // The same sentences, without the quotes around the element: the phrase has its own
+  const key = described.key.replace(P, `${W}.step`)
+  return { key, values: { ...described.values, element: phrase } }
+}
+
+function describeKind(step: Step): StepDescription {
   switch (step.kind) {
     case 'navigate':
       return { key: `${P}.visit`, values: { url: step.url } }
     case 'click':
       // A region with a name (<nav aria-label="Main">, a role locator) is still "Main"; a bare one is an area
-      if (step.element.region && elementName(step.element) === THIS_ELEMENT) {
+      if (
+        step.element.region &&
+        step.element.locator?.by !== 'within' &&
+        elementName(step.element) === THIS_ELEMENT
+      ) {
         return { key: `${P}.clickRegion`, values: {} }
       }
       return { key: `${P}.clickElement`, values: { element: elementName(step.element) } }

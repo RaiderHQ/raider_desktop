@@ -108,6 +108,7 @@ import {
 } from './handlers/project/recentProjects'
 import updateRecordingSettings from './handlers/config/updateRecordingSettings'
 import { closeApp } from './handlers/closeApp'
+import { supportsRowLocators } from './handlers/logins/rubyRaiderVersion'
 import { listSavedLoginsHandler, forgetSavedLoginHandler } from './handlers/logins/savedLoginsIpc'
 import scaffoldGenerate from './handlers/project/scaffoldGenerate'
 import updateTimeout from './handlers/config/updateTimeout'
@@ -432,7 +433,8 @@ app.whenReady().then(() => {
   ipcMain.handle('forget-saved-login', (_event, name: unknown) => forgetSavedLoginHandler(name))
   ipcMain.handle('get-selector-priority', async () => {
     const { selectorPriority, testIdAttribute } = await getRecorderSettings()
-    return { selectorPriority, testIdAttribute }
+    const rowLocators = supportsRowLocators(appState.layout?.rubyRaiderVersion ?? null)
+    return { selectorPriority, testIdAttribute, rowLocators }
   })
   ipcMain.handle('load-url-request', (_event, url: string) => loadUrlRequest(url))
   ipcMain.handle('start-recording-main', startRecordingMain)

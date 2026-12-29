@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, act, waitFor, within, cleanup } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import type { ReactElement } from 'react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
@@ -17,6 +17,7 @@ import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import type { TestRow } from '@foundation/testKey'
 import type { Test } from '@foundation/Types/test'
+import type { Step } from '@shared/types/step'
 import en from '@assets/translations/en.json'
 
 vi.mock('react-i18next', () => ({
@@ -1274,6 +1275,52 @@ describe('TestPage re-picking the failed element', () => {
       await new Promise((r) => setTimeout(r, 50))
     })
     expect(screen.getByText('failedStep.fixed')).toBeInTheDocument()
+  })
+
+  it('picks again with the corrected value when the old text finds the element', async () => {
+    const check: Step = {
+      id: 'c',
+      kind: 'assert',
+      check: 'textEquals',
+      element: { strategy: 'xpath', value: '//x', locator: { by: 'text', text: 'Pending' } },
+      expected: 'Pending'
+    }
+    const checks: Test = { ...clicks, steps: clicks.steps.map((s) => (s.id === 'c' ? check : s)) }
+    api.getTests.mockResolvedValue([checks, empty])
+    spies.rePick.mockResolvedValue({ kind: 'picked' })
+    renderPage(checks)
+    await opened()
+    fireEvent.click(await screen.findByRole('button', { name: 'failedStep.editValue' }))
+    const form = within(screen.getByTestId('edit-value-form'))
+    fireEvent.change(form.getByRole('textbox'), { target: { value: 'Done' } })
+    fireEvent.click(form.getByRole('button', { name: 'failedStep.rePick' }))
+    expect(spies.rePick).toHaveBeenCalledWith(2, { ...check, expected: 'Done' })
+    expect(await screen.findByText('failedStep.fixed')).toBeInTheDocument()
+    expect(screen.queryByTestId('edit-value-form')).not.toBeInTheDocument()
+
+    cleanup()
+    let finish: (outcome: { kind: 'cancelled' }) => void = () => {}
+    spies.rePick.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    renderPage(checks)
+    await opened()
+    fireEvent.click(await screen.findByRole('button', { name: 'failedStep.editValue' }))
+    const again = within(screen.getByTestId('edit-value-form'))
+    fireEvent.change(again.getByRole('textbox'), { target: { value: 'Done' } })
+    fireEvent.click(again.getByRole('button', { name: 'failedStep.rePick' }))
+    // The recorder opens in place of the steps, and closes
+    act(() => {
+      useRecorderStore.getState().setRecordingTarget({ kind: 'pick', stepId: 'c' })
+      useRecorderStore.getState().setRecordingBrowser({ url: 'https://x.test', preloadPath: '/p' })
+    })
+    expect(screen.queryByTestId('edit-value-form')).not.toBeInTheDocument()
+    act(() => {
+      useRecorderStore.getState().setRecordingBrowser(null)
+      useRecorderStore.getState().setRecordingTarget(null)
+    })
+    await act(async () => finish({ kind: 'cancelled' }))
+    expect(within(await screen.findByTestId('edit-value-form')).getByRole('textbox')).toHaveValue(
+      'Done'
+    )
   })
 
   it('offers to re-record from the step the replay could not get past', async () => {

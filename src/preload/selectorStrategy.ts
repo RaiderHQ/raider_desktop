@@ -1,4 +1,4 @@
-import type { Locator, Strategy } from '../shared/types/step'
+import { isWeakLocator, type Locator, type Strategy } from '../shared/types/step'
 import { DEFAULT_TEST_ID_ATTRIBUTE } from '../shared/testIdAttribute'
 import {
   NAME_MAX,
@@ -17,6 +17,7 @@ import {
   xpathLiteral
 } from '../shared/locatorSelectors'
 import { DEFAULT_SELECTOR_PRIORITY } from '../shared/selectorPriority'
+import { withinRow, type InnerKind, type RowPick } from './rowLocator'
 
 // The string builders moved to shared (the legacy parser synthesises the same fallbacks);
 // re-exported so the preload and tests keep importing them from here
@@ -287,17 +288,76 @@ function byXPath(el: Element): Candidate {
   return { selector, strategy: 'xpath', locator: { by: 'xpath', value: selector } }
 }
 
+// The ways to find el inside its row, from the semantic names of the priority. A label has no
+// form of its own there: it names the field's role.
+function innerKinds(el: Element, priorities: string[], testIdAttribute: string): InnerKind[] {
+  const kinds: InnerKind[] = []
+  for (const priority of priorities) {
+    if (priority === 'id' || priority === 'css' || priority === 'xpath') continue
+    if (priority === 'role' || priority === 'label') {
+      if (!kinds.includes('role')) kinds.push('role')
+    } else if (priority === 'text') {
+      // As in byText: a region is not named by the text of the things inside it
+      if (!isRegion(el)) kinds.push('text')
+    } else kinds.push({ testId: priority === 'testId' ? testIdAttribute : priority })
+  }
+  return kinds
+}
+
+/** How a row is looked for: null when there is none to use. */
+export type RowFinder = (el: Element, kinds: InnerKind[]) => RowPick | null
+
+export interface SelectorPick {
+  selector: string
+  strategy: Strategy | ''
+  locator?: Locator
+  /**
+   * The pick without rows, when the row pick finds the element by its own text: a check that
+   * the text becomes another one needs it.
+   */
+  plain?: { selector: string; strategy: Strategy; locator: Locator }
+}
+
+/**
+ * The pick to use when el is to show another text: the one without rows that a row pick brings,
+ * or one that goes by neither the text nor the name it gives. None when the pick reads no text.
+ */
+export function withoutText(
+  el: Element,
+  { locator, plain }: SelectorPick,
+  priorities: string[],
+  testIdAttribute: string
+): SelectorPick | undefined {
+  const reads = locator?.by === 'text' || (locator?.by === 'role' && locator.nameFrom === 'content')
+  if (plain || !reads) return plain
+  const others = priorities.filter((p) => p !== 'text' && p !== 'role')
+  return getPrioritizedSelector(el, others, testIdAttribute)
+}
+
 /**
  * The first candidate in priority order whose resolved Selenium form finds exactly this
- * element. Names other than the known ones are test-id attributes (e.g. data-cy).
+ * element. Names other than the known ones are test-id attributes (e.g. data-cy). With
+ * `rowLocators`, an element that would be found by its position is looked for in its table
+ * row or list item first, when the priority puts a semantic name above the position.
  */
 export function getPrioritizedSelector(
   el: Element,
   priorities: string[],
-  testIdAttribute: string = DEFAULT_TEST_ID_ATTRIBUTE
-): { selector: string; strategy: Strategy | ''; locator?: Locator } {
+  testIdAttribute: string = DEFAULT_TEST_ID_ATTRIBUTE,
+  rowLocators: boolean | RowFinder = false
+): SelectorPick {
   if (!(el instanceof Element)) return { selector: '', strategy: '' }
-  for (const priority of priorities) {
+  const orRow = (pick: Candidate, above: string[]): SelectorPick => {
+    if (!rowLocators || !isWeakLocator(pick.locator)) return pick
+    const semantic = above.some((p) => p !== 'id' && p !== 'css' && p !== 'xpath')
+    if (!semantic) return pick
+    const find = rowLocators === true ? withinRow : rowLocators
+    const row = find(el, innerKinds(el, above, testIdAttribute))
+    if (!row) return pick
+    const { selector, strategy, locator } = row
+    return { selector, strategy, locator, ...(row.readsText && { plain: pick }) }
+  }
+  for (const [i, priority] of priorities.entries()) {
     let pick: Candidate | null
     if (priority === 'role') pick = byRole(el)
     else if (priority === 'label') pick = byLabel(el)
@@ -307,7 +367,7 @@ export function getPrioritizedSelector(
     else if (priority === 'css') pick = byCss(el)
     else if (priority === 'xpath') pick = byXPath(el)
     else pick = byTestId(el, priority)
-    if (pick) return pick
+    if (pick) return orRow(pick, priorities.slice(0, i))
   }
-  return byCss(el) ?? byXPath(el)
+  return orRow(byCss(el) ?? byXPath(el), priorities)
 }
