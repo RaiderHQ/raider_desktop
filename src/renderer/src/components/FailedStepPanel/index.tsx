@@ -207,7 +207,7 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
       {result.failure && (
         <FailureDetails
           collapsed
-          failure={shownFailure(t, result.failure, state, test.steps)}
+          failure={shownFailure(result.failure, state, test.steps)}
           projectPath={projectPath}
         />
       )}

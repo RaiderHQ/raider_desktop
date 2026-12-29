@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { foundText } from '@shared/foundText'
 import TestResultCard from '@components/TestResultCard'
 import { testKeyOf, toRouteParam } from '@foundation/testKey'
 import type { Step } from '@shared/types/step'
@@ -40,7 +41,7 @@ const result: TestResult = {
   file: 'spec/a_spec.rb',
   screenshot: '/p/raider-results/attachments/s.png',
   failure: {
-    message: '{"method":"css selector","selector":"#btn-x"}',
+    message: foundText('{"method":"css selector","selector":"#btn-x"}'),
     exceptionClass: 'Selenium::WebDriver::Error::NoSuchElementError',
     backtrace: ['spec/a_spec.rb:9:in `block`'],
     appFrame: 'spec/a_spec.rb:9'
@@ -95,7 +96,9 @@ describe('TestResultCard for a recorded test', () => {
       expected: 'x'
     }
     const failure = {
-      message: 'expected the block to have value "x", last seen "hunter2" after 10.0s',
+      message: foundText(
+        'expected the block to have value "x", last seen "hunter2" after 10.0s'
+      ),
       exceptionClass: 'RSpec::Expectations::ExpectationNotMetError',
       backtrace: []
     }

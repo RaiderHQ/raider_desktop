@@ -11,7 +11,7 @@ import TestResultCard from '@components/TestResultCard'
 import SavedLogins from '@components/SavedLogins'
 import NoProjectLoadedMessage from '@components/NoProjectLoadedMessage'
 import { loadRaiderResults } from '@foundation/raiderResults'
-import { recordedTestForFile } from '@foundation/recordedTestForFile'
+import { recordedTestForFile, stepsForFile } from '@foundation/recordedTestForFile'
 import type { Test } from '@foundation/Types/test'
 import type { TestResult } from '@foundation/Types/testResult'
 
@@ -108,6 +108,7 @@ const ResultSection: React.FC<ResultSectionProps> = ({
               projectPath={projectPath}
               result={result}
               recordedTest={recordedTestForFile(tests, result.file)}
+              knownSteps={stepsForFile(tests, result.file)}
               traces={result.traces}
             />
           )

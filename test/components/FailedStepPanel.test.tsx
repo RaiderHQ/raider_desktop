@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { foundText } from '@shared/foundText'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import FailedStepPanel from '@components/FailedStepPanel'
 import type { FailedStepState } from '../../src/renderer/src/hooks/useFailedStep'
@@ -47,7 +48,7 @@ const result: TestResult = {
   file: 'spec/checkout_spec.rb',
   screenshot: '/p/raider-results/attachments/shot.png',
   failure: {
-    message: 'Unable to locate element: #save-btn',
+    message: foundText('Unable to locate element: #save-btn'),
     exceptionClass: 'Selenium::WebDriver::Error::NoSuchElementError',
     backtrace: ['spec/checkout_spec.rb:9:in `block`'],
     appFrame: 'spec/checkout_spec.rb:9:in `block`'
@@ -203,7 +204,7 @@ describe('FailedStepPanel', () => {
     const details = screen.getByTestId('technical-details')
     expect(details).not.toHaveAttribute('open')
     expect(screen.getByText(result.failure!.exceptionClass!)).not.toBeVisible()
-    expect(screen.getByText(result.failure!.message)).not.toBeVisible()
+    expect(screen.getByText('Unable to locate element: #save-btn')).not.toBeVisible()
     fireEvent.click(within(details).getByText('Technical details'))
     expect(details).toHaveAttribute('open')
     expect(screen.getByText(result.failure!.exceptionClass!)).toBeVisible()

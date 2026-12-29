@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   codeFailureReason,
   failureReason,
-  mayHoldSecret,
+  shownMessage,
   openingReason,
   type FailureReason
 } from '@shared/failureReason'
@@ -276,7 +276,6 @@ describe('the messages of ruby_raider 4.3.0', () => {
     it('says nothing of the value in a test written in code', () => {
       const code = (message: string): FailureReason | null =>
         codeFailureReason({ exceptionClass: NOT_MET, message }, false)
-      // The raw message is on show there
       expect(code(found)).toEqual({ key: `${R}codeValue`, params: { expected: '"x"' } })
       expect(code(old)).toBeNull()
       expect(code('expected "hunter2" to include "x"')).toBeNull()
@@ -284,7 +283,7 @@ describe('the messages of ruby_raider 4.3.0', () => {
 
     it('tells which raw messages could hold it', () => {
       const may = (message: string, step: Step | null, steps: Step[], cls = NOT_MET): boolean =>
-        mayHoldSecret({ exceptionClass: cls, message }, step, steps)
+        shownMessage({ exceptionClass: cls, message }, { step, steps }) === null
       for (const message of [found, old]) {
         expect(may(message, check, [typed, check])).toBe(true)
         expect(may(message, null, [typed, check])).toBe(true)

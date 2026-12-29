@@ -1,3 +1,4 @@
+import { foundText } from '../foundText'
 import { plainTestName } from '../testName'
 import {
   TRACE_ENTRY_NAME,
@@ -71,7 +72,7 @@ function timeMs(v: unknown): number | null {
 function errorInfo(v: unknown): TraceErrorInfo | null {
   const o = obj(v)
   if (!o || typeof o.class !== 'string' || typeof o.message !== 'string') return null
-  return { className: o.class.slice(0, MAX_TEXT), message: o.message.slice(0, MAX_TEXT) }
+  return { className: o.class.slice(0, MAX_TEXT), message: foundText(o.message.slice(0, MAX_TEXT)) }
 }
 
 function locatorPair(v: unknown): { strategy: string; selector: string } | null {

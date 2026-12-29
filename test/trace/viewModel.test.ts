@@ -9,6 +9,7 @@ import {
   shouldDrawRect,
   type TraceViewStep
 } from '../../src/renderer/src/foundation/trace/viewModel'
+import { foundText } from '../../src/shared/foundText'
 import type { RaiderTraceIndex, TraceEntryResult } from '../../src/shared/types/raiderTrace'
 import type { TraceStep } from '../../src/shared/types/traceStep'
 import { fixtureIndex, runtimeFixtureIndex } from '../helpers/traceFixture'
@@ -230,10 +231,50 @@ describe('fromRaiderTrace', () => {
     secret.locator = { strategy: 'id', selector: 'password', within: [] }
     check.secret = false
     check.locator = { ...secret.locator }
-    expect(view(index).byId.get('step-2')!.hidesError).toBe(true)
-    expect(view(index).byId.get('step-3')!.hidesError).toBe(true)
+    secret.error = check.error = { className: 'E', message: foundText('hunter2') }
+    expect(view(index).byId.get('step-2')!.errorMessage).toBeNull()
+    expect(view(index).byId.get('step-3')!.errorMessage).toBeNull()
     check.locator.selector = 'name'
-    expect(view(index).byId.get('step-3')!.hidesError).toBe(false)
+    expect(view(index).byId.get('step-3')!.errorMessage).toBe('hunter2')
+  })
+
+  describe('the failed check, which names no field', () => {
+    const className = 'RSpec::Expectations::ExpectationNotMetError'
+    const said = (message: string, typesPassword = true): unknown => {
+      const index = fixtureIndex()
+      if (!typesPassword) index.steps = index.steps.filter((s) => !s.secret)
+      // As the trace has it: the check itself is no step, and the failure names no element
+      const error = { className, message: foundText(message) }
+      const failed = { ...index.steps[0], index: 99, kind: 'failure', locator: null, error }
+      index.steps.push(failed)
+      return view(index).byId.get(`step-${failed.index}`)!.errorMessage
+    }
+
+    it('never tells what a field held', () => {
+      const message = 'expected the block to have value "x", last seen "hunter2" after 10.0s'
+      expect(said(message)).toBeNull()
+      expect(said(message, false)).toBeNull()
+    })
+
+    it('tells a text, and any other comparison unless the test types a password', () => {
+      const text = 'expected the block to have text "x", last seen "Hello" after 10.0s'
+      expect(said(text)).toBe(text)
+      const compared = '\nexpected: "x"\n     got: "hunter2"\n'
+      expect(said(compared)).toBeNull()
+      expect(said(compared, false)).toBe(compared)
+      expect(said('deliberate failure')).toBe('deliberate failure')
+    })
+  })
+
+  it('hides what is typed into a password field also while it is shown', () => {
+    const index = fixtureIndex()
+    const again = step(index, 3)
+    step(index, 2).locator = { strategy: 'id', selector: 'password', within: [] }
+    Object.assign(again, { action: 'send_keys', value: 'hunter2', secret: false })
+    again.locator = { strategy: 'id', selector: 'password', within: [] }
+    const shown = view(index).byId.get('step-3')!
+    expect(JSON.stringify(shown)).not.toContain('hunter2')
+    expect(shown.title!.key).toBe('traceViewer.step.typeSecret')
   })
 
   it('keeps the error message of a secret step in raw only, but names the field', () => {

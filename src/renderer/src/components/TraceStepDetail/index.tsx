@@ -188,7 +188,7 @@ const Detail: React.FC<Omit<TraceStepDetailProps, 'traceKey'>> = ({
         {view === 'screenshot' ? renderScreenshot() : renderSnapshot()}
       </section>
 
-      {step.raw && <TechnicalDetails step={step.raw} hidesError={step.hidesError} />}
+      {step.raw && <TechnicalDetails step={step.raw} errorMessage={step.errorMessage} />}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { rowPhrase, THIS_ELEMENT } from './describeStep'
 import { isAboutSecret, mayShowFound } from './fieldSecrecy'
+import { mayBeShown, readFound, type FoundText, type ShownText } from './foundText'
 import { isSecretStep, isValidSecretName } from './secretSteps'
 import type { Step } from './types/step'
 
@@ -56,6 +57,13 @@ const LAST_SEEN_REASONS: Record<string, string> = {
   ' visible': 'stillVisible',
   ' unchecked': 'notChecked'
 }
+
+interface Failure {
+  exceptionClass?: string
+  message: FoundText
+}
+
+const messageOf = ({ message }: Failure): string => readFound(message).replace(STILL_FAILING, '')
 
 interface Shown {
   /** The check wants another text than this one: what it saw is what it expected */
@@ -132,13 +140,13 @@ const expectation = (
  * of its test, which tell whether it is about a password.
  */
 export function failureReason(
-  failure: { exceptionClass?: string; message: string },
+  failure: Failure,
   step: Step,
   element: string,
   steps: Step[] = [step]
 ): FailureReason {
   const cls = failure.exceptionClass ?? ''
-  const message = failure.message.replace(STILL_FAILING, '')
+  const message = messageOf(failure)
   const isThis = !element || element === THIS_ELEMENT
   const row = 'element' in step ? rowPhrase(step.element) : null
   const params = { element: row ?? (isThis ? THIS_ELEMENT : `"${element}"`) }
@@ -196,13 +204,10 @@ export function failureReason(
   return reason('generic')
 }
 
-interface Failure {
-  exceptionClass?: string
-  message: string
-}
-
 /** Why a test on a phone failed before its first step: the app wasn't open yet. */
-export function openingReason({ exceptionClass = '', message }: Failure): FailureReason {
+export function openingReason(failure: Failure): FailureReason {
+  const { exceptionClass = '' } = failure
+  const message = messageOf(failure)
   if (/Timeout/.test(exceptionClass) || /\btime(?:d )?out\b/i.test(message))
     return reason('openTimeout')
   if (exceptionClass.includes('ECONNREFUSED')) return reason('openUnreachable')
@@ -211,11 +216,9 @@ export function openingReason({ exceptionClass = '', message }: Failure): Failur
 }
 
 /** The plain reason a test written in code failed; null when its message doesn't tell. */
-export function codeFailureReason(
-  { exceptionClass = '', message: full }: Failure,
-  mobile: boolean
-): FailureReason | null {
-  const message = full.replace(STILL_FAILING, '')
+export function codeFailureReason(failure: Failure, mobile: boolean): FailureReason | null {
+  const { exceptionClass = '' } = failure
+  const message = messageOf(failure)
   if (/NoSuchElementError|UnknownObjectException/.test(exceptionClass))
     return reason('codeNotFound')
   if (exceptionClass.includes('ExpectationNotMetError')) {
@@ -223,11 +226,11 @@ export function codeFailureReason(
     const shown = shownIn(message)
     // `expected: "a" got: "b"` doesn't say whether "b" was in a password field
     const why = shown && expectation(message, mobile, (isValue) => !isValue)
-    // Its raw message is on show, so this can't say that Raider keeps it back
+    // Nobody knows whether the field is one for a password, so this doesn't say so
     return why?.key === `${R}valueHidden` ? reason('codeValue', why.params) : why
   }
   if (mobile && exceptionClass.includes('SessionNotCreated')) {
-    return openingReason({ exceptionClass, message })
+    return openingReason(failure)
   }
   if (mobile && /^Net::(?:Read|Open)Timeout$/.test(exceptionClass)) return reason('phoneTimeout')
   return missingSecret(exceptionClass, message)
@@ -237,16 +240,22 @@ export function codeFailureReason(
 const SAFE_CLASS =
   /KeyError|NoSuchElement|UnknownObject|NotActionable|Timeout|NotInteractable|ClickIntercepted|ObjectDisabled|StaleElement/
 
-/**
- * Whether the raw message may hold what is in a password field. `step` is the one that failed,
- * null when that isn't known: the steps may have changed since, so no note about a field counts.
- */
-export function mayHoldSecret(
-  { exceptionClass = '', message: full }: Failure,
-  step: Step | null,
+/** What is known of the step that failed */
+export interface FailedAt {
+  /** Null when that isn't known: the steps may have changed since, so no note about a field counts */
+  step: Step | null
+  /** The steps of its test; empty when Raider doesn't know them */
   steps: Step[]
-): boolean {
-  const message = full.replace(STILL_FAILING, '')
+  /** For what has no steps, as a trace: the test types a password, or failed on that very field */
+  typesPassword?: boolean
+  onPassword?: boolean
+}
+
+/** Whether the raw message may hold what is in a password field */
+function mayHoldSecret(failure: Failure, { step, steps, ...test }: FailedAt): boolean {
+  if (test.onPassword) return true
+  const { exceptionClass = '' } = failure
+  const message = messageOf(failure)
   if (SAFE_CLASS.test(exceptionClass) || lastSeenReason(message)) return false
   const shown = shownIn(message)
   if (shown?.actual === 'nil' || shown?.actual === '""') return false
@@ -255,9 +264,14 @@ export function mayHoldSecret(
     return isSecretStep(step) || (isCheck && !mayShowFound(step, steps, !!shown?.isValue))
   }
   if (shown) return shown.isValue
-  // `expected: "a" got: "b"` doesn't say what it is about
+  // `expected: "a" got: "b"` doesn't say what it is about; words of the test's own have no value
   return (
     exceptionClass.includes('ExpectationNotMetError') &&
-    steps.some((each) => isAboutSecret(each, steps))
+    /["'`]|\b(?:expected|got)\b/i.test(message) &&
+    (!!test.typesPassword || steps.some((each) => isAboutSecret(each, steps)))
   )
 }
+
+/** The raw message of a failure, wherever it is shown; null when it could hold a password */
+export const shownMessage = (failure: Failure, at: FailedAt): ShownText | null =>
+  mayHoldSecret(failure, at) ? null : mayBeShown(readFound(failure.message))

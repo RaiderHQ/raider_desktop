@@ -19,6 +19,9 @@ import FailureDetails from '@components/FailureDetails'
 import ScreenshotComparison from '@components/ScreenshotComparison'
 import OpenTraceButtons from '@components/OpenTraceButtons'
 import { MessageContent } from './MessageContent'
+import { shownMessage } from '@shared/failureReason'
+import type { FoundText } from '@shared/foundText'
+import type { Step } from '@shared/types/step'
 import Tooltip from '@components/Tooltip'
 import { toMediaUrl } from '@foundation/mediaUrl'
 import { imageDataUrl } from '@foundation/imageDataUrl'
@@ -34,7 +37,7 @@ interface TestResultCardProps {
   status: string
   screenshot?: string
   video?: string
-  message?: string | null
+  message?: FoundText
   backtrace?: string[]
   traceTestId?: string
   failure?: FailureInfo
@@ -43,6 +46,8 @@ interface TestResultCardProps {
   projectPath?: string
   result?: TestResult
   recordedTest?: Test
+  /** The steps Raider knows of the test's file, also when it isn't a recorded test any more */
+  knownSteps?: Step[]
   traces?: TraceRef[]
 }
 
@@ -60,6 +65,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
   projectPath,
   result,
   recordedTest,
+  knownSteps = [],
   traces
 }) => {
   const { t } = useTranslation()
@@ -189,9 +195,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
           {showFailureDetails && failure ? (
             <FailureDetails
               collapsed={!!stepLine}
-              failure={
-                recordedTest ? shownFailure(t, failure, failedStep, recordedTest.steps) : failure
-              }
+              failure={shownFailure(failure, failedStep, recordedTest?.steps ?? knownSteps)}
               screenshot={screenshot}
               durationMs={durationMs}
               browser={browser}
@@ -200,7 +204,16 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
             />
           ) : (
             <>
-              {message && <MessageContent message={message} />}
+              {message && (
+                <MessageContent
+                  message={
+                    shownMessage(
+                      { message, exceptionClass: failure?.exceptionClass },
+                      { step: null, steps: knownSteps }
+                    ) ?? t('failedStep.messageHidden')
+                  }
+                />
+              )}
               {backtrace && backtrace.length > 0 && (
                 <div className="mt-3">
                   <p className="text-xs font-semibold text-neutral-md uppercase tracking-wide mb-1">

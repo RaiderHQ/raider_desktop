@@ -1,4 +1,6 @@
 // The raider-trace v1 index (trace.json) as the viewer holds it, after validation.
+import type { FoundText } from '../foundText'
+
 export const TRACE_CONTENT_TYPE = 'application/vnd.raider.trace+zip'
 
 // Entry names a trace zip may contain.
@@ -6,7 +8,7 @@ export const TRACE_ENTRY_NAME = /^trace\.json$|^steps\/\d{4}\.(jpg|png|html|xml)
 
 export interface TraceErrorInfo {
   className: string
-  message: string
+  message: FoundText
 }
 
 export interface TraceRect {

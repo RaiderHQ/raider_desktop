@@ -6,11 +6,12 @@ import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import type { RunView } from '@foundation/run/runModel'
 import { loadRaiderResults } from '@foundation/raiderResults'
 import type { FailureInfo, TestResult } from '@foundation/Types/testResult'
+import type { ShownText } from '@shared/foundText'
 import { describeStep, elementName } from '@shared/describeStep'
 import {
   failureReason,
-  mayHoldSecret,
   openingReason,
+  shownMessage,
   type FailureReason
 } from '@shared/failureReason'
 import type { Step } from '@shared/types/step'
@@ -25,17 +26,20 @@ export type FailedStepState =
 
 const NONE: FailedStepState = { status: 'none' }
 
-/** The failure as it may be shown: a password it could hold is left out. */
+/** A failure as it may be shown; its message is null when it could hold a password */
+export type ShownFailure = Omit<FailureInfo, 'message'> & { message: ShownText | null }
+
+/**
+ * The failure as it may be shown: a password it could hold is left out. `steps` are those of its
+ * test, as far as Raider knows them.
+ */
 export function shownFailure(
-  t: TFunction,
   failure: FailureInfo,
   state: FailedStepState,
   steps: Step[]
-): FailureInfo {
+): ShownFailure {
   const step = state.status === 'mapped' ? state.step : null
-  return mayHoldSecret(failure, step, steps)
-    ? { ...failure, message: t('failedStep.messageHidden') }
-    : failure
+  return { ...failure, message: shownMessage(failure, { step, steps }) }
 }
 // The rows the test page shows a failed step for
 const FAILED = new Set(['failed', 'broken'])

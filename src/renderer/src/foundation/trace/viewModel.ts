@@ -3,6 +3,8 @@
 // snapshots load lazily, once per entry; snapshots are not sanitised here
 // (sanitizeSnapshot is slow, so the component runs it only when shown).
 
+import { shownMessage } from '@shared/failureReason'
+import type { ShownText } from '@shared/foundText'
 import { describeTraceStep, traceFoundBy, type TraceText } from '@shared/trace/describeTraceStep'
 import type {
   RaiderTraceIndex,
@@ -37,11 +39,10 @@ export interface TraceViewStep {
   loadSnapshot?: () => Promise<LoadedSnapshot | null>
   children: TraceViewStep[]
   stepIndices: number[] // this step and its descendants, for filtering events
-  // For Technical details only. On a secret step error.message may echo the
-  // secret, so it is shown nowhere (see hidesError).
+  // For Technical details only
   raw: RaiderTraceStep | null
-  /** The error may hold what is in a password field */
-  hidesError?: boolean
+  /** The error's message; null when it could hold a password */
+  errorMessage: ShownText | null
 }
 
 export interface TraceView {
@@ -154,11 +155,26 @@ export function fromRaiderTrace(
   let lastFailed: TraceViewStep | null = null
 
   const nameOf = ({ locator }: RaiderTraceStep): string => JSON.stringify(locator)
+  const typesPassword = index.steps.some((step) => step.secret)
   const secretFields = new Set(
     index.steps.filter((step) => step.secret && step.locator).map(nameOf)
   )
+  const messageOf = (step: RaiderTraceStep): ShownText | null =>
+    step.error &&
+    shownMessage(
+      { exceptionClass: step.error.className, message: step.error.message },
+      {
+        step: null,
+        steps: [],
+        typesPassword,
+        onPassword: step.secret || secretFields.has(nameOf(step))
+      }
+    )
 
-  for (const [i, raw] of index.steps.entries()) {
+  for (const [i, given] of index.steps.entries()) {
+    // Another step on that field, as typing into it while it is shown, tells no more
+    const isAlsoSecret = given.value !== null && secretFields.has(nameOf(given))
+    const raw = isAlsoSecret ? { ...given, secret: true, value: null } : given
     // Task 2 validates the index; this stays safe on its own regardless. A
     // repeated index is dropped, and a parent counts only when it is an earlier
     // group, so the tree can't loop.
@@ -200,7 +216,7 @@ export function fromRaiderTrace(
       children: [],
       stepIndices: [],
       raw,
-      hidesError: raw.secret || secretFields.has(nameOf(raw))
+      errorMessage: messageOf(raw)
     }
     byId.set(id, step)
     byIndex.set(raw.index, step)
@@ -252,7 +268,8 @@ export function fromRecorderTrace(
         : undefined,
       children: [],
       stepIndices: [],
-      raw: null
+      raw: null,
+      errorMessage: null
     }
   })
 }

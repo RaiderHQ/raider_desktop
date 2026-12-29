@@ -1,6 +1,7 @@
 // Reads raider_reporter's local output (raider-results/) into the shape the
 // project dashboard already renders. Local only: no network access.
 
+import { foundText } from '@shared/foundText'
 import { plainTestName } from '@shared/testName'
 import { TRACE_CONTENT_TYPE } from '@shared/types/raiderTrace'
 import type { ComparisonStatus, ScreenshotComparison, TestResult } from './Types/testResult'
@@ -153,7 +154,7 @@ const toRow = (
   }
   const failure = isObject(result.failure) ? result.failure : undefined
   if (failure && typeof failure.message === 'string') {
-    const message = sanitizeMessage(failure.message)
+    const message = foundText(sanitizeMessage(failure.message))
     row.statusDetails = { message }
     row.failure = {
       message,

@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import TraceStepDetail from '@components/TraceStepDetail'
 import '@testing-library/jest-dom'
+import { foundText } from '@shared/foundText'
 import { fromRaiderTrace, type TraceView, type TraceViewStep } from '@foundation/trace/viewModel'
 import type { TraceEntryResult } from '@shared/types/raiderTrace'
 import { fixtureIndex } from '../helpers/traceFixture'
@@ -137,7 +138,12 @@ describe('TraceStepDetail', () => {
   })
 
   it('shows the error class and message only in technical details', async () => {
-    const { container } = show(9)
+    // In a test that types a password, such a comparison is hidden
+    const index = fixtureIndex()
+    const open = { ...index, steps: index.steps.filter((step) => !step.secret) }
+    const { container } = render(
+      <TraceStepDetail step={stepOf(9, fromRaiderTrace(open, read))} devicePixelRatio={1} />
+    )
     await act(async () => {})
     expect(screen.getByText(k('traceViewer.failedStep'))).toBeInTheDocument()
     expect(container.textContent).not.toContain('RSpec::Expectations::ExpectationNotMetError')
@@ -151,12 +157,12 @@ describe('TraceStepDetail', () => {
     const step = stepOf(5)
     const secret: TraceViewStep = {
       ...step,
-      hidesError: true,
+      errorMessage: null,
       raw: {
         ...step.raw!,
         secret: true,
         value: 'hunter2',
-        error: { className: 'Error', message: 'boom' }
+        error: { className: 'Error', message: foundText('boom') }
       }
     }
     const { container } = render(<TraceStepDetail step={secret} devicePixelRatio={1} />)
