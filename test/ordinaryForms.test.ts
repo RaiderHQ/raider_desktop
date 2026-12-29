@@ -125,12 +125,12 @@ describe('ordinary forms', () => {
   })
 
   it.each([
-    ['label', (id: string, name: string) => `<label>${name}<input id=":${id}:"></label>`],
-    ['placeholder', (_id: string, name: string) => `<input placeholder="${name}">`],
-    ['aria-label', (_id: string, name: string) => `<input aria-label="${name}">`],
-    ['name', (id: string) => `<input name="${id}">`],
-    ['id', (id: string) => `<input id="${id}">`],
-    ['nothing', () => '<input>']
+    ['label', (id: string, name: string): string => `<label>${name}<input id=":${id}:"></label>`],
+    ['placeholder', (_id: string, name: string): string => `<input placeholder="${name}">`],
+    ['aria-label', (_id: string, name: string): string => `<input aria-label="${name}">`],
+    ['name', (id: string): string => `<input name="${id}">`],
+    ['id', (id: string): string => `<input id="${id}">`],
+    ['nothing', (): string => '<input>']
   ])('signs up, with fields that have only a %s', (_what, field) => {
     const secret = (html: string): string => html.replace('<input', '<input type="password"')
     show(`<form>

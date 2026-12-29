@@ -1358,12 +1358,18 @@ describe('checks', () => {
 
     // Android's name for a field with a label only, and none at all
     it.each([
-      ['another label', (xml: string) => xml.replace('label="Password input"', 'label="City"')],
-      ['another placeholder', (xml: string) => xml.replace(/Enter password/g, 'Enter city')],
-      ['no name', (xml: string) => xml.replace(/password-input|Password input/g, '')],
+      [
+        'another label',
+        (xml: string): string => xml.replace('label="Password input"', 'label="City"')
+      ],
+      [
+        'another placeholder',
+        (xml: string): string => xml.replace(/Enter password/g, 'Enter city')
+      ],
+      ['no name', (xml: string): string => xml.replace(/password-input|Password input/g, '')],
       [
         'no name of its own',
-        (xml: string) =>
+        (xml: string): string =>
           xml.replace('label="Password input"', '').replace(/username-/g, 'password-')
       ]
     ])('records what is typed into another field in its place, with %s', async (_what, change) => {

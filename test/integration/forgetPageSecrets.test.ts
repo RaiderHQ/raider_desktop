@@ -43,13 +43,13 @@ describe('what a website recording knows of its passwords', () => {
   it.each<[string, () => unknown]>([
     // Cancelling one stops it too
     ['it stops', stopRecordingMain],
-    ['another starts', () => startRecordingMain()],
-    ['the project changes', () => setActiveProject(null)],
-    ['its page crashes', () => guest(1).emit('render-process-gone')],
-    ['its page goes away', () => guest(1).emit('destroyed')],
+    ['another starts', (): unknown => startRecordingMain()],
+    ['the project changes', (): unknown => setActiveProject(null)],
+    ['its page crashes', (): unknown => guest(1).emit('render-process-gone')],
+    ['its page goes away', (): unknown => guest(1).emit('destroyed')],
     [
       'the window crashes',
-      () => {
+      (): void => {
         const window = Object.assign(new EventEmitter(), { webContents: new EventEmitter() })
         resetRecordingOnWindowLoss(window as never, vi.fn())
         window.webContents.emit('render-process-gone')

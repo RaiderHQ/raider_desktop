@@ -72,7 +72,7 @@ describe('loadRaiderResults', () => {
       ['F: wip', 'skipped'],
       ['F: skip', 'skipped']
     ])
-    expect(readFound(rows![1].statusDetails?.message!)).toBe('boom')
+    expect(readFound(rows![1].statusDetails!.message!)).toBe('boom')
   })
 
   it('says the name of a recorded test once', async () => {
@@ -222,7 +222,7 @@ describe('loadRaiderResults', () => {
       ])
     })
     const rows = await loadRaiderResults('/proj', api)
-    expect(readFound(rows![0].statusDetails?.message!)).toBe('boom')
+    expect(readFound(rows![0].statusDetails!.message!)).toBe('boom')
     expect(rows![1].status).toBe('skipped')
   })
 
@@ -231,8 +231,8 @@ describe('loadRaiderResults', () => {
       'run.json': run([r('F: bad', 'failed', { failure: { message: 'a\u0000b' } })])
     })
     const rows = await loadRaiderResults('/proj', api)
-    expect(readFound(rows![0].statusDetails?.message!)).toBe('ab')
-    expect(readFound(rows![0].failure?.message!)).toBe('ab')
+    expect(readFound(rows![0].statusDetails!.message!)).toBe('ab')
+    expect(readFound(rows![0].failure!.message)).toBe('ab')
   })
 
   it('reports unreadable files through onError', async () => {
@@ -467,7 +467,7 @@ describe('loadRaiderResults with schema 2', () => {
       ['F: flaky', 'quarantined'],
       ['F: ok', 'passed']
     ])
-    expect(readFound(rows![0].statusDetails?.message!)).toBe('timeout')
+    expect(readFound(rows![0].statusDetails!.message!)).toBe('timeout')
   })
 
   it('survives a malformed run.json', async () => {

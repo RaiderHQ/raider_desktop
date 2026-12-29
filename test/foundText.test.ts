@@ -19,18 +19,18 @@ describe('text that was found', () => {
   const found = foundText('hunter2')
 
   it.each([
-    ['a template', () => `${found}`],
-    ['String()', () => String(found)],
-    ['adding', () => 'a ' + found],
-    ['join', () => [found, found].join(', ')],
-    ['JSON', () => JSON.stringify({ found })],
-    ['console.log', () => format('%s %o %O', found, found, found) + format({ found })],
-    ['inspect', () => inspect({ found }, { showHidden: true, depth: null })],
-    ['a translation', () => createInstance({ lng: 'en', resources }).t('key', { found })],
-    ['its entries', () => JSON.stringify([{ ...found }, Object.entries(found)])],
+    ['a template', (): string => `${found}`],
+    ['String()', (): string => String(found)],
+    ['adding', (): string => 'a ' + found],
+    ['join', (): string => [found, found].join(', ')],
+    ['JSON', (): string => JSON.stringify({ found })],
+    ['console.log', (): string => format('%s %o %O', found, found, found) + format({ found })],
+    ['inspect', (): string => inspect({ found }, { showHidden: true, depth: null })],
+    ['a translation', (): string => createInstance({ lng: 'en', resources }).t('key', { found })],
+    ['its entries', (): string => JSON.stringify([{ ...found }, Object.entries(found)])],
     [
       'a file or an attribute',
-      () => new TextDecoder().decode(new TextEncoder().encode(found as never))
+      (): string => new TextDecoder().decode(new TextEncoder().encode(found as never))
     ]
   ])('is not shown by %s', (_what, write) => expect(write()).not.toContain('hunter2'))
 
