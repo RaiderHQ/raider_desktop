@@ -1,0 +1,768 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`every element of a saved screen > is found on android the way it always was: and-alert 1`] = `
+"0 nothing
+1 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]
+2 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]/android.widget.FrameLayout[1]
+3 resourceId com.raidertestapp:id/action_bar_root
+4 resourceId android:id/content
+5 resourceId com.raidertestapp:id/parentPanel
+6 resourceId com.raidertestapp:id/topPanel
+7 xpath //*[@resource-id="com.raidertestapp:id/topPanel"]/android.widget.LinearLayout[1]
+8 resourceId com.raidertestapp:id/alert_title
+9 resourceId com.raidertestapp:id/titleDividerNoCustom
+10 resourceId com.raidertestapp:id/contentPanel
+11 resourceId com.raidertestapp:id/scrollView
+12 resourceId com.raidertestapp:id/scrollView | itself: xpath //*[@resource-id="com.raidertestapp:id/scrollView"]/android.widget.LinearLayout[1]
+13 resourceId android:id/message
+14 resourceId com.raidertestapp:id/buttonPanel
+15 resourceId com.raidertestapp:id/buttonPanel | itself: xpath //*[@resource-id="com.raidertestapp:id/buttonPanel"]/android.widget.LinearLayout[1]
+16 resourceId android:id/button1"
+`;
+
+exports[`every element of a saved screen > is found on android the way it always was: and-catalog 1`] = `
+"0 resourceId com.raidertestapp:id/action_bar_root | itself: nothing
+1 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]
+2 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]/android.widget.FrameLayout[1]
+3 resourceId com.raidertestapp:id/action_bar_root
+4 resourceId android:id/content
+5 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]
+6 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+7 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+8 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]
+9 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+10 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+11 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+12 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]
+13 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]
+14 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+15 resourceId product-catalog-screen
+16 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+17 resourceId catalog-title
+18 resourceId sort-button
+19 mobileText Sort
+20 resourceId cart-badge
+21 resourceId cart-badge | itself: xpath //*[@resource-id="cart-badge"]/android.widget.TextView[1]
+22 resourceId product-list
+23 xpath //*[@resource-id="product-list"]/android.view.ViewGroup[1]
+24 resourceId product-item-1
+25 mobileText 🎒
+26 resourceId product-title-1
+27 resourceId product-price-1
+28 resourceId product-rating-1
+29 resourceId product-item-2
+30 mobileText 🔦
+31 resourceId product-title-2
+32 resourceId product-price-2
+33 resourceId product-rating-2
+34 resourceId product-item-3
+35 mobileText 👕
+36 resourceId product-title-3
+37 resourceId product-price-3
+38 resourceId product-rating-3
+39 resourceId product-item-4
+40 mobileText 🧥
+41 resourceId product-title-4
+42 resourceId product-price-4
+43 resourceId product-rating-4
+44 resourceId product-item-5
+45 mobileText 👶
+46 resourceId product-title-5
+47 resourceId product-price-5
+48 resourceId product-rating-5
+49 resourceId product-item-6
+50 mobileText 👔
+51 resourceId product-title-6
+52 resourceId product-price-6
+53 resourceId product-rating-6
+54 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+55 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]/android.view.ViewGroup[1]
+56 resourceId tab-shop
+57 mobileText 🛍️
+58 mobileText Shop
+59 resourceId tab-cart
+60 xpath //*[@resource-id="tab-cart"]/android.widget.TextView[1]
+61 mobileText Cart
+62 resourceId tab-drawing
+63 mobileText Drawing
+64 mobileText 🎨
+65 resourceId tab-webview
+66 mobileText WebView
+67 mobileText 🌐
+68 resourceId tab-menu
+69 mobileText Menu
+70 mobileText ☰"
+`;
+
+exports[`every element of a saved screen > is found on android the way it always was: and-catalog-landscape 1`] = `
+"0 resourceId com.raidertestapp:id/action_bar_root | itself: nothing
+1 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]
+2 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]/android.widget.FrameLayout[1]
+3 resourceId com.raidertestapp:id/action_bar_root
+4 resourceId android:id/content
+5 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]
+6 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+7 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+8 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]
+9 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+10 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+11 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+12 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]
+13 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]
+14 resourceId product-catalog-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+15 resourceId product-catalog-screen
+16 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+17 resourceId catalog-title
+18 resourceId sort-button
+19 mobileText Sort
+20 resourceId cart-badge
+21 resourceId cart-badge | itself: xpath //*[@resource-id="cart-badge"]/android.widget.TextView[1]
+22 resourceId product-list
+23 resourceId product-list | itself: xpath //*[@resource-id="product-list"]/android.view.ViewGroup[1]
+24 resourceId product-item-1
+25 mobileText 🎒
+26 resourceId product-title-1
+27 resourceId product-price-1
+28 resourceId product-rating-1
+29 resourceId product-item-2
+30 mobileText 🔦
+31 resourceId product-title-2
+32 resourceId product-price-2
+33 resourceId product-rating-2
+34 resourceId product-item-3
+35 mobileText 👕
+36 resourceId product-item-4
+37 mobileText 🧥
+38 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+39 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]/android.view.ViewGroup[1]
+40 accessibilityId 🛍️, Shop
+41 mobileText 🛍️
+42 mobileText Shop
+43 accessibilityId 🛒, Cart
+44 xpath //*[@content-desc="🛒, Cart"]/android.widget.TextView[1]
+45 mobileText Cart
+46 accessibilityId 🎨, Drawing
+47 mobileText 🎨
+48 mobileText Drawing
+49 accessibilityId 🌐, WebView
+50 mobileText 🌐
+51 mobileText WebView
+52 accessibilityId ☰, Menu
+53 mobileText ☰
+54 mobileText Menu"
+`;
+
+exports[`every element of a saved screen > is found on android the way it always was: and-detail 1`] = `
+"0 resourceId com.raidertestapp:id/action_bar_root | itself: nothing
+1 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]
+2 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]/android.widget.FrameLayout[1]
+3 resourceId com.raidertestapp:id/action_bar_root
+4 resourceId android:id/content
+5 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]
+6 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+7 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+8 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]
+9 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+10 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+11 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+12 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]
+13 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.widget.LinearLayout[1]
+14 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.widget.LinearLayout[1]/android.view.ViewGroup[1]
+15 accessibilityId Navigate up
+16 mobileText Product Details
+17 resourceId product-detail-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]
+18 resourceId product-detail-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+19 resourceId product-detail-screen
+20 xpath //*[@resource-id="product-detail-screen"]/android.view.ViewGroup[1]
+21 resourceId product-image
+22 resourceId product-name
+23 resourceId product-price
+24 resourceId product-rating
+25 resourceId product-description
+26 mobileText Color
+27 resourceId color-selector
+28 resourceId color-000000
+29 resourceId color-808080
+30 resourceId color-FF0000
+31 mobileText Quantity
+32 resourceId minus-button
+33 mobileText -
+34 resourceId quantity-value
+35 resourceId plus-button
+36 mobileText +
+37 resourceId add-to-cart-button
+38 mobileText Add to Cart
+39 resourceId back-to-catalog
+40 mobileText Back to Products
+41 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+42 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]/android.view.ViewGroup[1]
+43 accessibilityId 🛍️, Shop
+44 mobileText 🛍️
+45 mobileText Shop
+46 accessibilityId 🛒, Cart
+47 mobileText 🛒
+48 mobileText Cart
+49 accessibilityId 🎨, Drawing
+50 mobileText Drawing
+51 mobileText 🎨
+52 accessibilityId 🌐, WebView
+53 mobileText WebView
+54 mobileText 🌐
+55 accessibilityId ☰, Menu
+56 mobileText Menu
+57 mobileText ☰"
+`;
+
+exports[`every element of a saved screen > is found on android the way it always was: and-detail-landscape 1`] = `
+"0 resourceId com.raidertestapp:id/action_bar_root | itself: nothing
+1 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]
+2 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]/android.widget.FrameLayout[1]
+3 resourceId com.raidertestapp:id/action_bar_root
+4 resourceId android:id/content
+5 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]
+6 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+7 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+8 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]
+9 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+10 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+11 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+12 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]
+13 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.widget.LinearLayout[1]
+14 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.widget.LinearLayout[1]/android.view.ViewGroup[1]
+15 accessibilityId Navigate up
+16 mobileText Product Details
+17 resourceId product-detail-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]
+18 resourceId product-detail-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+19 resourceId product-detail-screen
+20 resourceId product-detail-screen | itself: xpath //*[@resource-id="product-detail-screen"]/android.view.ViewGroup[1]
+21 resourceId product-image
+22 resourceId product-name
+23 resourceId product-price
+24 resourceId product-rating
+25 resourceId product-description
+26 mobileText Color
+27 resourceId color-selector
+28 resourceId color-000000
+29 resourceId color-808080
+30 resourceId color-FF0000
+31 mobileText Quantity
+32 resourceId minus-button
+33 mobileText -
+34 resourceId quantity-value
+35 resourceId plus-button
+36 mobileText +
+37 resourceId add-to-cart-button
+38 mobileText Add to Cart
+39 resourceId back-to-catalog
+40 mobileText Back to Products
+41 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+42 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]/android.view.ViewGroup[1]
+43 accessibilityId 🛍️, Shop
+44 mobileText 🛍️
+45 mobileText Shop
+46 accessibilityId 🛒, Cart
+47 mobileText 🛒
+48 mobileText Cart
+49 accessibilityId 🎨, Drawing
+50 mobileText Drawing
+51 mobileText 🎨
+52 accessibilityId 🌐, WebView
+53 mobileText WebView
+54 mobileText 🌐
+55 accessibilityId ☰, Menu
+56 mobileText Menu
+57 mobileText ☰"
+`;
+
+exports[`every element of a saved screen > is found on android the way it always was: and-login 1`] = `
+"0 resourceId com.raidertestapp:id/action_bar_root | itself: nothing
+1 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]
+2 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]/android.widget.FrameLayout[1]
+3 resourceId com.raidertestapp:id/action_bar_root
+4 resourceId android:id/content
+5 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]
+6 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+7 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+8 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]
+9 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+10 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+11 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+12 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]
+13 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.widget.LinearLayout[1]
+14 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.widget.LinearLayout[1]/android.view.ViewGroup[1]
+15 accessibilityId Navigate up
+16 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.widget.LinearLayout[1]/android.view.ViewGroup[1]/android.widget.TextView[1]
+17 resourceId login-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]
+18 resourceId login-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.ScrollView[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+19 resourceId login-screen
+20 xpath //*[@resource-id="login-screen"]/android.view.ViewGroup[1]
+21 xpath //*[@resource-id="login-screen"]/android.view.ViewGroup[1]/android.widget.TextView[1]
+22 mobileText Please login to proceed with checkout
+23 mobileText Username
+24 resourceId username-input
+25 mobileText Password
+26 resourceId password-input
+27 resourceId login-button
+28 xpath //*[@resource-id="login-button"]/android.widget.TextView[1]
+29 xpath //*[@resource-id="login-screen"]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+30 mobileText Test Credentials
+31 resourceId test-user-1
+32 resourceId test-username-1
+33 resourceId test-password-1
+34 resourceId test-user-2
+35 resourceId test-username-2
+36 resourceId test-password-2
+37 mobileText LOCKED
+38 resourceId test-user-3
+39 resourceId test-username-3
+40 resourceId test-password-3
+41 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]
+42 xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[2]/android.view.ViewGroup[1]
+43 resourceId tab-shop
+44 mobileText 🛍️
+45 mobileText Shop
+46 resourceId tab-cart
+47 mobileText 🛒
+48 mobileText Cart
+49 resourceId tab-drawing
+50 mobileText Drawing
+51 mobileText 🎨
+52 resourceId tab-webview
+53 mobileText WebView
+54 mobileText 🌐
+55 resourceId tab-menu
+56 mobileText Menu
+57 mobileText ☰"
+`;
+
+exports[`every element of a saved screen > is found on android the way it always was: and-web 1`] = `
+"0 resourceId com.raidertestapp:id/action_bar_root | itself: nothing
+1 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]
+2 resourceId com.raidertestapp:id/action_bar_root | itself: xpath //android.widget.FrameLayout[1]/android.widget.LinearLayout[1]/android.widget.FrameLayout[1]
+3 resourceId com.raidertestapp:id/action_bar_root
+4 resourceId android:id/content
+5 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]
+6 resourceId android:id/content | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+7 resourceId webview-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+8 resourceId webview-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]
+9 resourceId webview-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]
+10 resourceId webview-screen | itself: xpath //*[@resource-id="android:id/content"]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]/android.widget.FrameLayout[1]/android.view.ViewGroup[1]/android.view.ViewGroup[1]
+11 resourceId webview-screen
+12 mobileText Web Browser
+13 resourceId url-input
+14 resourceId go-button
+15 mobileText Go
+16 mobileText Recent URLs
+17 resourceId no-history"
+`;
+
+exports[`every element of a saved screen > is found on ios the way it always was: ios-catalog 1`] = `
+"0 mobileText RaiderTestApp
+1 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]
+2 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]
+3 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+4 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+5 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+6 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+7 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+8 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+9 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+10 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+11 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+12 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+13 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+14 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+15 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+16 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+17 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+18 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+19 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+20 accessibilityId product-catalog-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+21 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+22 accessibilityId product-catalog-screen
+23 accessibilityId catalog-title
+24 accessibilityId catalog-title | itself: xpath //*[@name="catalog-title"]/XCUIElementTypeStaticText[1]
+25 accessibilityId sort-button
+26 accessibilityId cart-badge
+27 accessibilityId product-list
+28 accessibilityId product-list | itself: xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]
+29 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]
+30 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+31 accessibilityId product-item-1
+32 accessibilityId product-title-1
+33 accessibilityId product-title-1 | itself: xpath //*[@name="product-title-1"]/XCUIElementTypeStaticText[1]
+34 accessibilityId product-price-1
+35 accessibilityId product-price-1 | itself: xpath //*[@name="product-price-1"]/XCUIElementTypeStaticText[1]
+36 accessibilityId product-rating-1
+37 accessibilityId product-rating-1 | itself: xpath //*[@name="product-rating-1"]/XCUIElementTypeStaticText[1]
+38 accessibilityId product-item-2
+39 accessibilityId product-title-2
+40 accessibilityId product-title-2 | itself: xpath //*[@name="product-title-2"]/XCUIElementTypeStaticText[1]
+41 accessibilityId product-price-2
+42 accessibilityId product-price-2 | itself: xpath //*[@name="product-price-2"]/XCUIElementTypeStaticText[1]
+43 accessibilityId product-rating-2
+44 accessibilityId product-rating-2 | itself: xpath //*[@name="product-rating-2"]/XCUIElementTypeStaticText[1]
+45 accessibilityId product-item-3
+46 accessibilityId product-title-3
+47 accessibilityId product-title-3 | itself: xpath //*[@name="product-title-3"]/XCUIElementTypeStaticText[1]
+48 accessibilityId product-price-3
+49 accessibilityId product-price-3 | itself: xpath //*[@name="product-price-3"]/XCUIElementTypeStaticText[1]
+50 accessibilityId product-rating-3
+51 accessibilityId product-rating-3 | itself: xpath //*[@name="product-rating-3"]/XCUIElementTypeStaticText[1]
+52 accessibilityId product-item-4
+53 accessibilityId product-title-4
+54 accessibilityId product-title-4 | itself: xpath //*[@name="product-title-4"]/XCUIElementTypeStaticText[1]
+55 accessibilityId product-price-4
+56 accessibilityId product-price-4 | itself: xpath //*[@name="product-price-4"]/XCUIElementTypeStaticText[1]
+57 accessibilityId product-rating-4
+58 accessibilityId product-rating-4 | itself: xpath //*[@name="product-rating-4"]/XCUIElementTypeStaticText[1]
+59 accessibilityId product-item-5
+60 accessibilityId product-title-5
+61 accessibilityId product-title-5 | itself: xpath //*[@name="product-title-5"]/XCUIElementTypeStaticText[1]
+62 accessibilityId product-price-5
+63 accessibilityId product-price-5 | itself: xpath //*[@name="product-price-5"]/XCUIElementTypeStaticText[1]
+64 accessibilityId product-rating-5
+65 accessibilityId product-rating-5 | itself: xpath //*[@name="product-rating-5"]/XCUIElementTypeStaticText[1]
+66 accessibilityId product-item-6
+67 accessibilityId product-title-6
+68 accessibilityId product-title-6 | itself: xpath //*[@name="product-title-6"]/XCUIElementTypeStaticText[1]
+69 accessibilityId product-price-6
+70 accessibilityId product-price-6 | itself: xpath //*[@name="product-price-6"]/XCUIElementTypeStaticText[1]
+71 accessibilityId product-rating-6
+72 accessibilityId product-rating-6 | itself: xpath //*[@name="product-rating-6"]/XCUIElementTypeStaticText[1]
+73 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]
+74 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+75 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]
+76 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]/XCUIElementTypeOther[1]
+77 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]
+78 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]/XCUIElementTypeOther[1]
+79 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]
+80 xpath //*[@name="product-list"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]/XCUIElementTypeOther[1]
+81 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+82 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+83 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+84 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+85 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+86 mobileText Shop, tab, 1 of 5
+87 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+88 mobileText Cart, tab, 2 of 5
+89 mobileText Drawing, tab, 3 of 5
+90 mobileText WebView, tab, 4 of 5
+91 mobileText Menu, tab, 5 of 5"
+`;
+
+exports[`every element of a saved screen > is found on ios the way it always was: ios-detail 1`] = `
+"0 mobileText RaiderTestApp
+1 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]
+2 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]
+3 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+4 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+5 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+6 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+7 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+8 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+9 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+10 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+11 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+12 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+13 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+14 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+15 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+16 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeNavigationBar[1]
+17 accessibilityId BackButton
+18 mobileText Product Details
+19 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+20 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+21 accessibilityId product-detail-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+22 accessibilityId product-detail-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+23 accessibilityId product-detail-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+24 accessibilityId product-detail-screen
+25 accessibilityId product-detail-screen | itself: xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]
+26 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]
+27 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+28 accessibilityId product-image
+29 accessibilityId product-image | itself: xpath //*[@name="product-image"]/XCUIElementTypeStaticText[1]
+30 accessibilityId product-name
+31 accessibilityId product-name | itself: xpath //*[@name="product-name"]/XCUIElementTypeStaticText[1]
+32 accessibilityId product-price
+33 accessibilityId product-price | itself: xpath //*[@name="product-price"]/XCUIElementTypeStaticText[1]
+34 accessibilityId product-rating
+35 accessibilityId product-rating | itself: xpath //*[@name="product-rating"]/XCUIElementTypeStaticText[1]
+36 accessibilityId product-description
+37 accessibilityId product-description | itself: xpath //*[@name="product-description"]/XCUIElementTypeStaticText[1]
+38 mobileText Color | itself: xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[6]
+39 mobileText Color | itself: xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[6]/XCUIElementTypeStaticText[1]
+40 accessibilityId color-selector
+41 accessibilityId color-000000
+42 accessibilityId color-808080
+43 accessibilityId color-FF0000
+44 mobileText Quantity | itself: xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[7]
+45 mobileText Quantity | itself: xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[7]/XCUIElementTypeStaticText[1]
+46 accessibilityId minus-button
+47 accessibilityId plus-button
+48 accessibilityId quantity-value
+49 accessibilityId quantity-value | itself: xpath //*[@name="quantity-value"]/XCUIElementTypeStaticText[1]
+50 accessibilityId add-to-cart-button
+51 accessibilityId back-to-catalog
+52 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]
+53 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+54 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]
+55 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]/XCUIElementTypeOther[1]
+56 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]
+57 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]/XCUIElementTypeOther[1]
+58 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]
+59 xpath //*[@name="product-detail-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]/XCUIElementTypeOther[1]
+60 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+61 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+62 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+63 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+64 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+65 mobileText Shop, tab, 1 of 5
+66 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+67 mobileText Cart, tab, 2 of 5
+68 mobileText Drawing, tab, 3 of 5
+69 mobileText WebView, tab, 4 of 5
+70 mobileText Menu, tab, 5 of 5
+71 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]
+72 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]/XCUIElementTypeOther[1]
+73 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]"
+`;
+
+exports[`every element of a saved screen > is found on ios the way it always was: ios-login 1`] = `
+"0 mobileText RaiderTestApp
+1 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]
+2 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]
+3 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+4 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+5 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+6 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+7 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+8 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+9 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+10 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+11 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+12 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+13 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+14 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+15 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+16 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeNavigationBar[1]
+17 accessibilityId BackButton
+18 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeNavigationBar[1]/XCUIElementTypeStaticText[1]
+19 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+20 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+21 accessibilityId login-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+22 accessibilityId login-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+23 accessibilityId login-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+24 accessibilityId login-screen
+25 accessibilityId login-screen | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]
+26 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]
+27 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+28 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[1]
+29 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[1]/XCUIElementTypeStaticText[1]
+30 mobileText Please login to proceed with checkout | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[2]
+31 mobileText Please login to proceed with checkout | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[2]/XCUIElementTypeStaticText[1]
+32 mobileText Username | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[3]
+33 mobileText Username | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[3]/XCUIElementTypeStaticText[1]
+34 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+35 accessibilityId username-input
+36 mobileText Password | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[4]
+37 mobileText Password | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[4]/XCUIElementTypeStaticText[1]
+38 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+39 accessibilityId password-input
+40 accessibilityId login-button
+41 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[4]
+42 mobileText Test Credentials | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[5]
+43 mobileText Test Credentials | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[5]/XCUIElementTypeStaticText[1]
+44 accessibilityId test-user-1
+45 accessibilityId test-username-1
+46 accessibilityId test-username-1 | itself: xpath //*[@name="test-username-1"]/XCUIElementTypeStaticText[1]
+47 accessibilityId test-password-1
+48 accessibilityId test-password-1 | itself: xpath //*[@name="test-password-1"]/XCUIElementTypeStaticText[1]
+49 accessibilityId test-user-2
+50 accessibilityId test-username-2
+51 accessibilityId test-username-2 | itself: xpath //*[@name="test-username-2"]/XCUIElementTypeStaticText[1]
+52 accessibilityId test-password-2
+53 accessibilityId test-password-2 | itself: xpath //*[@name="test-password-2"]/XCUIElementTypeStaticText[1]
+54 accessibilityId test-user-3
+55 accessibilityId test-username-3
+56 accessibilityId test-username-3 | itself: xpath //*[@name="test-username-3"]/XCUIElementTypeStaticText[1]
+57 accessibilityId test-password-3
+58 accessibilityId test-password-3 | itself: xpath //*[@name="test-password-3"]/XCUIElementTypeStaticText[1]
+59 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]
+60 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+61 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]
+62 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]/XCUIElementTypeOther[1]
+63 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]
+64 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]/XCUIElementTypeOther[1]
+65 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]
+66 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]/XCUIElementTypeOther[1]
+67 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+68 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+69 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+70 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+71 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+72 mobileText Shop, tab, 1 of 5
+73 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+74 mobileText Cart, tab, 2 of 5
+75 mobileText Drawing, tab, 3 of 5
+76 mobileText WebView, tab, 4 of 5
+77 mobileText Menu, tab, 5 of 5
+78 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]
+79 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]/XCUIElementTypeOther[1]
+80 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]"
+`;
+
+exports[`every element of a saved screen > is found on ios the way it always was: ios-login-typed 1`] = `
+"0 mobileText RaiderTestApp
+1 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]
+2 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]
+3 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+4 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+5 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+6 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+7 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+8 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+9 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+10 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+11 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+12 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+13 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+14 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+15 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+16 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeNavigationBar[1]
+17 accessibilityId BackButton
+18 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeNavigationBar[1]/XCUIElementTypeStaticText[1]
+19 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+20 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+21 accessibilityId login-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+22 accessibilityId login-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+23 accessibilityId login-screen | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+24 accessibilityId login-screen
+25 accessibilityId login-screen | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]
+26 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]
+27 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+28 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[1]
+29 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[1]/XCUIElementTypeStaticText[1]
+30 mobileText Please login to proceed with checkout | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[2]
+31 mobileText Please login to proceed with checkout | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[2]/XCUIElementTypeStaticText[1]
+32 mobileText Username | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[3]
+33 mobileText Username | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[3]/XCUIElementTypeStaticText[1]
+34 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+35 accessibilityId username-input
+36 mobileText Password | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[4]
+37 mobileText Password | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[4]/XCUIElementTypeStaticText[1]
+38 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+39 accessibilityId password-input
+40 accessibilityId login-button
+41 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[4]
+42 mobileText Test Credentials | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[5]
+43 mobileText Test Credentials | itself: xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeStaticText[5]/XCUIElementTypeStaticText[1]
+44 accessibilityId test-user-1
+45 accessibilityId test-username-1
+46 accessibilityId test-username-1 | itself: xpath //*[@name="test-username-1"]/XCUIElementTypeStaticText[1]
+47 accessibilityId test-password-1
+48 accessibilityId test-password-1 | itself: xpath //*[@name="test-password-1"]/XCUIElementTypeStaticText[1]
+49 accessibilityId test-user-2
+50 accessibilityId test-username-2
+51 accessibilityId test-username-2 | itself: xpath //*[@name="test-username-2"]/XCUIElementTypeStaticText[1]
+52 accessibilityId test-password-2
+53 accessibilityId test-password-2 | itself: xpath //*[@name="test-password-2"]/XCUIElementTypeStaticText[1]
+54 accessibilityId test-user-3
+55 accessibilityId test-username-3
+56 accessibilityId test-username-3 | itself: xpath //*[@name="test-username-3"]/XCUIElementTypeStaticText[1]
+57 accessibilityId test-password-3
+58 accessibilityId test-password-3 | itself: xpath //*[@name="test-password-3"]/XCUIElementTypeStaticText[1]
+59 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]
+60 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+61 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]
+62 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[3]/XCUIElementTypeOther[1]
+63 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]
+64 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[4]/XCUIElementTypeOther[1]
+65 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]
+66 xpath //*[@name="login-screen"]/XCUIElementTypeScrollView[1]/XCUIElementTypeOther[5]/XCUIElementTypeOther[1]
+67 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+68 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+69 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+70 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+71 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+72 mobileText Shop, tab, 1 of 5
+73 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]
+74 mobileText Cart, tab, 2 of 5
+75 mobileText Drawing, tab, 3 of 5
+76 mobileText WebView, tab, 4 of 5
+77 mobileText Menu, tab, 5 of 5
+78 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]
+79 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]/XCUIElementTypeOther[1]
+80 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+81 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[2]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+82 accessibilityId inputView
+83 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]
+84 mobileText RaiderTestApp | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]
+85 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+86 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+87 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+88 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+89 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+90 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+91 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+92 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+93 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+94 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[2]
+95 accessibilityId SystemInputAssistantView
+96 accessibilityId SystemInputAssistantView | itself: xpath //*[@name="SystemInputAssistantView"]/XCUIElementTypeOther[1]
+97 accessibilityId CenterPageView
+98 xpath //*[@name="CenterPageView"]/XCUIElementTypeOther[1]
+99 xpath //*[@name="CenterPageView"]/XCUIElementTypeOther[1]/XCUIElementTypeScrollView[1]
+100 accessibilityId CenterPageView | itself: xpath //*[@name="CenterPageView"]/XCUIElementTypeOther[2]
+101 accessibilityId CenterPageView | itself: mobileText Typing Predictions
+102 accessibilityId CenterPageView | itself: xpath //*[@name="CenterPageView"]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+103 mobileText Passwords | itself: xpath //*[@name="CenterPageView"]/XCUIElementTypeOther[2]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]
+104 mobileText Passwords
+105 accessibilityId kb-autofill-key
+106 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[3]
+107 mobileText Next keyboard
+108 xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[3]/XCUIElementTypeButton[1]/XCUIElementTypeStaticText[1]
+109 accessibilityId dictation
+110 xpath //*[@name="dictation"]/XCUIElementTypeStaticText[1]
+111 accessibilityId UIKeyboardLayoutStar Preview | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[4]
+112 accessibilityId UIKeyboardLayoutStar Preview | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[4]/XCUIElementTypeKeyboard[1]
+113 accessibilityId UIKeyboardLayoutStar Preview | itself: xpath //XCUIElementTypeApplication[1]/XCUIElementTypeWindow[3]/XCUIElementTypeOther[1]/XCUIElementTypeOther[1]/XCUIElementTypeOther[4]/XCUIElementTypeKeyboard[1]/XCUIElementTypeOther[1]
+114 accessibilityId UIKeyboardLayoutStar Preview
+115 xpath //*[@name="UIKeyboardLayoutStar Preview"]/XCUIElementTypeKey[1]
+116 xpath //*[@name="UIKeyboardLayoutStar Preview"]/XCUIElementTypeKey[2]
+117 xpath //*[@name="UIKeyboardLayoutStar Preview"]/XCUIElementTypeKey[3]
+118 xpath //*[@name="UIKeyboardLayoutStar Preview"]/XCUIElementTypeKey[4]
+119 xpath //*[@name="UIKeyboardLayoutStar Preview"]/XCUIElementTypeKey[5]
+120 xpath //*[@name="UIKeyboardLayoutStar Preview"]/XCUIElementTypeKey[6]
+121 mobileText q
+122 mobileText w
+123 mobileText e
+124 mobileText r
+125 mobileText t
+126 mobileText y
+127 mobileText u
+128 mobileText i
+129 mobileText o
+130 mobileText p
+131 mobileText a
+132 mobileText s
+133 mobileText d
+134 mobileText f
+135 mobileText g
+136 mobileText h
+137 mobileText j
+138 mobileText k
+139 mobileText l
+140 mobileText shift
+141 mobileText z
+142 mobileText x
+143 mobileText c
+144 mobileText v
+145 mobileText b
+146 mobileText n
+147 mobileText m
+148 mobileText delete
+149 accessibilityId more
+150 accessibilityId space
+151 accessibilityId Return"
+`;
