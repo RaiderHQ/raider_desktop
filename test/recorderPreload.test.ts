@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { recorderEventToStep } from '../src/main/handlers/recording/recorderEvent'
 import { assertionRequestFrom } from '../src/main/handlers/recording/pickMode'
 import type { RecorderEventData } from '../src/main/handlers/recording/recorderEvent'
@@ -189,6 +189,31 @@ describe('the row of a typed-in field', () => {
     fire(field, 'contextmenu', { cancelable: true })
     const container = { role: 'row', text: 'Rose tea for 4.00' }
     expect(sent.pop()![1]).toMatchObject({ locator: { by: 'within', container } })
+  })
+
+  it('is read before the page reacts to the focus, for the click that gave it', () => {
+    list()
+    const field = q('input')
+    q('#hello').textContent = 'Ada'
+    field.addEventListener('focus', () => (q('#hello').textContent = 'Editing'))
+    fire(field, 'pointerdown')
+    field.focus()
+    fire(field, 'click', { cancelable: true })
+    expect(rowText()).toBe('Ada')
+    fire(field, 'pointerdown')
+    fire(field, 'click', { cancelable: true })
+    expect(rowText()).toBe('Editing')
+  })
+
+  it('is read again for a click long after the focus', () => {
+    list()
+    const field = q('input')
+    q('#hello').textContent = 'Loading'
+    field.focus()
+    q('#hello').textContent = 'Ada'
+    fire(field, 'pointerdown')
+    fire(field, 'click', { cancelable: true })
+    expect(rowText()).toBe('Ada')
   })
 
   it('is the same for the keys pressed in it', () => {
@@ -383,9 +408,30 @@ describe('a checkbox or radio button', () => {
   describe('with a label found by its position', () => {
     const html = '<label><input type="checkbox" aria-label="News"><b></b></label><b></b>'
 
+    /** Lays the box out, with `top` being what is on top at its centre. */
+    const layOut = (top: string): void => {
+      q('input').getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 13, 13)
+      document.elementFromPoint = (x, y): Element | null => (x === 6.5 && y === 6.5 ? q(top) : null)
+    }
+    afterEach(() => Reflect.deleteProperty(document, 'elementFromPoint'))
+
+    it('is clicked by its label when something else is on top of it', () => {
+      document.body.innerHTML = html
+      layOut('b')
+      press('b')
+      expect(lastElement()?.locator).toMatchObject(positional)
+    })
+
+    it('is clicked by its label when it is in something transparent', () => {
+      document.body.innerHTML = `<div style="opacity:0">${html}</div>`
+      layOut('input')
+      press('b')
+      expect(lastElement()?.locator).toMatchObject(positional)
+    })
+
     it('is clicked itself when it can be', () => {
       document.body.innerHTML = html
-      q('input').getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 13, 13)
+      layOut('input')
       press('b')
       expect(steps()).toEqual(['Click "News"'])
       expect(lastElement()?.locator).toMatchObject({ by: 'role', role: 'checkbox' })
@@ -397,6 +443,27 @@ describe('a checkbox or radio button', () => {
       expect(steps()).toHaveLength(1)
       expect(lastElement()?.locator).toMatchObject(positional)
     })
+  })
+
+  it.each([
+    ['a link', '<a href="#terms">terms</a>', 'a'],
+    ['an icon in a button', '<button type="button"><i></i></button>', 'i'],
+    ['another field', '<input class="other">', '.other']
+  ])('is not what a click on %s in its label is about', (_what, inner, selector) => {
+    document.body.innerHTML = `<label><input type="checkbox" aria-label="Agree">${inner}</label><p>${inner}</p>`
+    const box = q('input')
+    box.getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 13, 13)
+    document.elementFromPoint = (): Element => box
+    fire(q(selector), 'click', { cancelable: true })
+    Reflect.deleteProperty(document, 'elementFromPoint')
+    expect(lastElement()?.value).not.toMatch(/checkbox|Agree/)
+  })
+
+  it('is one click for something focusable in its label, which Chromium passes on', () => {
+    document.body.innerHTML = '<label><input type="checkbox"><b tabindex="0">News</b></label>'
+    fire(q('b'), 'click', { cancelable: true })
+    fire(q('input'), 'click', { cancelable: true })
+    expect(steps()).toEqual(['Click "News"'])
   })
 
   it('leaves the other fields as they were', () => {
@@ -528,5 +595,20 @@ describe('a field picked again', () => {
     expect(pickFor('input').locator).toMatchObject({ by: 'css', positional: true })
     const container = { role: 'row', text: 'Rose tea for 4.00' }
     expect(pickFor('input', 'assert').locator).toMatchObject({ by: 'within', container })
+  })
+
+  it.each([
+    ['a text', '<p>Pending</p>', 'p', { by: 'text' }],
+    ['a name from its text', '<button>Follow</button>', 'button', { by: 'role' }]
+  ])('comes with a pick that does without %s', (_what, html, selector, by) => {
+    document.body.innerHTML = html
+    const { locator, plain } = pickFor(selector)
+    expect(locator).toMatchObject(by)
+    expect(plain).toMatchObject({ strategy: 'css', locator: { by: 'css' } })
+  })
+
+  it('comes with one pick when its name is not its text', () => {
+    document.body.innerHTML = '<button aria-label="Follow">+</button>'
+    expect(pickFor('button').plain).toBeUndefined()
   })
 })

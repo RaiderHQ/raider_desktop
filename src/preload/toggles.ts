@@ -5,17 +5,26 @@ import type { SelectorPick } from './selectorStrategy'
 export const isToggle = (el: Element | null | undefined): el is HTMLInputElement =>
   el instanceof HTMLInputElement && /^(?:checkbox|radio)$/.test(el.type)
 
+// The browser keeps a click on one of these to itself, also inside a label. Chromium does pass on
+// one on anything else, [tabindex] included
+const INTERACTIVE = 'a[href], button, input, select, textarea'
+
 /** The checkbox or radio button that a click on el, in its label, changes. */
 export function toggleOf(el: Element): HTMLInputElement | null {
-  const control = el.closest('label')?.control
-  return isToggle(control) && control !== el ? control : null
+  const label = el.closest(`label, ${INTERACTIVE}`)
+  const control = label instanceof HTMLLabelElement ? label.control : null
+  return isToggle(control) ? control : null
 }
 
 // Many are hidden behind a drawn one, and a test can't click those
 function canBeClicked(el: HTMLInputElement): boolean {
-  const { width, height } = el.getBoundingClientRect()
-  const { opacity, visibility } = getComputedStyle(el)
-  return width > 1 && height > 1 && opacity !== '0' && visibility !== 'hidden' && !el.disabled
+  const { x, y, width, height } = el.getBoundingClientRect()
+  if (el.disabled || width <= 1 || height <= 1) return false
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    if (getComputedStyle(n).opacity === '0') return false
+  }
+  // Clipped, covered or off the screen: something else is there, or nothing
+  return document.elementFromPoint?.(x + width / 2, y + height / 2) === el
 }
 
 /** The toggle with its pick, when a click on its label would be found by its position only. */

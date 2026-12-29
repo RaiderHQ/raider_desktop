@@ -55,10 +55,16 @@ export function installFieldPicks(
   // The field whose key is down: beforeinput follows its keydown, and both repeat while it is held
   let keyDownIn: EventTarget | null = null
 
+  // The pick for the click that gives a field the focus, which the page may react to before it.
+  // Any later event on the field starts from the page as it is then
+  const clickPicks = new WeakMap<Element, SelectorPick>()
+
   // The page may go on changing (still loading, sorted again) until the field is edited, so the
   // row is looked for on each event that can start an edit
   const lookUntilEdited = (event: Event): void => {
     const { target, type } = event
+    const byKey = keyDownIn !== null
+    if (target instanceof Element) clickPicks.delete(target)
     if (type === 'keydown') {
       if ((event as KeyboardEvent).repeat) return
       keyDownIn = target
@@ -68,6 +74,7 @@ export function installFieldPicks(
     // A field that isn't focused yet is looked at when it is
     if (!isField(target) || target !== win.document.activeElement || isEdited(target)) return
     look(target)
+    if (type === 'focus' && !byKey && usesRows()) clickPicks.set(target, pick(target, true))
   }
   // On the window in the capture phase, so the page hasn't reacted yet
   for (const type of ['focus', 'keydown', 'beforeinput', 'pointerdown']) {
@@ -78,6 +85,7 @@ export function installFieldPicks(
   const forget = (el: Element): void => {
     before.delete(el)
     editedTo.delete(el)
+    clickPicks.delete(el)
   }
   // The window losing the focus blurs the field too, but the edit goes on: the field stays active
   win.addEventListener(
@@ -116,7 +124,9 @@ export function installFieldPicks(
     },
     /** The pick of a click on el: it changes nothing in the row, and neither does its step. */
     clickOn(el): SelectorPick {
-      return isEdited(el) ? this.pickFor(el) : pick(el, usesRows())
+      const onFocus = clickPicks.get(el)
+      clickPicks.delete(el)
+      return isEdited(el) ? this.pickFor(el) : (onFocus ?? pick(el, usesRows()))
     },
     /** The edit of el is a step now; the next one starts from the page as it is then. */
     recorded: forget,
