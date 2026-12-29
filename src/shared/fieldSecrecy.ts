@@ -132,17 +132,23 @@ export class KnownSecrets {
     return signs.some((names) => fields.some((field) => isSameField(field, names)))
   }
 
+  /** Whether this is a password that was typed, and not only text with it, as an address can be */
+  isSecret(text: string): boolean {
+    return [...this.secrets].some(
+      (secret) => !this.plain.has(secret) && text.trim() === secret.trim()
+    )
+  }
+
   /**
    * What was found in an element, to fill in a check with; null when it is or could be a password,
    * and then nothing that is in the element can be checked.
    */
   toCheck(found: FoundText, isSecret: boolean): ShownText | null {
     const text = readFound(found).trim()
-    return isSecret || this.isIn(text) ? null : mayBeShown(text)
+    return isSecret || this.hasSecret(text) ? null : mayBeShown(text)
   }
 
-  /** Whether it holds a password that was typed */
-  isIn(text: string): boolean {
+  private hasSecret(text: string): boolean {
     return [...this.secrets].some(
       (secret) =>
         !this.plain.has(secret) &&

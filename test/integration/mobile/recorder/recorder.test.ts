@@ -1450,6 +1450,23 @@ describe('checks', () => {
       }
     )
 
+    it.each(['ios', 'android'] as const)(
+      'is not mistaken on %s for a field with the password in its text',
+      async (os) => {
+        const [email, password] = os === 'ios' ? [280, 360] : [730, 980]
+        const login = fixture(os === 'ios' ? 'ios-login' : 'and-login')
+        await open(os)
+        await startPhoneRecording(project)
+        await tapAt(200, password)
+        await act({ kind: 'type', text: 'bob12345' })
+        fake.show(
+          login.replace(/(text|value)="(bob@example.com|Enter email)"/, '$1="bob12345@example.com"')
+        )
+        await act({ kind: 'refresh' })
+        expect((await tapAt(200, email)).field).toMatchObject({ secret: false })
+      }
+    )
+
     it('keeps what is typed there while it is shown', async () => {
       await open('ios')
       await startPhoneRecording(project)
