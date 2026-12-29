@@ -682,7 +682,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
               onRePick={
                 recordingDisabled || failedStep.status !== 'mapped'
                   ? undefined
-                  : () => rePick(failedStep.index, failedStep.result)
+                  : (): void => rePick(failedStep.index, failedStep.result)
               }
               replayFailedStep={replayFailedStep}
               onEditValue={() => setEditingValue(true)}

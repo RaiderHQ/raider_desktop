@@ -1164,7 +1164,7 @@ describe('recording on a phone', () => {
   })
 
   it('lets nothing be tapped until the earlier steps ran, however late main says it started', async () => {
-    let finish = (_result: object): void => {}
+    let finish: (result: object) => void = () => undefined
     api.replayInWebview.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     const rec = await mount()
     let done = Promise.resolve()

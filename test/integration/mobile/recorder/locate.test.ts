@@ -181,7 +181,7 @@ describe('against a phone that answers as told', () => {
         asked.push(query.value)
         return answers.findAll ? answers.findAll(query) : ['e']
       },
-      rect: answers.rect ?? (async () => node.rect)
+      rect: answers.rect ?? (async (): Promise<TreeNode['rect']> => node.rect)
     })
     return { locator: located && located.target.locator, asked }
   }

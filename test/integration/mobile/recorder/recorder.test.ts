@@ -31,24 +31,26 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('electron', () => ({
   Menu: {
-    buildFromTemplate: (items: MenuItem[]) => {
+    buildFromTemplate: (items: MenuItem[]): { popup: () => void } => {
       mocks.menu = items
       return { popup: (): void => {} }
     }
   }
 }))
-vi.mock('../../../../src/main/handlers/run/runner', () => ({ isRunActive: () => mocks.running }))
+vi.mock('../../../../src/main/handlers/run/runner', () => ({
+  isRunActive: (): boolean => mocks.running
+}))
 vi.mock('../../../../src/main/handlers/mobile/ensureReady', () => ({
-  ensureReady: async () => mocks.ready,
+  ensureReady: async (): Promise<object> => mocks.ready,
   cancelPrepare: mocks.cancelPrepare
 }))
 vi.mock('../../../../src/main/handlers/mobile/appiumServer', () => ({
-  ownsAppium: () => mocks.ownsAppium
+  ownsAppium: (): boolean => mocks.ownsAppium
 }))
 vi.mock('../../../../src/main/utils/safeLog', () => ({ safeWarn: mocks.warn }))
 vi.mock('../../../../src/main/handlers/appState', () => ({
   appState: {
-    mainWindow: { isDestroyed: () => false, webContents: { send: mocks.send } },
+    mainWindow: { isDestroyed: (): boolean => false, webContents: { send: mocks.send } },
     recorderSettings: { explicitWait: 0.3 }
   }
 }))
@@ -185,7 +187,7 @@ describe('starting', () => {
     await open('ios')
     let opened = (): void => {}
     const wait = new Promise<void>((resolve) => (opened = resolve))
-    fake.answer = async ({ path, method }) => {
+    fake.answer = async ({ path, method }): Promise<unknown> => {
       if (path === '/session' && method === 'POST') await wait
       return undefined
     }
@@ -211,7 +213,7 @@ describe('starting', () => {
   it('waits for the end of the last session', async () => {
     await open('ios')
     await startPhoneRecording(project)
-    fake.answer = async ({ method }) => {
+    fake.answer = async ({ method }): Promise<unknown> => {
       if (method === 'DELETE') await new Promise((resolve) => setTimeout(resolve, 100))
       return undefined
     }
@@ -223,7 +225,7 @@ describe('starting', () => {
   it('is refused when a run started while the last session ended', async () => {
     await open('ios')
     await startPhoneRecording(project)
-    fake.answer = ({ method }) => {
+    fake.answer = ({ method }): unknown => {
       if (method === 'DELETE') mocks.running = true
       return undefined
     }
@@ -407,14 +409,15 @@ describe('a screen that is hard to read', () => {
     await open('ios')
     await startPhoneRecording(project)
     const many = '<XCUIElementTypeOther/>'.repeat(20_001)
-    fake.answer = ({ path }) => (path === '/source' ? `<AppiumAUT>${many}</AppiumAUT>` : undefined)
+    fake.answer = ({ path }): unknown =>
+      path === '/source' ? `<AppiumAUT>${many}</AppiumAUT>` : undefined
     // The tap itself was done, and stays a step
     expect(await tapAt(200, 440)).toEqual({ hint: 'unreadable' })
     expect(steps()).toHaveLength(1)
     expect(screen()).toMatchObject({ revision: 2, elements: [], width: 1, height: 1 })
     expect(await tapAt(0, 0)).toEqual({ hint: 'unreadable' })
     expect(isPhoneRecording()).toBe(true)
-    fake.answer = () => undefined
+    fake.answer = (): unknown => undefined
     expect(await act({ kind: 'refresh' })).toEqual({})
     expect(screen().elements.length).toBeGreaterThan(5)
   })
@@ -422,7 +425,7 @@ describe('a screen that is hard to read', () => {
   it("goes on when Appium can't read it either", async () => {
     await open('ios')
     await startPhoneRecording(project)
-    fake.answer = ({ path }) => {
+    fake.answer = ({ path }): unknown => {
       if (path === '/source') throw new NotFound('unknown error')
       return undefined
     }
@@ -436,7 +439,7 @@ describe('a screen that is hard to read', () => {
     await startPhoneRecording(project)
     // An alert that Appium closes by itself, just when the picture is taken
     let alert = true
-    fake.answer = ({ path }) => {
+    fake.answer = ({ path }): unknown => {
       if (path === '/screenshot') alert = false
       return path === '/source' && alert ? fixture('ios-login-typed') : undefined
     }
@@ -461,11 +464,11 @@ describe('a screen that is hard to read', () => {
     await open('ios')
     await startPhoneRecording(project)
     const screens = [fixture('ios-login'), fixture('ios-login-typed'), fixture('ios-catalog')]
-    fake.answer = ({ path }) =>
+    fake.answer = ({ path }): unknown =>
       path === '/source' ? (screens.length > 1 ? screens.shift() : screens[0]) : undefined
     await act({ kind: 'refresh' })
     expect(screens).toHaveLength(1)
-    fake.answer = () => undefined
+    fake.answer = (): unknown => undefined
     fake.show(fixture('ios-catalog'))
     await tapAt(100, 222)
     expect(steps()).toMatchObject([{ element: { locator: { value: 'product-item-1' } } }])
@@ -474,7 +477,7 @@ describe('a screen that is hard to read', () => {
   it('shows the screen again after something failed, without what Appium said', async () => {
     await open('ios')
     await startPhoneRecording(project)
-    fake.answer = ({ path }) => {
+    fake.answer = ({ path }): unknown => {
       if (path.endsWith('/click')) throw new NotFound('unknown error', 'hunter2 is not clickable')
       return undefined
     }
@@ -493,7 +496,7 @@ describe('stopping while the phone works', () => {
     expect(await finishPhoneAction()).toEqual([])
     let clicked = (): void => {}
     const click = new Promise<void>((resolve) => (clicked = resolve))
-    fake.answer = async ({ path }) => {
+    fake.answer = async ({ path }): Promise<unknown> => {
       if (path.endsWith('/click')) await click
       return undefined
     }
@@ -790,7 +793,7 @@ describe('checks', () => {
     await open('ios')
     await startPhoneRecording(project)
     setPhonePick('assert')
-    fake.answer = ({ path }) => {
+    fake.answer = ({ path }): unknown => {
       if (path.endsWith('/text')) void stop()
       return undefined
     }
@@ -889,7 +892,8 @@ describe('running the earlier steps', () => {
   it('stops at once, though the phone does not answer', async () => {
     await open('ios')
     await startPhoneRecording(project)
-    fake.answer = ({ path }) => (path.endsWith('/displayed') ? new Promise(() => {}) : undefined)
+    fake.answer = ({ path }): unknown =>
+      path.endsWith('/displayed') ? new Promise(() => {}) : undefined
     const replay = replayStepsOnPhone([{ ...login[4], element: on('login-button') } as Step])
     await vi.waitFor(() => expect(fake.received.at(-1)?.path).toMatch(/displayed$/))
     const before = Date.now()
@@ -935,7 +939,7 @@ describe('running the earlier steps', () => {
     expect(await ends(text('textIncludes', 'User'))).toBe(true)
     expect(await ends({ kind: 'assert', check: 'notDisplayed' })).toBe(false)
     expect(await ends({ kind: 'wait', until: 'hidden', element: on('not-there') })).toBe(true)
-    fake.answer = ({ path }) => (path.endsWith('/displayed') ? false : undefined)
+    fake.answer = ({ path }): unknown => (path.endsWith('/displayed') ? false : undefined)
     expect(await ends({ kind: 'assert', check: 'notDisplayed' })).toBe(true)
     expect(await ends({ kind: 'assert', check: 'displayed' })).toBe(false)
     // Nor is a hidden element tapped

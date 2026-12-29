@@ -103,7 +103,7 @@ describe('PhoneRecorder', () => {
   })
 
   it('takes nothing while the phone is working, and says so', async () => {
-    let finish = (_value: object): void => {}
+    let finish: (value: object) => void = () => undefined
     actOnPhone.mockReturnValue(new Promise((resolve) => (finish = resolve)))
     render(<PhoneRecorder onCancel={vi.fn()} />)
     await press([60, 120])

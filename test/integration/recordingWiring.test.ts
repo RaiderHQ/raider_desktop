@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   cancelWebview: vi.fn()
 }))
 vi.mock('../../src/main/handlers/mobile/recorder/active', () => ({
-  isPhoneRecording: () => mocks.phone
+  isPhoneRecording: (): boolean => mocks.phone
 }))
 vi.mock('../../src/main/handlers/mobile/recorder/recorder', () => ({
   stopPhoneRecording: mocks.stop,
