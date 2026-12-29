@@ -150,7 +150,7 @@ const iconPath = join(
   process.platform === 'darwin'
     ? '../../resources/ruby-raider.icns' // macOS
     : process.platform === 'win32'
-      ? '../../resources/ruby-raider.ico' // Windows
+      ? '../../resources/icon.ico' // Windows
       : '../../resources/ruby-raider.png' // Linux
 )
 
