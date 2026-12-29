@@ -307,7 +307,8 @@ export const shownMessage = (failure: Failure, at: FailedAt): ShownText | null =
   mayHoldSecret(failure, at) ? null : mayBeShown(readFound(failure.message))
 
 // The colours of a terminal
-const COLOUR = new RegExp('\\u001b\\[[\\d;?]*[A-Za-z]', 'g')
+// eslint-disable-next-line no-control-regex
+const COLOUR = /\u001b\[[\d;?]*[A-Za-z]/g
 const GOT = /^([ \t]*got: ).+$/gm
 const INCLUDED = new RegExp(`(expected )${QUOTED}(?= to include )`, 'g')
 
