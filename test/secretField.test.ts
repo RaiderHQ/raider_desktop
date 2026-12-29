@@ -179,6 +179,9 @@ describe('a field that shows its password', () => {
       input('input').value = content
       type('Hamburg')
       expect(fieldValue(input('input'))).toMatchObject({ value: 'Hamburg', reused: true })
+      // Also when the same is typed there: what was in it before is forgotten
+      type('hunter2')
+      expect(isSecretField(input('input'))).toBe(false)
       // And a password field again when the page says so
       input('input').type = 'password'
       expect(isSecretField(input('input'))).toBe(true)
