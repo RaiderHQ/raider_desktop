@@ -107,3 +107,19 @@ describe('a row step out to Ruby and back', () => {
     expect(Date.now() - started).toBeLessThan(1000)
   })
 })
+
+describe('a hand-written row line with double quotes', () => {
+  it.each([
+    'driver.find_element(by_role(\'row\', has_text: "#{user.name}")).click',
+    'driver.find_element(by_role("row", has_text: \'Ada\')).click',
+    "driver.find_element(by_role('row', has_text: 'Ada')).find_element(by_role(\"button\")).click",
+    "driver.find_element(by_role('row', has_text: 'Ada')).find_element(text: [\"x\", { exact: true }]).click"
+  ])('%s stays as it is', (code) => {
+    expect(migrateLegacyStep(code)).toMatchObject({ kind: 'custom', code })
+  })
+
+  it('is told from a double quote in the text', () => {
+    const line = `driver.find_element(by_role('row', has_text: '5" pipe')).click`
+    expect(migrateLegacyStep(line)).toMatchObject({ kind: 'click' })
+  })
+})

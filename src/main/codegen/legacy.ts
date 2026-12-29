@@ -165,7 +165,11 @@ function target(arg: string | undefined): ElementTarget | null {
     return value ? { strategy: 'xpath', value, locator: { by: 'role', role, name } } : null
   }
   m = arg.match(ROW)
-  if (m) return rowTarget(m)
+  if (m) {
+    // steps.ts writes single quotes only; in double quotes a "#{name}" or "\t" is not its text
+    const doubleQuoted = arg.replace(/'(?:[^'\\]|\\.)*'/g, '').includes('"')
+    return doubleQuoted ? null : rowTarget(m)
+  }
   m = arg.match(EXACT) ?? arg.match(KEYWORD)
   if (!m) return null
   const value = str(m, 2)
