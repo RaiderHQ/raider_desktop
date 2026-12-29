@@ -34,10 +34,31 @@ const queryOf = (target: ElementTarget): MobileQuery => {
   return query
 }
 
-interface Picture {
-  image: string
+interface Size {
   width: number
   height: number
+}
+interface Picture extends Size {
+  image: string
+}
+
+interface Shown {
+  /** Null when it can't be read, or doesn't belong to the picture */
+  tree: ScreenTree | null
+  picture: Picture
+  problem?: unknown
+  /** The phone lies on its side in one of the two and stands in the other */
+  turned?: boolean
+}
+
+// An unfolded phone is nearly square: the bars at its edges, which only the picture has, decide
+// which side is the longer one
+const LONGER = 1.1
+
+function isTurned(a: Size, b: Size): boolean {
+  const lies = ({ width, height }: Size): boolean => width > height * LONGER
+  const stands = ({ width, height }: Size): boolean => height > width * LONGER
+  return (lies(a) && stands(b)) || (stands(a) && lies(b))
 }
 
 export class Phone implements LivePhone {
@@ -87,7 +108,7 @@ export class Phone implements LivePhone {
    * picture and the tree show the same moment: what closes in between, such as an alert Appium
    * answers by itself, would otherwise still take the clicks. Without a tree when it can't be read.
    */
-  async screen(): Promise<{ tree: ScreenTree | null; picture: Picture; problem?: unknown }> {
+  async screen(): Promise<Shown> {
     let problem: unknown
     const source = async (): Promise<string | null> => {
       try {
@@ -113,7 +134,16 @@ export class Phone implements LivePhone {
     }
     if (last === null) return { tree: null, picture, problem }
     try {
-      return { tree: readTree(last, this.os), picture }
+      const tree = readTree(last, this.os)
+      if (isTurned(tree, picture)) {
+        const turned = new WebDriverError('picture turned', 'The picture is from before a turn')
+        return { tree: null, picture, problem: turned, turned: true }
+      }
+      if (this.os === 'ios') return { tree, picture }
+      // Android's elements are where they are in the picture. The size its tree gives leaves out
+      // the bars at the edges once the phone was turned
+      const { width, height } = picture
+      return { tree: { ...tree, width, height }, picture }
     } catch (error) {
       return { tree: null, picture, problem: error }
     }

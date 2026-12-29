@@ -57,6 +57,8 @@ interface Recording {
   pick: PhonePick | null
   /** False when only the picture could be read: the tree is empty then */
   readable: boolean
+  /** The picture is from before the phone was turned */
+  turned: boolean
   /** The swipes since the last other step, and the screen before them */
   swipes: Swiped[]
   beforeSwipes: ScreenTree | null
@@ -115,13 +117,14 @@ const messageOf = (error: unknown): string =>
 
 async function readScreen(recording: Recording): Promise<void> {
   const { phone } = recording
-  const { tree: read, picture, problem } = await phone.screen()
+  const { tree: read, picture, problem, turned = false } = await phone.screen()
   if (problem) safeWarn("Reading the phone's screen failed:", messageOf(problem))
   const { image, width, height } = picture
   if (current !== recording) return
   const tree = read ?? { os: phone.os, width, height, nodes: [] }
   recording.tree = tree
   recording.readable = read !== null
+  recording.turned = turned
   recording.revision++
   recording.field = null
   sendEvent({
@@ -237,6 +240,7 @@ export async function startPhoneRecording(
       field: null,
       pick: null,
       readable: true,
+      turned: false,
       swipes: [],
       beforeSwipes: null,
       closedKeyboard: false,
@@ -462,6 +466,8 @@ async function swipe(
   { fromX, fromY, toX, toY }: Extract<MobileAction, { kind: 'swipe' }>
 ): Promise<MobileActionResult> {
   const { phone } = recording
+  // Up on this picture is another direction on the phone
+  if (recording.turned) return { hint: 'unreadable' }
   const { os } = phone
   const [across, down] = [toX - fromX, toY - fromY]
   const vertical = Math.abs(down) >= Math.abs(across)

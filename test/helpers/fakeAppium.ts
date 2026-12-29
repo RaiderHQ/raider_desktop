@@ -6,12 +6,40 @@ import { readFileSync } from 'fs'
 import type { AddressInfo } from 'net'
 import { join } from 'path'
 import { JSDOM } from 'jsdom'
+import { crc32, deflateSync } from 'zlib'
 
 const FIXTURES = join(__dirname, '..', 'fixtures', 'mobile')
 const KEY = 'element-6066-11e4-a52e-4f735466cecf'
-// 1 x 1 pixel
-const PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+// An iPhone's picture has more pixels than its elements' positions have points
+const IOS_SCALE = 3
+
+const pictures = new Map<string, string>()
+/** A black picture of this size, as Appium sends one */
+export function png(width: number, height: number): string {
+  const size = `${width}x${height}`
+  const known = pictures.get(size)
+  if (known) return known
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const named = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const [length, check] = [Buffer.alloc(4), Buffer.alloc(4)]
+    length.writeUInt32BE(data.length)
+    check.writeUInt32BE(crc32(named))
+    return Buffer.concat([length, named, check])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  // One bit for each pixel
+  header[8] = 1
+  const picture = Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.alloc((1 + Math.ceil(width / 8)) * height))),
+    chunk('IEND', Buffer.alloc(0))
+  ]).toString('base64')
+  pictures.set(size, picture)
+  return picture
+}
 
 export const DEMO = { user: 'bob@example.com', password: 'password123' }
 
@@ -80,6 +108,11 @@ export async function startFakeAppium(
   const source = (): string => {
     const xml = doc.documentElement.outerHTML
     return os === 'ios' ? `<?xml version="1.0"?>\n<AppiumAUT>${xml}</AppiumAUT>` : xml
+  }
+  const picture = (): string => {
+    const shown = doc.documentElement
+    const [width, height] = ['width', 'height'].map((name) => Number(shown.getAttribute(name)))
+    return os === 'ios' ? png(width * IOS_SCALE, height * IOS_SCALE) : png(width, height)
   }
   const all = (test: (element: Element) => boolean): Element[] =>
     Array.from(doc.getElementsByTagName('*')).filter(test)
@@ -159,7 +192,7 @@ export async function startFakeAppium(
   let password = ''
   const command = (method: string, path: string, body: Record<string, unknown>): unknown => {
     if (path === '/source') return source()
-    if (path === '/screenshot') return PNG
+    if (path === '/screenshot') return picture()
     if (path === '/elements') return find(String(body.using), String(body.value)).map(remember)
     if (path === '/element') {
       const [element] = find(String(body.using), String(body.value))

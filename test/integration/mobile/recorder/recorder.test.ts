@@ -10,6 +10,7 @@ import {
   DEMO,
   fixture,
   NotFound,
+  png,
   startFakeAppium,
   type FakeAppium
 } from '../../../helpers/fakeAppium'
@@ -79,13 +80,6 @@ const sent = <T>(channel: string): T[] =>
 const screen = (): MobileScreen => {
   const screens = sent<MobileEvent>('mobile-event').filter((e) => e.type === 'screen')
   return (screens.at(-1) as { screen: MobileScreen }).screen
-}
-/** A picture of which only the size is real: `width` tells it from another */
-const png = (width: number): string => {
-  const bytes = Buffer.alloc(24)
-  bytes.writeUInt32BE(width, 16)
-  bytes.writeUInt32BE(1, 20)
-  return bytes.toString('base64')
 }
 const steps = (): Step[] => sent<Step>('new-recorded-step')
 const act = async (action: MobileAction): Promise<MobileActionResult> => {
@@ -421,7 +415,7 @@ describe('a screen that is hard to read', () => {
     // The tap itself was done, and stays a step
     expect(await tapAt(200, 440)).toEqual({ hint: 'unreadable' })
     expect(steps()).toHaveLength(1)
-    expect(screen()).toMatchObject({ revision: 2, elements: [], width: 1, height: 1 })
+    expect(screen()).toMatchObject({ revision: 2, elements: [], width: 1206, height: 2622 })
     expect(await tapAt(0, 0)).toEqual({ hint: 'unreadable' })
     expect(isPhoneRecording()).toBe(true)
     fake.answer = (): unknown => undefined
@@ -464,11 +458,11 @@ describe('a screen that is hard to read', () => {
     let pictures = 0
     fake.answer = ({ path }): unknown => {
       if (path === '/source') return screens[Math.min(looked++, 2)]
-      return path === '/screenshot' ? png(++pictures) : undefined
+      return path === '/screenshot' ? png(1206, 2622 + ++pictures) : undefined
     }
     await act({ kind: 'refresh' })
     expect(pictures).toBe(3)
-    expect(screen().image).toContain(png(3))
+    expect(screen().image).toContain(png(1206, 2625))
   })
 
   it('shows a screen that never stays the same after a few seconds', async () => {
@@ -528,6 +522,114 @@ describe('a screen that is hard to read', () => {
     expect(screen().revision).toBe(2)
     expect(mocks.warn).toHaveBeenCalledWith(expect.any(String), 'tap', 'unknown error')
     expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('hunter2')
+  })
+})
+
+describe('a phone that is turned', () => {
+  const view = (attributes: string, bounds: string, inside = ''): string =>
+    `<android.view.View class="android.view.View" ${attributes} bounds="${bounds}">${inside}</android.view.View>`
+  // Sizes from a real phone of 1080 x 2400: once it was turned, the tree's own size leaves out
+  // the bars at the edges, while the elements' places are still the screen's pixels
+  const androidOnItsSide = `<hierarchy rotation="1" width="2268" height="1017">${view(
+    'clickable="true" scrollable="true" resource-id="product"',
+    '[0,0][2400,1080]',
+    view('clickable="true" content-desc="minus"', '[1003,368][1107,472]') +
+      view('clickable="true" content-desc="plus"', '[1292,368][1396,472]') +
+      view('clickable="true" content-desc="add"', '[52,533][2348,683]') +
+      view('clickable="true" content-desc="menu"', '[2060,890][2400,1000]')
+  )}</hierarchy>`
+  const androidTurnedBack = `<hierarchy rotation="0" width="1080" height="2205">${view(
+    'clickable="true" resource-id="product"',
+    '[0,0][1080,2400]',
+    view('clickable="true" content-desc="menu"', '[864,2200][1080,2337]')
+  )}</hierarchy>`
+  const iosOnItsSide =
+    '<AppiumAUT><XCUIElementTypeApplication name="Shop" visible="true" x="0" y="0" width="874" height="402">' +
+    '<XCUIElementTypeButton name="plus" label="+" visible="true" accessible="true" x="480" y="130" width="38" height="38"/>' +
+    '</XCUIElementTypeApplication></AppiumAUT>'
+
+  let shot = ''
+  const show = async (xml: string, width: number, height: number): Promise<MobileActionResult> => {
+    shot = png(width, height)
+    fake.answer = ({ path }): unknown => (path === '/screenshot' ? shot : undefined)
+    fake.show(xml)
+    return act({ kind: 'refresh' })
+  }
+  /** Where a click is on the picture, as a part of it: all that the window knows */
+  const clickAt = (across: number, down: number): Promise<MobileActionResult> =>
+    tapAt(across * screen().width, down * screen().height)
+  const tapped = (): unknown => steps().map((step) => 'element' in step && step.element?.locator)
+  const id = (value: string): object => ({ by: 'accessibilityId', value })
+
+  it('takes a click on Android for what the picture shows there, and after turning back', async () => {
+    await open('android')
+    await startPhoneRecording(project)
+    await show(androidOnItsSide, 2400, 1080)
+    expect(screen()).toMatchObject({ width: 2400, height: 1080 })
+    await clickAt(0.56, 0.389)
+    await clickAt(0.99, 0.91)
+    expect(tapped()).toEqual([id('plus'), id('menu')])
+    await show(androidTurnedBack, 1080, 2400)
+    expect(screen()).toMatchObject({ width: 1080, height: 2400 })
+    await clickAt(0.9, 0.97)
+    expect(tapped()).toEqual([id('plus'), id('menu'), id('menu')])
+  })
+
+  it("takes a click on an iPhone in points, whatever its picture's size", async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    await show(iosOnItsSide, 2622, 1206)
+    expect(screen()).toMatchObject({ width: 874, height: 402 })
+    await clickAt(0.57, 0.37)
+    expect(tapped()).toEqual([id('plus')])
+  })
+
+  it.each([
+    ['android', androidOnItsSide, 1080, 2400],
+    ['android', androidTurnedBack, 2400, 1080],
+    ['ios', iosOnItsSide, 1206, 2622]
+  ] as const)(
+    'takes no click and no swipe on a picture from before it was turned (%s, %#)',
+    async (os, xml, width, height) => {
+      await open(os)
+      await startPhoneRecording(project)
+      expect(await show(xml, width, height)).toEqual({ hint: 'unreadable' })
+      expect(screen()).toMatchObject({ width, height, elements: [] })
+      fake.received.length = 0
+      expect(await clickAt(0.57, 0.37)).toEqual({ hint: 'unreadable' })
+      const [fromX, toX] = [width / 2, width / 2]
+      const drag = { kind: 'swipe', fromX, toX, fromY: height * 0.7, toY: height * 0.3 } as const
+      expect(await act(drag)).toEqual({ hint: 'unreadable' })
+      expect(fake.received).toEqual([])
+      expect(steps()).toEqual([])
+      expect(await show(xml, height, width)).toEqual({})
+      expect(screen().elements.length).toBeGreaterThan(0)
+    }
+  )
+
+  it('knows nothing from a screen that is nearly square, as on an unfolded phone', async () => {
+    await open('android')
+    await startPhoneRecording(project)
+    const square = androidOnItsSide.replace(
+      'width="2268" height="1017"',
+      'width="2076" height="2025"'
+    )
+    expect(await show(square, 2076, 2152)).toEqual({})
+    expect(screen().elements.length).toBeGreaterThan(0)
+  })
+
+  it('looks at the upper half of the whole screen when a keyboard stays open', async () => {
+    await open('android')
+    await startPhoneRecording(project)
+    // Ends above the middle of 2400 pixels, but below the middle of 2205
+    const list = `<hierarchy width="1080" height="2205">${view('scrollable="true" resource-id="list"', '[0,0][1080,1150]')}</hierarchy>`
+    await show(list, 1080, 2400)
+    fake.answer = ({ path, body }): unknown => {
+      if (body.script === 'mobile: hideKeyboard') throw new Error('It cannot be hidden')
+      return path === '/screenshot' ? shot : undefined
+    }
+    expect(await act({ kind: 'swipe', fromX: 500, toX: 500, fromY: 900, toY: 300 })).toEqual({})
+    expect(steps()).toMatchObject([{ kind: 'swipe' }])
   })
 })
 

@@ -133,6 +133,29 @@ describe('PhoneRecorder', () => {
     expect(screen.queryByTestId('phone-outline')).not.toBeInTheDocument()
   })
 
+  it('outlines and clicks the same place on a phone on its side', async () => {
+    const plus = { ...element(0, 0, true), rect: { x: 1292, y: 368, width: 104, height: 104 } }
+    const onItsSide = { ...phone, os: 'android' as const, width: 2400, height: 1080 }
+    useMobileStore.setState({ screen: { ...onItsSide, elements: [plus] } })
+    render(<PhoneRecorder onCancel={vi.fn()} />)
+    const shown = screen.getByTestId('phone-screen')
+    shown.getBoundingClientRect = (): DOMRect =>
+      ({ left: 0, top: 0, width: 800, height: 360 }) as DOMRect
+    fireEvent.pointerMove(shown, { clientX: 448, clientY: 140 })
+    const outline = screen.getByTestId('phone-outline').style
+    expect(parseFloat(outline.left)).toBeCloseTo((1292 / 2400) * 100)
+    expect(parseFloat(outline.top)).toBeCloseTo((368 / 1080) * 100)
+    await act(async () => {
+      fireEvent.pointerDown(shown, { clientX: 448, clientY: 140, button: 0 })
+      fireEvent.pointerUp(shown, { clientX: 448, clientY: 140, button: 0 })
+    })
+    expect(actOnPhone).toHaveBeenCalledWith(3, {
+      kind: 'tap',
+      x: expect.closeTo(1344),
+      y: expect.closeTo(420)
+    })
+  })
+
   it('offers typing for a field, hides a password, and forgets it with the next screen', async () => {
     actOnPhone.mockResolvedValue({ field: { name: 'Password', secret: true } })
     render(<PhoneRecorder onCancel={vi.fn()} />)
