@@ -123,6 +123,31 @@ describe('FailedStepPanel', () => {
     expect(readImage).not.toHaveBeenCalledWith('/t/b.jpg')
   })
 
+  it('shows the picture of a later failure, which has the same path', async () => {
+    let data = 'AAAA'
+    readImage.mockImplementation(async () => ({ success: true, data, fileExt: '.png' }))
+    const panel = (finishedAt: string): React.ReactElement => (
+      <FailedStepPanel
+        state={mapped({ ...result, finishedAt })}
+        test={test}
+        projectPath="/p"
+        readOnly={false}
+        actions={null}
+      />
+    )
+    const { rerender } = render(panel('2026-11-02T10:00:00Z'))
+    const picture = async (): Promise<string | null> =>
+      (await within(screen.getByTestId('picture-failed')).findByRole('img')).getAttribute('src')
+    expect(await picture()).toContain('AAAA')
+    data = 'BBBB'
+    rerender(panel('2026-11-02T10:05:00Z'))
+    await waitFor(async () => expect(await picture()).toContain('BBBB'))
+    // The same run read again needs no new picture
+    const reads = readImage.mock.calls.length
+    rerender(panel('2026-11-02T10:05:00Z'))
+    expect(readImage).toHaveBeenCalledTimes(reads)
+  })
+
   it('says so when either picture is missing', async () => {
     loadTrace.mockResolvedValue({ success: true, trace: [] })
     const { screenshot: _shot, ...noShot } = result
