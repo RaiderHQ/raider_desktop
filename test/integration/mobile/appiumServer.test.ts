@@ -37,14 +37,14 @@ process.once('SIGTERM', () => process.exit(0))
 let home: string
 let servers: Server[]
 
-const listen = async (answer: string | null, status = 200): Promise<number> => {
+const listen = async (answer: string | null, status = 200, port = 0): Promise<number> => {
   const server = createServer((_request, response) => {
     if (answer === null) return
     response.statusCode = status
     response.end(answer)
   })
   servers.push(server)
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
   return (server.address() as AddressInfo).port
 }
 const close = async (server: Server): Promise<void> => {
@@ -194,6 +194,32 @@ describe('startAppium', () => {
     const start = await options()
     expect(await Promise.all([startAppium(start), startAppium(start)])).toEqual([true, true])
     expect(await readFile(join(home, 'report.starts'), 'utf-8')).toBe('x')
+  })
+
+  it('starts none when something took the port since the checks', async () => {
+    await listen(JSON.stringify(STATUS), 200, port)
+    expect(await startAppium(await options())).toBe(false)
+    expect(ownsAppium()).toBe(false)
+    await expect(readFile(join(home, 'report.starts'))).rejects.toThrow()
+  })
+
+  it.each([
+    ['still starting', 'setInterval(() => {}, 1000)'],
+    ['listening somewhere else', "require('http').createServer().listen(0, '127.0.0.1')"],
+    [
+      'about to find the port taken',
+      `setTimeout(() => {
+        const at = process.argv
+        require('http').createServer().listen(Number(at[at.indexOf('--port') + 1]), '127.0.0.1')
+      }, 1000)`
+    ]
+  ])('does not take another Appium for its own, which is %s', async (_state, main) => {
+    const pending = startAppium(await options(main, { startMs: 2500 }))
+    await vi.waitFor(() => expect(ownsAppium()).toBe(true))
+    await listen(JSON.stringify(STATUS), 200, port)
+    expect(await pending).toBe(false)
+    expect(ownsAppium()).toBe(false)
+    expect(await appiumStatus({ port })).toBe('appium')
   })
 
   it("goes on when one of Appium's own threads ends its input", async () => {

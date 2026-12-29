@@ -188,6 +188,18 @@ describe('ensureReady', () => {
       expect(await ensureReady('/p', anyway, deps)).toMatchObject({ ready: true })
       deps.otherAndroidsConnected = vi.fn(async () => ['R58M'])
       expect(await ensureReady('/p', anyway, deps)).toMatchObject({ error: 'otherPhone' })
+      expect(await ensureReady('/p', run, deps)).toEqual({ ready: false, error: 'appiumFailed' })
+    })
+
+    it('looks again too when a phone was connected while Appium did not start', async () => {
+      deps.namedDevice = vi.fn(async () => 'blank' as const)
+      const others: string[] = []
+      deps.otherAndroidsConnected = vi.fn(async () => others)
+      deps.startAppium = vi.fn(async () => {
+        others.push('R58M')
+        return false
+      })
+      expect(await ensureReady('/p', anyway, deps)).toMatchObject({ error: 'otherPhone' })
     })
 
     describe('with Run anyway, when it is not known what to run on', () => {
@@ -253,9 +265,9 @@ describe('ensureReady', () => {
       expect(await ensureReady('/p', run, deps)).toEqual(any)
       expect(await ensureReady('/p', anyway, deps)).toEqual(any)
       expect(deps.startDevice).not.toHaveBeenCalled()
-      // With no simulator chosen it is what the project wants
+      // Also when no simulator was found, such as when their list can't be read
       found.device = null
-      expect(await ensureReady('/p', anyway, deps)).toMatchObject({ ready: true })
+      expect(await ensureReady('/p', anyway, deps)).toEqual(any)
     })
 
     it('is not needed for a recording, which names the device itself', async () => {

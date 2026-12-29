@@ -15,9 +15,11 @@ const POLL_MS = 250
 // Longer than the guard gives Appium, so this only ends an Appium the guard couldn't
 const STOP_MS = 20_000
 const LOG_TAIL = 4000
+const LISTENING = 'raider: this Appium has the port'
 
 /**
- * Loaded into Appium before its own code. When the app closes Appium's input, or dies, Appium
+ * Loaded into Appium before its own code. It says when this Appium itself has the port, as another
+ * one that the user started in the meantime would answer there just the same. When the app closes Appium's input, or dies, Appium
  * is asked to stop: it ends its sessions, and with them the xcodebuild that runs on an iPhone.
  * Whatever it started that is still there afterwards is ended too, and nothing else.
  */
@@ -26,11 +28,21 @@ const GUARD = `'use strict'
 if (!require('worker_threads').isMainThread) return
 const { execFileSync } = require('child_process')
 const { rmSync, writeFileSync } = require('fs')
+const { Server } = require('net')
 const { join } = require('path')
 const note = join(__dirname, 'stopping')
 const STOP_MS = 15000
 process.execArgv = []
 for (const stream of [process.stdout, process.stderr]) stream.on('error', () => {})
+
+const port = Number(process.argv[process.argv.indexOf('--port') + 1])
+const { listen } = Server.prototype
+Server.prototype.listen = function (...args) {
+  this.once('listening', () => {
+    if (this.address()?.port === port) process.stdout.write('${LISTENING}\\n')
+  })
+  return listen.apply(this, args)
+}
 
 const processes = () => {
   const found = new Map()
@@ -96,6 +108,8 @@ interface OwnServer {
   key: string
   /** Set for one run: see StartAppium */
   onlyDevice?: string
+  /** Whether it has the port, so that what answers there is this server */
+  listening: boolean
 }
 
 let own: OwnServer | null = null
@@ -162,8 +176,9 @@ export interface StartAppium {
 let queue: Promise<unknown> = Promise.resolve()
 
 /**
- * Makes sure this app's Appium answers. False when it doesn't start; throws when cancelled. One
- * at a time: a second caller waits, then finds the first one's.
+ * Makes sure this app's Appium answers. False when it doesn't start, also because another program
+ * has the port by now; throws when cancelled. One at a time: a second caller waits, then finds the
+ * first one's.
  */
 export function startAppium(options: StartAppium): Promise<boolean> {
   const work = queue.then(() => start(options))
@@ -200,7 +215,10 @@ async function start({
     const config = join(folder, 'config.json')
     await writeFile(guard, GUARD, { mode: 0o600 })
     await writeFile(config, '{}\n', { mode: 0o600 })
+    // The checks were before the device started, which can take minutes
+    const port = await appiumStatus()
     signal.throwIfAborted()
+    if (port !== 'free') return false
     const server = [install.main, 'server', '--address', APPIUM_HOST, '--port', `${appiumPort()}`]
     // By default it writes every request, and with it what the tests type
     server.push('--log-level', 'warn')
@@ -214,12 +232,14 @@ async function start({
       detached: process.platform !== 'win32',
       windowsHide: true
     })
-    const started = { child, key, onlyDevice }
+    const started: OwnServer = { child, key, onlyDevice, listening: false }
     own = started
     // Only the end is kept, in memory: Appium's log can hold what a test types
     let log = ''
     const keep = (chunk: Buffer): void => {
-      log = (log + chunk.toString()).slice(-LOG_TAIL)
+      log += chunk.toString()
+      if (log.includes(LISTENING)) started.listening = true
+      log = log.slice(-LOG_TAIL)
     }
     child.stdout.on('data', keep)
     child.stderr.on('data', keep)
@@ -235,7 +255,7 @@ async function start({
   const server = own
   const deadline = Date.now() + startMs
   while (own === server && Date.now() < deadline) {
-    if ((await appiumStatus()) === 'appium' && own === server) return true
+    if (server.listening && (await appiumStatus()) === 'appium' && own === server) return true
     try {
       await sleep(POLL_MS, undefined, { signal })
     } catch {

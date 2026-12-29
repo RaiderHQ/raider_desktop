@@ -101,7 +101,8 @@ const MobileNotReady: React.FC<{ notReady: NotReady }> = ({ notReady }) => {
           </button>
         )}
         {!unsure && missing.length > 0 && (
-          // For a project whose own code uses an Appium somewhere else, or a real phone
+          // For a project whose own code uses an Appium somewhere else, or that names a real phone.
+          // It still stops when the tests could run on a device nobody chose
           <button className={buttonClass} disabled={starting} onClick={() => start(true)}>
             {t('mobileRun.runAnyway')}
           </button>

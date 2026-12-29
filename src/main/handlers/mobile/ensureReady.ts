@@ -130,7 +130,7 @@ async function prepare(
   const { os, appiumAnswers, portTaken, node, install, hasDriver, device, tools } = found
   const named = forRun ? await deps.namedDevice(project, os) : 'exact'
   // The project's own setting comes before anything given to Appium, so it can't be put right here
-  if (named === 'anyPhone' && device) return { ready: false, error: 'anyPhone' }
+  if (named === 'anyPhone') return { ready: false, error: 'anyPhone' }
   // The device first: only then is it known what Appium calls it
   let udid: string | undefined
   if (device) {
@@ -157,7 +157,7 @@ async function prepare(
     const started = await deps.startAppium({ tools, node, install, folder, signal, onlyDevice })
     if (!started && !skip) return { ready: false, error: 'appiumFailed' }
     // The tests can still find an Appium there, and that one wasn't told which device
-    const unpinned = !started && onlyDevice && (await stopForOthers(tools, udid, signal, deps))
+    const unpinned = !started && open && (await stopForOthers(tools, udid, signal, deps))
     if (unpinned) return unpinned
   }
   return { ready: true, udid }
