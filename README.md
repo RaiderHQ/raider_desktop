@@ -64,7 +64,7 @@ The app contains native Windows code (it runs commands with `cd /d` instead of r
 #### Project Management
 
 - **Create new projects** — Name the project, say whether you are testing a website or a mobile app (iPhone, Android or both), pick a CI provider and add-ons, and an RSpec project with Selenium or Appium is generated for you. Needs ruby_raider 4.0 or newer
-- **Mobile (Appium) projects** — Open, configure and run them: pick a simulator or emulator found on your computer (or type a name), the OS version and the app file. A run first checks that Appium and the app file are there. Recording, importing, schedules, saved logins and parallel runs are for web projects only
+- **Mobile (Appium) projects** — Open, configure and run them: pick a simulator or emulator found on your computer (or type a name), the OS version and the app file. Overview lists what testing on a phone needs on your computer (Appium, Xcode or the Android tools and Java, the device, the app file) and what to do about anything missing. **Set up Appium** installs it for you in Raider's own folder, after asking; it needs Node.js 20.19 or newer. A run starts Appium and the simulator or emulator when they aren't running, and Raider stops the Appium it started when it quits. Recording, importing, schedules, saved logins and parallel runs are for web projects only
 - **Open existing projects** — Load any Ruby Raider project and browse its file tree
 
 #### Test Screen

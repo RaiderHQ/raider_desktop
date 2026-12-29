@@ -46,7 +46,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         {/* Body */}
         <div className="px-6 py-4">
           {subject && <p className="font-medium text-neutral-dark mb-2 break-words">{subject}</p>}
-          <p className="text-neutral-dk">{message}</p>
+          <p className="text-neutral-dk break-words">{message}</p>
         </div>
 
         {/* Footer */}

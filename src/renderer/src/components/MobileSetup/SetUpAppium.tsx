@@ -19,7 +19,7 @@ interface SetUpAppiumProps {
  * progress with Cancel. Without Node.js only the link to get it.
  */
 const SetUpAppium: React.FC<SetUpAppiumProps> = ({ projectPath, checks }) => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const setup = useMobileStore((s) => s.setup)
   const error = useMobileStore((s) => s.setupError)
   const running = useRunStore((s) => s.isActive || s.isStarting)
@@ -73,7 +73,9 @@ const SetUpAppium: React.FC<SetUpAppiumProps> = ({ projectPath, checks }) => {
         <ConfirmationModal
           title={t('mobileSetup.confirm.title')}
           message={t('mobileSetup.confirm.message', {
-            packages: asking.packages.map(({ name, version }) => `${name} ${version}`).join(', '),
+            packages: new Intl.ListFormat(i18n.language).format(
+              asking.packages.map(({ name, version }) => `${name} ${version}`)
+            ),
             source: asking.source,
             size: asking.sizeMb,
             folder: asking.folder,

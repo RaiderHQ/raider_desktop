@@ -190,7 +190,7 @@ async function openProject(
 
 async function setUp(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Set up Appium' }).click()
-  await expect(page.getByText(/appium 3\.9\.1, .* from registry\.npmjs\.org/)).toBeVisible()
+  await expect(page.getByText(/appium 3\.9\.1 and .* from registry\.npmjs\.org/)).toBeVisible()
   await page.getByRole('button', { name: 'Download and set up' }).click()
 }
 

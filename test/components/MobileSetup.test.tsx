@@ -20,7 +20,7 @@ const translate = (key: string, options: Record<string, unknown> = {}): string =
   return value.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name] ?? ''))
 }
 vi.mock('react-i18next', () => ({
-  useTranslation: (): { t: typeof translate } => ({ t: translate })
+  useTranslation: (): object => ({ t: translate, i18n: { language: 'en' } })
 }))
 vi.mock('i18next', () => ({ default: { t: (key: string): string => key } }))
 

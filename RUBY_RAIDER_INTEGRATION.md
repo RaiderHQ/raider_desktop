@@ -426,7 +426,11 @@ helper_path: 'custom/helpers'
 
 `config/config.yml` holds `platform` and `video`.
 
-Appium capabilities are stored separately in `config/capabilities.yml`. The desktop edits `deviceName`, `platformVersion` and `app` there itself (`src/main/handlers/mobile/capabilitiesFile.ts`), one line at a time so that comments and order stay, and the `platform` line of `config/config.yml` for a cross-platform project. `raider u platform` is not used. Before a run, main checks that Appium answers on `127.0.0.1:4723` and that the app file exists (`src/main/handlers/mobile/checkMobileReady.ts`); with `TEST_ENV=browserstack` it checks nothing.
+Appium capabilities are stored separately in `config/capabilities.yml`. The desktop edits `deviceName`, `platformVersion` and `app` there itself (`src/main/handlers/mobile/capabilitiesFile.ts`), one line at a time so that comments and order stay, and the `platform` line of `config/config.yml` for a cross-platform project. `raider u platform` is not used. Before a run, main checks what the run needs on this computer (`src/main/handlers/mobile/checkMobileReady.ts`); with `TEST_ENV=browserstack` it checks and starts nothing.
+
+`ensureReady(project)` (`src/main/handlers/mobile/ensureReady.ts`) does those checks and then starts what isn't running: Appium on `127.0.0.1:4723`, where generated projects connect, and the simulator or emulator the project names. The names in the project are only compared with this computer's own device list; what is started is always an id from that list. An Appium that already answers is used as it is and never stopped. The app's own one is stopped on quit, and by its guard script (`appiumServer.ts`) when the app dies. Simulators and emulators stay on.
+
+Set up Appium (`setupAppium.ts`) installs fixed versions of Appium and the drivers the project needs into `<userData>/appium` with npm and `--ignore-scripts`. To move to other versions, change them there together and measure `SIZE_MB` again.
 
 ---
 
