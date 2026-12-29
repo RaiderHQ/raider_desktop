@@ -973,7 +973,10 @@ describe('TestPage after a failed run', () => {
       }
     })
 
-    it('leaves the older failure out while it runs, and when it could not run', async () => {
+    it.each(['appium', 'selenium'])(
+      'leaves the older failure out while it runs, or could not run, on a phone only (%s)',
+      async (automation) => {
+        useProjectStore.setState({ layout: { automation, recordable: true } as never })
       await showFailed()
       const run = {
         runId: 'r9',
@@ -987,12 +990,13 @@ describe('TestPage after a failed run', () => {
         finished: null
       } as unknown as RunView
       act(() => useRunStore.setState({ run, origin: here }))
-      expect(screen.queryByTestId('failed-step-panel')).toBeNull()
+      expect(!!screen.queryByTestId('failed-step-panel')).toBe(automation === 'selenium')
       const counts = { total: 0, passed: 0, failed: 0, quarantined: 0, pending: 0, skipped: 0 }
       const finished = { status: 'errored', counts, exitCode: 1, finishedAt: run.startedAt }
       act(() => useRunStore.setState({ run: { ...run, finished } as RunView }))
-      expect(screen.queryByTestId('failed-step-panel')).toBeNull()
-    })
+      expect(!!screen.queryByTestId('failed-step-panel')).toBe(automation === 'selenium')
+      }
+    )
   })
 
   it('shows no panel when the last run passed', async () => {
