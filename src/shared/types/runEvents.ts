@@ -1,4 +1,5 @@
 import type { MobileCheck, PrepareError } from './mobile'
+import type { PackagesQuestion } from './packages'
 
 /**
  * Live test-run contract between the main-process runner and the renderer.
@@ -57,7 +58,8 @@ export interface RunDefaults {
   maxWorkers: number
 }
 
-export type RunFinishedStatus = 'passed' | 'failed' | 'errored' | 'cancelled'
+/** `needsPackages`: nothing ran, because packages are missing and nobody has said yes to installing them */
+export type RunFinishedStatus = 'passed' | 'failed' | 'errored' | 'cancelled' | 'needsPackages'
 
 export interface RunCounts {
   total: number
@@ -81,7 +83,7 @@ export type RunEvent =
   | {
       type: 'run:phase'
       runId: string
-      /** installing only when gems are missing; booting after spawn; running on the first run:planned. */
+      /** installing only after a yes to it; booting after spawn; running on the first run:planned. */
       phase: RunPhase
     }
   | {
@@ -133,6 +135,8 @@ export type RunEvent =
       counts: RunCounts
       /** True when retained output passed the ~2 MB cap and the oldest chunks were trimmed. */
       truncated?: boolean
+      /** With `needsPackages`: what to ask before installRunPackages */
+      packages?: PackagesQuestion
     }
 
 /**
@@ -140,6 +144,7 @@ export type RunEvent =
  * .raider/schedules/running.json (`name` when it is a valid schedule name).
  * `runningWriteFailed`: running.json could not be written, so the run did not start.
  * `mobileNotReady`: a mobile project lacks something a run needs; `checks` says what.
+ * `packagesAsked`: a yes to a question that is no longer the open one.
  * `mobileNotStarted`: Appium or the phone could not be started, or the user cancelled. Else a message.
  */
 export type StartRunResult =
@@ -151,6 +156,7 @@ export type StartRunResult =
   | { error: 'mobileNotStarted'; reason: PrepareError; devices?: string[] }
   /** A phone is being recorded */
   | { error: 'recording' }
+  | { error: 'packagesAsked' }
   | { error: 'busy' | string }
 
 export interface ActiveRun {
@@ -166,6 +172,11 @@ export interface ActiveRun {
 export interface RunApi {
   /** Returns { error: 'busy' } while any run is active. */
   startRun: (request: RunRequest) => Promise<StartRunResult>
+  /**
+   * The yes to a `needsPackages` run's question, by its id: installs exactly what was asked
+   * about, then runs the same tests. Main asks again if that has changed since.
+   */
+  installRunPackages: (questionId: string) => Promise<StartRunResult>
   cancelRun: (runId: string) => Promise<void>
   getActiveRun: () => Promise<ActiveRun | null>
   getRunDefaults: () => Promise<RunDefaults>

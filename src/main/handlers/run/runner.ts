@@ -17,7 +17,7 @@ import { NOT_CHECKED } from '../mobile/checkMobileReady'
 import { endRunAppium } from '../mobile/appiumServer'
 import { ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
 import { isPhoneRecording } from '../mobile/recorder/active'
-import checkBundle from '../ruby/checkBundle'
+import { checkPackages, type PackagesCheck } from '../ruby/checkPackages'
 import bundleInstall from '../ruby/bundleInstall'
 import { pushToLongship } from '../longship/pushToLongship'
 import { buildShellCommand } from '../../utils/shellCommand'
@@ -39,12 +39,13 @@ export interface RunnerDeps {
   spawnCommand(cmd: string, cwd: string, env: NodeJS.ProcessEnv): ChildProcess
   /** Each run's events go to <tempRoot>/<runId>. */
   tempRoot: string
-  /** Makes sure the project's gems are installed; calls onInstalling only when some are missing. */
-  ensureBundle(
+  /** Whether the project's packages are all there; installs nothing */
+  checkPackages(projectPath: string, rubyCommand: string): Promise<PackagesCheck>
+  /** Installs them. Only launch calls it, and only with a yes to what the check found */
+  installPackages(
     projectPath: string,
-    rubyCommand: string,
-    onInstalling: () => void
-  ): Promise<{ ok: boolean; error?: string }>
+    rubyCommand: string
+  ): Promise<{ success: boolean; error?: string }>
   /** Checks a mobile project, and starts Appium and its device when they aren't running. */
   prepareMobile(projectPath: string, options: PrepareOptions): Promise<PrepareResult>
   /** After a mobile run, or when it didn't start after all */
@@ -82,6 +83,11 @@ let current: Active | null = null
 /** Set synchronously while a start is validating, so a second call can't slip in. */
 let starting = false
 let lastRunDir: string | null = null
+/**
+ * What the last run asked before installing: the run to start after a yes, and the check's
+ * key, which is what the yes is for. Any later run drops it.
+ */
+let question: { id: string; key: string; projectPath: string; request: RunRequest } | null = null
 
 function defaultDeps(): RunnerDeps {
   return {
@@ -92,16 +98,8 @@ function defaultDeps(): RunnerDeps {
     spawnCommand: (cmd, cwd, env) =>
       spawn(cmd, { shell: true, cwd, env, detached: process.platform !== 'win32' }),
     tempRoot: path.join(app.getPath('temp'), 'raider-runs'),
-    ensureBundle: async (
-      projectPath,
-      rubyCommand,
-      onInstalling
-    ): Promise<{ ok: boolean; error?: string }> => {
-      if ((await checkBundle(projectPath, rubyCommand)).success) return { ok: true }
-      onInstalling()
-      const installed = await bundleInstall(projectPath, rubyCommand)
-      return installed.success ? { ok: true } : { ok: false, error: installed.error }
-    },
+    checkPackages,
+    installPackages: bundleInstall,
     prepareMobile: (projectPath, options) => ensureReady(projectPath, { ...options, forRun: true }),
     endMobile: endRunAppium,
     graceMs: 10_000
@@ -267,6 +265,30 @@ export async function startRun(
   overrides: Partial<RunnerDeps> = {},
   expectedProject?: string
 ): Promise<StartRunResult> {
+  return begin(request, overrides, expectedProject)
+}
+
+/**
+ * The yes to the question of a run that ended for want of packages: runs the same tests
+ * again, and this time what was asked about may be installed. Nothing else in the app gives
+ * a run that permission. If the packages or the folder changed since, that run asks again.
+ */
+export async function installRunPackages(
+  questionId: unknown,
+  overrides: Partial<RunnerDeps> = {}
+): Promise<StartRunResult> {
+  const asked = question
+  if (!asked || asked.id !== questionId) return { error: 'packagesAsked' }
+  return begin(asked.request, overrides, asked.projectPath, asked.key)
+}
+
+/** `allowed`: the key of the missing packages that may be installed; without one, none may. */
+async function begin(
+  request: RunRequest,
+  overrides: Partial<RunnerDeps>,
+  expectedProject?: string,
+  allowed?: string
+): Promise<StartRunResult> {
   if (isRunActive()) return { error: 'busy' }
   // The phone does one thing at a time
   if (isPhoneRecording()) return { error: 'recording' }
@@ -360,12 +382,15 @@ export async function startRun(
       release
     }
     current = active
+    question = null
     session.start()
     void launch(active, deps, {
       projectPath,
       command,
       workers,
       liveEvents,
+      request: valid,
+      allowed,
       rubyCommand: valid.rubyCommand,
       loginState: valid.loginState,
       headed: valid.headed
@@ -391,6 +416,8 @@ async function launch(
     command: string
     workers: number
     liveEvents: boolean
+    request: RunRequest
+    allowed?: string
     rubyCommand: string
     loginState?: RunRequest['loginState']
     headed?: boolean
@@ -408,13 +435,37 @@ async function launch(
   }
 
   try {
-    const bundle = await deps.ensureBundle(run.projectPath, run.rubyCommand, () =>
-      session.phase('installing')
-    )
+    const packages = await deps.checkPackages(run.projectPath, run.rubyCommand)
     if (active.cancelled) return finishEarly(null)
-    if (!bundle.ok) {
-      session.output('stderr', `Failed to install gems: ${bundle.error ?? 'unknown error'}\n`)
+    if (packages.state === 'failed') {
+      session.output(
+        'stderr',
+        `Raider couldn't check this project's packages: ${packages.error}\n`
+      )
       return finishEarly(null)
+    }
+    if (packages.state === 'missing') {
+      const { key, ...missing } = packages.missing
+      if (run.allowed !== key) {
+        const id = randomUUID()
+        question = { id, key, projectPath: run.projectPath, request: run.request }
+        try {
+          session.finishNeedingPackages({ id, ...missing })
+        } finally {
+          settle(active)
+        }
+        return
+      }
+      session.phase('installing')
+      const installed = await deps.installPackages(run.projectPath, run.rubyCommand)
+      if (active.cancelled) return finishEarly(null)
+      if (!installed.success) {
+        session.output(
+          'stderr',
+          `Raider couldn't install the packages: ${installed.error ?? 'unknown error'}\n`
+        )
+        return finishEarly(null)
+      }
     }
     // An install may have written the Gemfile.lock; run:started keeps the first read
     // (it went out before the install), but the run.json fallback decision uses this one

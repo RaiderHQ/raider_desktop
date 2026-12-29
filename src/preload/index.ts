@@ -405,6 +405,8 @@ const api = {
   // --- Live test runs (RunApi) ---
   startRun: async (request: RunRequest): Promise<StartRunResult> =>
     ipcRenderer.invoke('start-run', request),
+  installRunPackages: async (questionId: string): Promise<StartRunResult> =>
+    ipcRenderer.invoke('install-run-packages', questionId),
   cancelRun: async (runId: string): Promise<void> => ipcRenderer.invoke('cancel-run', runId),
   getActiveRun: async (): Promise<ActiveRun | null> => ipcRenderer.invoke('get-active-run'),
   getRunDefaults: async (): Promise<RunDefaults> => ipcRenderer.invoke('get-run-defaults'),

@@ -193,6 +193,7 @@ describe('IPC Contract', () => {
 
     // Live test runs (RunApi)
     'startRun',
+    'installRunPackages',
     'cancelRun',
     'getActiveRun',
     'getRunDefaults',
