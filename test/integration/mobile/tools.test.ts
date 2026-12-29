@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, rm, symlink } from 'fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import {
@@ -11,8 +11,10 @@ import {
   nodeIsUsable,
   programFolders,
   readShellVariables,
+  systemProgram,
   xcodeProblem
 } from '../../../src/main/handlers/mobile/tools'
+import { appiumPort } from '../../../src/main/handlers/mobile/appiumStatus'
 import { fakeTools, installed, program } from './fakePrograms'
 
 let home: string
@@ -145,13 +147,74 @@ describe('Java, Xcode and the environment', () => {
     expect(env).not.toHaveProperty('ELECTRON_RUN_AS_NODE')
   })
 
-  it("takes only its own variables from the login shell, past the profile's own text", async () => {
-    const run = vi.fn(
-      async () =>
-        'Welcome! JAVA_HOME=/no\n_RAIDER_ENV_\nANDROID_HOME=/sdk=1\nTOKEN=x\n_RAIDER_ENV_\nbye'
+})
+
+describe("the login shell's variables", () => {
+  const shell = async (body: string): Promise<string> => {
+    const path = await program(join(home, 'shell'))
+    await writeFile(path, `#!/bin/sh\n${body}`)
+    return path
+  }
+
+  it("takes only its own, past the profile's own text", async () => {
+    const path = await shell(
+      'echo "Welcome! JAVA_HOME=/no"; ANDROID_HOME=/sdk=1; TOKEN=x; export ANDROID_HOME TOKEN; unset JAVA_HOME ANDROID_SDK_ROOT APPIUM_HOME; eval "$2"; echo bye'
     )
-    expect(await readShellVariables(run, '/bin/zsh')).toEqual({ ANDROID_HOME: '/sdk=1' })
-    expect(run.mock.calls[0].slice(0, 1)).toEqual(['/bin/zsh'])
-    expect(await readShellVariables(async () => Promise.reject(new Error('no')), 'x')).toEqual({})
+    expect(await readShellVariables(path)).toEqual({ ANDROID_HOME: '/sdk=1' })
+    expect(await readShellVariables(join(home, 'missing'))).toEqual({})
+  })
+
+  it('gives a profile that asks something no input to wait for', async () => {
+    const path = await shell('read answer; ANDROID_HOME=/asked; export ANDROID_HOME; eval "$2"')
+    expect((await readShellVariables(path, 5000)).ANDROID_HOME).toBe('/asked')
+  })
+
+  it('goes on without a shell that hangs, and ends it with what it started', async () => {
+    const path = await shell(
+      `trap '' TERM; /bin/sleep 300 & echo $! > ${join(home, 'pid')}; while :; do /bin/sleep 1; done`
+    )
+    const started = Date.now()
+    expect(await readShellVariables(path, 2000)).toEqual({})
+    expect(Date.now() - started).toBeLessThan(4000)
+    const pid = Number(await readFile(join(home, 'pid'), 'utf-8'))
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow())
+  })
+
+  it('does not wait for a program the profile left behind', async () => {
+    const path = await shell('/bin/sleep 5 & eval "$2"')
+    const started = Date.now()
+    await readShellVariables(path, 4000)
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+})
+
+describe('running a tool', () => {
+  it('has a time limit of its own', async () => {
+    vi.resetModules()
+    const execFile = vi.fn((_file, _args, options, callback) => callback(null, options.timeout))
+    vi.doMock('child_process', () => ({ execFile, spawn: vi.fn() }))
+    const { deviceTools } = await import('../../../src/main/handlers/mobile/tools')
+    const { run } = await deviceTools({ env: {} })
+    expect(await run('x', [])).toBe(30_000)
+    expect(await run('x', [], { timeoutMs: 5 })).toBe(5)
+    vi.doUnmock('child_process')
+  })
+})
+
+describe('the stand-ins for the end-to-end tests', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    Reflect.deleteProperty(process, 'defaultApp')
+  })
+
+  it('count only in test mode and never in a packaged app', async () => {
+    vi.stubEnv('RAIDER_TEST_TOOLS', '/stubs')
+    vi.stubEnv('RAIDER_TEST_APPIUM_PORT', '5000')
+    vi.stubEnv('NODE_ENV', 'test')
+    expect([systemProgram('open'), appiumPort()]).toEqual(['/usr/bin/open', 4723])
+    process.defaultApp = true
+    expect([systemProgram('open'), appiumPort()]).toEqual(['/stubs/open', 5000])
+    vi.stubEnv('NODE_ENV', 'production')
+    expect([systemProgram('open'), appiumPort()]).toEqual(['/usr/bin/open', 4723])
   })
 })

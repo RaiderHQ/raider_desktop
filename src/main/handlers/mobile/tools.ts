@@ -2,7 +2,7 @@
 // terminal's PATH is not enough: fix-path repairs it at startup (as for Ruby), and the usual
 // install folders are looked in as well. Nothing here comes from a project or the renderer.
 
-import { execFile } from 'child_process'
+import { execFile, spawn } from 'child_process'
 import { constants } from 'fs'
 import { access, readdir, readFile, realpath } from 'fs/promises'
 import { homedir } from 'os'
@@ -42,15 +42,53 @@ const SHELL_VARIABLES = [
   'APPIUM_HOME'
 ]
 
-/** Those variables from the user's login shell, which an app started from Finder doesn't get */
-export async function readShellVariables(
-  run: RunTool,
-  shell = process.env.SHELL || '/bin/zsh'
+const MARKER = '_RAIDER_ENV_'
+
+/**
+ * Those variables from the user's login shell, which an app started from Finder doesn't get.
+ * A profile can wait for an answer, hang, or leave a program behind that keeps the output open:
+ * the shell gets no input, and after `timeoutMs` it is killed and this goes on without it.
+ */
+export function readShellVariables(
+  shell = process.env.SHELL || '/bin/zsh',
+  timeoutMs = 10_000
 ): Promise<NodeJS.ProcessEnv> {
-  // Between markers, since a profile can print text of its own
-  const command = 'echo _RAIDER_ENV_; /usr/bin/env; echo _RAIDER_ENV_'
-  const output = await run(shell, ['-ilc', command], { timeoutMs: 10_000 }).catch(() => '')
-  const lines = (output.split('_RAIDER_ENV_')[1] ?? '').split('\n')
+  return new Promise((resolve) => {
+    // Between markers, since a profile can print text of its own
+    const command = `echo ${MARKER}; /usr/bin/env; echo ${MARKER}`
+    const child = spawn(shell, ['-ilc', command], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      // Its own group, so that what the profile started can be ended with it
+      detached: true
+    })
+    let output = ''
+    const finish = (): void => {
+      clearTimeout(timer)
+      child.stdout.destroy()
+      child.unref()
+      resolve(pickVariables(output.split(MARKER)[1] ?? ''))
+    }
+    const timer = setTimeout(() => {
+      try {
+        // Interactive shells ignore SIGTERM
+        process.kill(-child.pid!, 'SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
+      finish()
+    }, timeoutMs)
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk: string) => {
+      output += chunk
+      if (output.split(MARKER).length > 2) finish()
+    })
+    child.on('error', finish)
+    child.on('exit', () => setTimeout(finish, 100))
+  })
+}
+
+function pickVariables(text: string): NodeJS.ProcessEnv {
+  const lines = text.split('\n')
   return Object.fromEntries(
     SHELL_VARIABLES.flatMap((name) => {
       const line = lines.find((entry) => entry.startsWith(`${name}=`))
@@ -67,7 +105,7 @@ export async function deviceTools(overrides: Partial<DeviceTools> = {}): Promise
   let env = overrides.env
   if (!env) {
     const fromShell = process.platform !== 'win32' && !testTools()
-    shellVariables ??= fromShell ? readShellVariables(runTool) : Promise.resolve({})
+    shellVariables ??= fromShell ? readShellVariables() : Promise.resolve({})
     env = { ...(await shellVariables), ...process.env }
   }
   return {
