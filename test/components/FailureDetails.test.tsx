@@ -2,6 +2,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { vi } from 'vitest'
 import FailureDetails from '@components/FailureDetails'
+import { mayBeShown } from '@shared/foundText'
 
 const navigate = vi.fn()
 vi.mock('react-router', () => ({ useNavigate: (): typeof navigate => navigate }))
@@ -12,7 +13,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 const failure = {
-  message: 'expected true',
+  message: mayBeShown('expected true'),
   exceptionClass: 'RSpec::Expectations::ExpectationNotMetError',
   appFrame: 'spec/a_spec.rb:12:in `block (2 levels)`',
   backtrace: [
@@ -64,13 +65,20 @@ describe('FailureDetails', () => {
     expect(screen.queryByRole('button', { name: 'spec/a_spec.rb:12' })).toBeNull()
   })
 
+  it('says that the message is hidden when it could hold a password', () => {
+    render(<FailureDetails failure={{ ...failure, message: null }} projectPath="/p" />)
+    expect(screen.getByText('failedStep.messageHidden')).toBeInTheDocument()
+  })
+
   it('shows duration and browser next to the location', () => {
     render(<FailureDetails failure={failure} projectPath="/p" durationMs={420} browser="chrome" />)
     expect(screen.getByTestId('failure-location-row')).toHaveTextContent('· 420 ms · chrome')
   })
 
   it('omits location and trace toggle without app_frame and backtrace', () => {
-    render(<FailureDetails failure={{ message: 'm', backtrace: [] }} projectPath="/p" />)
+    render(
+      <FailureDetails failure={{ message: mayBeShown('m'), backtrace: [] }} projectPath="/p" />
+    )
     expect(screen.getByText('m')).toBeInTheDocument()
     expect(screen.queryByTestId('failure-location')).toBeNull()
     expect(screen.queryByTestId('stack-trace-toggle')).toBeNull()

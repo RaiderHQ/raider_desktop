@@ -223,6 +223,8 @@ const CommandBlock: React.FC<CommandBlockProps> = ({
     // Friendly view
     const { key, values } = describeStep(step)
     const found = 'element' in step ? foundBy(step.element) : null
+    const onPhone = 'element' in step && !!step.element?.os
+    const weakText = t(onPhone ? 'recorder.foundBy.weakMobile' : 'recorder.foundBy.weak')
     return (
       <span className="text-neutral-dark">
         {t(key, values)}
@@ -230,12 +232,12 @@ const CommandBlock: React.FC<CommandBlockProps> = ({
           <span className="flex items-center gap-1 text-xs text-neutral-md">
             <span data-testid="step-found-by">{t(found.key, found.values)}</span>
             {found.weak && (
-              <Tooltip content={t('tooltips.steps.weakLocator')} position="top">
+              <Tooltip content={weakText} position="top">
                 <span
                   data-testid="step-weak-locator"
                   role="img"
-                  title={t('recorder.foundBy.weak')}
-                  aria-label={t('recorder.foundBy.weak')}
+                  title={weakText}
+                  aria-label={weakText}
                   className="inline-flex"
                 >
                   <Icon name="warning" size={12} color="currentColor" />

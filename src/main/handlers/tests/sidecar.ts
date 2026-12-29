@@ -238,6 +238,10 @@ export async function readSidecar(projectPath: string, fileRel: string): Promise
   // Invalid tag entries are dropped one by one; a sidecar left with none has no tags
   const { tags: storedTags, ...rest } = parsed
   const tags = normalizeTags(storedTags)
+  // A bad note that a field is no password is dropped: without one, what is in it isn't shown
+  for (const step of parsed.steps) {
+    if ('plainField' in step && typeof step.plainField !== 'string') delete step.plainField
+  }
   // Secret steps saved before names were stored are named once here; the next save keeps them
   return { ...rest, steps: withSecretNames(parsed.steps), ...(tags.length > 0 && { tags }) }
 }

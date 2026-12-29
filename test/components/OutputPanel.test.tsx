@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import OutputPanel from '@components/OutputPanel'
 import '@testing-library/jest-dom'
+import type { Step } from '@shared/types/step'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key })
@@ -32,6 +33,34 @@ describe('OutputPanel', () => {
     expect(screen.getByText(/fails here: FAILED/)).toBeInTheDocument()
     expect(screen.getByText(/expected true/)).toBeInTheDocument()
     expect(screen.getByText(/2 examples, 1 failure/)).toBeInTheDocument()
+  })
+
+  it('shows nothing that could be a password', () => {
+    const typed = { id: 't', kind: 'type', element: { strategy: 'id', value: 'p' }, text: '' }
+    const message = 'expected the block to have value "x", last seen "hunter2" after 1.0s'
+    const compared = '\nexpected: "x"\n     got: "hunter3"\n'
+    const output = JSON.stringify({
+      summary: {},
+      examples: [message, compared].map((text) => ({
+        description: 'a',
+        status: 'failed',
+        exception: { message: text }
+      }))
+    })
+    const secret = [{ ...typed, secret: true } as Step]
+    for (const shown of [output, message]) {
+      const { container, unmount } = render(<OutputPanel output={shown} steps={secret} />)
+      expect(container.textContent).toContain('"x"')
+      expect(container.textContent).not.toContain('hunter')
+      unmount()
+    }
+  })
+
+  it('shows nothing that could be a password in JSON without examples either', () => {
+    const message = 'expected the block to have value "x", last seen "hunter2" after 1.0s'
+    const { container } = render(<OutputPanel output={JSON.stringify({ message })} />)
+    expect(container.textContent).toContain('last seen run.hiddenValue after 1.0s')
+    expect(container.textContent).not.toContain('hunter')
   })
 
   it('renders pretty-printed JSON when it has no summary field', () => {

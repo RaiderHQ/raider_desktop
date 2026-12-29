@@ -9,6 +9,8 @@ import type { ProjectCreationOptions } from '@shared/types/projectCreationTypes'
 import { isValidProjectName } from '@shared/projectName'
 import { safeLog, safeError } from '../../utils/safeLog'
 
+const AUTOMATIONS = ['selenium', 'ios', 'android', 'cross_platform']
+
 /** Anything at all at the path: a folder, a file, or a symlink (dangling or not). */
 function entryExists(target: string): boolean {
   try {
@@ -58,9 +60,9 @@ const handler = async (
         'Invalid projectName: Use letters, numbers, underscores and hyphens, starting with a letter or number'
       )
     }
-    // The desktop creates web projects only; mobile (Appium) is not supported in this version
-    if (automation !== 'selenium') {
-      throw new Error("Invalid automation: Only 'selenium' is supported")
+    // Goes into the command as it is, so only the values the app itself sends are let through
+    if (!AUTOMATIONS.includes(automation)) {
+      throw new Error(`Invalid automation: Must be one of ${AUTOMATIONS.join(', ')}`)
     }
     if (typeof rubyCommand !== 'string' || rubyCommand.trim() === '') {
       throw new Error('Invalid rubyCommand: A command to set the Ruby environment is required.')
@@ -76,14 +78,16 @@ const handler = async (
         error: `A folder named "${projectName}" already exists in ${normalizedFolderPath}.`
       }
     }
-    let raiderCommand = `raider new ${quoteShellArg(projectName)} -p framework:rspec automation:selenium`
+    let raiderCommand = `raider new ${quoteShellArg(projectName)} -p framework:rspec automation:${automation}`
+    const isMobile = automation !== 'selenium'
 
     // github is ruby_raider's default so nothing is passed for it
-    if (options?.ci === 'azure') raiderCommand += ' ci:azure'
+    // Azure Pipelines and accessibility checks are for websites only
+    if (options?.ci === 'azure' && !isMobile) raiderCommand += ' ci:azure'
 
     if (options?.examples === false) raiderCommand += ' examples:false'
 
-    if (options?.accessibility) raiderCommand += ' --accessibility'
+    if (options?.accessibility && !isMobile) raiderCommand += ' --accessibility'
 
     // Extract the Ruby version from rubyCommand (e.g. "eval ... && rbenv shell 3.4.1 && ruby")
     // so buildShellCommand can pin RBENV_VERSION. This ensures raider is found even in

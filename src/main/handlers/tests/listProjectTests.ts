@@ -3,6 +3,8 @@ import { posix } from 'path'
 import { isRaiderFile, markCodeOwned } from './recordedTests'
 import { assertRealInside, isSafeRelPath, listSidecars, resolveInside } from './sidecar'
 import { findDescribeLine, tagsFromDescribeLine } from '../../../shared/tags'
+import { testOs } from '../../../shared/types/step'
+import { readDeviceSettings } from '../mobile/deviceFiles'
 import { safeError } from '../../utils/safeLog'
 import type { ProjectLayout } from '../../../shared/types/projectLayout'
 import type { ProjectTestEntry, Sidecar } from '../../../shared/types/projectTest'
@@ -94,7 +96,8 @@ export async function recordedOwnership(
 async function entryFor(
   projectPath: string,
   file: string,
-  sidecar: Sidecar | null
+  sidecar: Sidecar | null,
+  showOs: boolean
 ): Promise<ProjectTestEntry> {
   try {
     if (!sidecar) {
@@ -102,6 +105,7 @@ async function entryFor(
       return { file, name: fallbackName(content, file), ownership: 'code', tags: fileTags(content) }
     }
     const owned = await recordedOwnership(projectPath, sidecar)
+    const os = showOs && testOs(sidecar.steps)
     return {
       file,
       name: sidecar.name,
@@ -111,7 +115,8 @@ async function entryFor(
       tags:
         owned.ownership === 'recorded'
           ? (sidecar.tags ?? [])
-          : fileTags(await readSpec(projectPath, file))
+          : fileTags(await readSpec(projectPath, file)),
+      ...(os && { os })
     }
   } catch (error) {
     safeError(`Could not read ${file}:`, error)
@@ -131,12 +136,17 @@ export async function listProjectTests(
   const files = new Set<string>(await specFilesUnder(projectPath, layout.specPath))
   for (const file of sidecars.keys()) files.add(file)
 
+  // Which phone a test is for says something only where there is a choice
+  const showOs =
+    layout.automation === 'appium' &&
+    (await readDeviceSettings(projectPath))?.platform === 'cross_platform'
+
   const queue = [...files]
   const entries: ProjectTestEntry[] = []
   const worker = async (): Promise<void> => {
     for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
       try {
-        entries.push(await entryFor(projectPath, file, sidecars.get(file) ?? null))
+        entries.push(await entryFor(projectPath, file, sidecars.get(file) ?? null, showOs))
       } catch (error) {
         safeError(`Could not list ${file}:`, error)
         entries.push({ file, name: posix.basename(file), ownership: 'code', tags: [] })

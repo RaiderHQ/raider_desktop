@@ -42,7 +42,11 @@ const EditValueForm: React.FC<EditValueFormProps> = ({
     >
       {step.kind === 'assert' && actualValue !== undefined && (
         <div className="flex items-center gap-2 text-sm text-neutral-dark">
-          <span>{t('failedStep.pageShowed', { actual: actualValue })}</span>
+          <span>
+            {t(step.element?.os ? 'failedStep.appShowed' : 'failedStep.pageShowed', {
+              actual: actualValue
+            })}
+          </span>
           <Tooltip content={t('tooltips.failedStep.useThis')} position="bottom">
             <button
               type="button"

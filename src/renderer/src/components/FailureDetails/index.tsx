@@ -4,11 +4,11 @@ import { useNavigate } from 'react-router'
 import { MessageContent } from '@components/TestResultCard/MessageContent'
 import { foldFrames, parseFrame } from '@foundation/stackFrames'
 import { resolveEditorTarget, type EditorTarget } from '@foundation/openInEditor'
-import type { FailureInfo } from '@foundation/Types/testResult'
 import { imageDataUrl } from '@foundation/imageDataUrl'
+import type { ShownFailure } from '../../hooks/useFailedStep'
 
 interface FailureDetailsProps {
-  failure: FailureInfo
+  failure: ShownFailure
   screenshot?: string
   durationMs?: number
   browser?: string
@@ -104,7 +104,7 @@ const FailureDetails: React.FC<FailureDetailsProps> = ({
       {failure.exceptionClass && (
         <p className="text-xs font-semibold text-red-600 break-all">{failure.exceptionClass}</p>
       )}
-      <MessageContent message={failure.message} />
+      <MessageContent message={failure.message ?? t('failedStep.messageHidden')} />
       {appFrame && (
         <p data-testid="failure-location-row" className="mt-2 text-xs text-neutral-md">
           {t('testResults.failedAt')}{' '}

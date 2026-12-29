@@ -70,7 +70,7 @@ raider new "PROJECT_NAME" -p framework:FRAMEWORK automation:AUTOMATION [flags]
 | ------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | framework     | `rspec` (4.0 removed `cucumber`)   | `-p framework:VALUE`                                                                                   |
 | automation    | `selenium` (4.0 removed `watir`)   | `-p automation:VALUE`                                                                                  |
-| mobile        | `ios`, `android`, `cross_platform` | `-p automation:VALUE` (overrides automation; the desktop never sends it: it creates web projects only) |
+| mobile        | `ios`, `android`, `cross_platform` | `-p automation:VALUE` (a mobile project's automation; sent for Mobile app on the New project page)     |
 | ci            | `github` (default), `azure`        | `-p ci:VALUE`                                                                                          |
 | accessibility | boolean                            | `--accessibility`                                                                                      |
 
@@ -84,7 +84,7 @@ raider new "my_project" -p framework:rspec automation:selenium --accessibility
 
 - `--accessibility` only works when `-p` (parameters hash) is provided. Without `-p`, the gem enters interactive TTY mode and ignores other flags.
 - With `-p`, the gem does not run `bundle install`. Only the interactive menu path (`MenuGenerator#set_up_framework`) runs `cd PROJECT_NAME && gem install bundler && bundle install`. The desktop should verify the project directory exists after the command completes.
-- `accessibility` is only supported for web projects (selenium). It is silently ignored for mobile.
+- `accessibility` is only supported for web projects (selenium). It is silently ignored for mobile. The desktop sends neither it nor `ci` for a mobile project.
 - Invalid `framework`, `automation` or `ci` values make the gem exit non-zero with an error listing the allowed values.
 
 **Verify success:**
@@ -426,7 +426,26 @@ helper_path: 'custom/helpers'
 
 `config/config.yml` holds `platform` and `video`.
 
-Appium capabilities are stored separately in `config/capabilities.yml`. The desktop does not read or write it: mobile (Appium) projects are not supported in this version, and opening one shows a not-supported message.
+Appium capabilities are stored separately in `config/capabilities.yml`. The desktop edits `deviceName`, `platformVersion` and `app` there itself (`src/main/handlers/mobile/capabilitiesFile.ts`), one line at a time so that comments and order stay, and the `platform` line of `config/config.yml` for a cross-platform project. `raider u platform` is not used. Before a run, main checks what the run needs on this computer (`src/main/handlers/mobile/checkMobileReady.ts`); with `TEST_ENV=browserstack` it checks and starts nothing.
+
+`ensureReady(project)` (`src/main/handlers/mobile/ensureReady.ts`) does those checks and then starts what isn't running: Appium on `127.0.0.1:4723`, where generated projects connect, and the simulator or emulator the project names. The names in the project are only compared with this computer's own device list; what is started is always an id from that list. An Appium that already answers is used as it is and never stopped. One that takes the port while the device starts is not taken for the app's own: the guard script says when the app's Appium has the port itself. The app's own one is stopped on quit, and by its guard script (`appiumServer.ts`) when the app dies. Simulators and emulators stay on.
+
+A run may only use the chosen device, but the project's file names it by `deviceName` and `platformVersion`, and UiAutomator2 then takes the first connected device of that version, a real phone included. So for an Android run the app's Appium gets the chosen emulator's id through `--default-capabilities`, and is stopped after the run: Appium would use that id for an iPhone's session too. A `udid` or `avd` in the project comes before it. Where the app can't choose (an Appium the user started, a `udid` without a value, or a device that isn't on this computer), the run stops unless `adb devices` shows that no other device is connected (`exactDevice.ts`). That holds for Run anyway too, also when the checks fail or the project doesn't say which system to test on. XCUITest only takes a real iPhone when a `udid` says so; a run with `udid: auto` stops as well. The app never writes an id into the project, which other people share. The message that stops the run gives the line to add instead. When the file names another device than the chosen one, the run keeps to the file, and the readiness check says so (`otherDevice`).
+
+Set up Appium (`setupAppium.ts`) installs fixed versions of Appium and the drivers the project needs into `<userData>/appium` with `npm ci`, `--ignore-scripts` and the lockfiles in `src/main/handlers/mobile/locks`, and checks them before they replace an older setup. To move to other versions, change them there together, make the lockfiles again and measure `SIZE_MB` again.
+
+Recording on a phone (`src/main/handlers/mobile/recorder/`) holds one Appium session after `ensureReady`. Its settings are the few that `capabilities.ts` lists, read from the project's `config/capabilities.yml`; others are left out. The renderer gets a picture and rectangles, and sends points and typed text. On Android both are in the picture's pixels, since the size at the root of UiAutomator2's tree leaves out the system bars once the phone was turned; on iOS they are in points, the app's own size. A picture and a tree of which one lies on its side and the other doesn't are not used together, and nothing can be tapped until the next refresh. Main finds the element in the tree, proves on the phone that its locator finds that one element (`locate.ts`), does the action and says the step. Appium taps an element in its middle, so a click on empty space whose element has a button there is refused (`tapsAnother` in `tree.ts`); running recorded steps isn't affected. Recorded specs use what a 4.3 project has:
+
+| Step | Ruby |
+| ---- | ---- |
+| Element with an accessibility id | `driver.find_element(accessibility_id: '...')`; on Android only when it has no resource id |
+| Android resource id | `id:` with a package, `uiautomator: 'new UiSelector().resourceId("...")'` without (React Native): the driver's `id` puts the app's package in front |
+| Element by its words | `predicate: 'label == "..."'` or `uiautomator: 'new UiSelector().text("...")'` |
+| Scroll to an element | `driver.execute_script('mobile: scrollToElement', ...)` on iOS, `'mobile: scroll'` on Android, with the list that was swiped as `elementId`. On iOS only for an element that was there before the swipes; a list that makes its rows while it scrolls keeps the swipes. `scroll_to` in GestureHelper 4.3.0 doesn't scroll on iOS, and can leave the app on Android |
+| Swipe | `swipe('up', element)` from GestureHelper; always with an element on Android. With the keyboard open, `'mobile: hideKeyboard'` comes first there: a swipe across the keys types |
+| Value of a field | `have_value` on iOS, `have_text(..., exact: true)` on Android, which has no `value` |
+
+A generated `spec_helper` starts the driver, and so the app, for each test.
 
 ---
 
@@ -497,7 +516,7 @@ The gem auto-detects the project's automation type and framework by reading the 
 - `rspec` gem → rspec
 - `appium_lib`, `eyes_selenium` and `axe-core-*` gems are also mapped (`project_detector.rb`)
 
-If nothing matches, it warns and defaults to selenium + rspec. The desktop reads the Gemfile directly (`src/main/handlers/project/projectLayout.ts`): `appium_lib` → mobile (`unsupportedReason: 'mobile'`: not supported, nothing opens past the message, main refuses runs), `minitest` without `rspec` or `capybara` → not recordable, and the ruby_raider version from `Gemfile.lock` (`    ruby_raider (x.y.z)`) or the Gemfile pin → below 4 is not recordable or runnable (`unsupportedReason: 'gemTooOld'`).
+If nothing matches, it warns and defaults to selenium + rspec. The desktop reads the Gemfile directly (`src/main/handlers/project/projectLayout.ts`): `appium_lib` → mobile (`automation: 'appium'`), `minitest` without `rspec` or `capybara` → not recordable, and the ruby_raider version from `Gemfile.lock` (`    ruby_raider (x.y.z)`) or the Gemfile pin → below 4 is not recordable or runnable (`unsupportedReason: 'gemTooOld'`).
 
 ---
 

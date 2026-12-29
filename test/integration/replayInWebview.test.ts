@@ -26,6 +26,13 @@ vi.mock('../../src/main/handlers/appState', () => ({
   }
 }))
 
+import {
+  forgetPageSecrets,
+  isPasswordField,
+  pageSecrets
+} from '../../src/main/handlers/recording/pageSecrets'
+import { foundText } from '../../src/shared/foundText'
+import { fieldNote } from '../../src/shared/fieldSecrecy'
 import replayInWebview, {
   cancelWebviewReplay
 } from '../../src/main/handlers/recording/replayInWebview'
@@ -238,6 +245,59 @@ describe('replayInWebview', () => {
         'Step 1 (Assert that "Login button" has text equal to "Hello"): expected Hello, got Goodbye',
       failedStepId: 'a1',
       skippedStepIds: []
+    })
+  })
+
+  describe('a check of what a field holds', () => {
+    const check: Step = {
+      id: 'v',
+      kind: 'assert',
+      check: 'valueEquals',
+      element: el,
+      expected: 'x'
+    }
+    const noted: Step = { ...check, plainField: fieldNote(el) }
+    const typed: Step = { id: 't', kind: 'type', element: el, text: '', secret: true }
+    const errorOf = async (steps: Step[]): Promise<string | undefined> => (await run(steps)).error
+    beforeEach(() => {
+      forgetPageSecrets()
+      vi.stubEnv('RAIDER_SECRET_1', 'hunter2')
+      mockExecuteJavaScript.mockImplementation(async (js: string) =>
+        js.includes('hunter2')
+          ? { found: true }
+          : { found: true, value: 'hunter2', text: 'hunter2' }
+      )
+    })
+    afterEach(() => void vi.unstubAllEnvs())
+
+    it('says what it held only when the field is no password', async () => {
+      expect(await errorOf([noted])).toContain('expected x, got hunter2')
+      expect(await errorOf([check])).toContain('could be a password')
+      expect(await errorOf([check])).not.toContain('hunter2')
+    })
+
+    it('never says it of a field the test types a password in', async () => {
+      const text: Step = { ...check, check: 'textEquals' }
+      for (const step of [noted, text]) {
+        const result = await run([typed, step])
+        expect(result.failedStepId).toBe('v')
+        expect(result.error).toContain('could be a password')
+        expect(result.error).not.toContain('hunter2')
+      }
+    })
+
+    it('leaves the recording knowing the field and its password', async () => {
+      await run([typed])
+      const found = foundText('hunter2')
+      expect(isPasswordField({ element: el })).toBe(true)
+      expect(pageSecrets().toCheck(found, false)).toBeNull()
+      forgetPageSecrets()
+      expect(isPasswordField({ element: el })).toBe(false)
+    })
+
+    it('still says that there is no such field', async () => {
+      mockExecuteJavaScript.mockResolvedValue({ found: false })
+      expect(await errorOf([check])).toContain('element not found')
     })
   })
 

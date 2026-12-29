@@ -2,7 +2,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import OpenTraceButtons from '@components/OpenTraceButtons'
 import { useTraceStore } from '@foundation/Stores/traceStore'
-import { fixtureIndex } from '../helpers/traceFixture'
+import { fixtureIndex, sentFixtureIndex } from '../helpers/traceFixture'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -69,10 +69,10 @@ describe('OpenTraceButtons', () => {
     expect(button).toHaveTextContent('traceViewer.opening')
     fireEvent.click(button)
     expect(window.api.openTrace).toHaveBeenCalledTimes(1)
-    const index = fixtureIndex()
+    const index = sentFixtureIndex()
     await act(async () => resolve({ ok: true, traceId: 't1', index }))
     expect(button).not.toBeDisabled()
-    expect(useTraceStore.getState().current).toEqual({ traceId: 't1', index })
+    expect(useTraceStore.getState().current).toEqual({ traceId: 't1', index: fixtureIndex() })
   })
 
   it('does not open the card when clicked', () => {

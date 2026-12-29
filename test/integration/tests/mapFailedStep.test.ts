@@ -118,6 +118,37 @@ describe('mapFailedStepHandler', () => {
     })
   })
 
+  describe('before the first step', () => {
+    const helper = async (): Promise<void> => {
+      await mkdir(join(project, 'helpers'))
+      await writeFile(
+        join(project, 'helpers', 'spec_helper.rb'),
+        'config.before(:each) do\n  driver.start_driver\n  @video_recorder.start\nend\n'
+      )
+    }
+    const at = (line: number): FailedStepQuery =>
+      query({
+        backtrace: [
+          "/gems/ruby/3.2.0/gems/appium_lib-16.1.1/lib/driver.rb:9:in `x'",
+          `./helpers/spec_helper.rb:${line}:in 'block (2 levels)'`
+        ]
+      })
+
+    it('knows that the app was being opened', async () => {
+      await helper()
+      appState.layout = { ...layout, automation: 'appium' }
+      expect(await map(at(2))).toEqual({ none: 'outsideSteps', opening: true })
+      expect(await map(at(3))).toEqual({ none: 'outsideSteps' })
+      expect(await map(at(99))).toEqual({ none: 'outsideSteps' })
+    })
+
+    it('says nothing of it without the file, or for a website', async () => {
+      expect(await map(at(2))).toEqual({ none: 'outsideSteps' })
+      await helper()
+      expect(await map(at(2))).toEqual({ none: 'outsideSteps' })
+    })
+  })
+
   describe('without a finishedAt', () => {
     const runFile = (): string => join(project, 'raider-results', 'run.json')
     const writeRunAt = async (ms: number): Promise<void> => {

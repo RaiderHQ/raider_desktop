@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 
-vi.mock('electron', () => ({ webContents: { fromId: (): undefined => undefined } }))
+vi.mock('electron', () => ({ app: { getPath: (): string => '/tmp', isPackaged: false }, webContents: { fromId: (): undefined => undefined } }))
 
 import { appState } from '../../src/main/handlers/appState'
 import startRecordingMain from '../../src/main/handlers/recording/startRecordingMain'
@@ -18,8 +18,8 @@ describe('start-recording-main', () => {
     ["{ mode: 'flow' }", { mode: 'flow' }],
     ['an IPC event', { sender: {}, mode: 'flow' }],
     ["the string 'flow'", 'flow']
-  ])('records the same for %s and keeps no mode', (_label, arg) => {
-    const result = (
+  ])('records the same for %s and keeps no mode', async (_label, arg) => {
+    const result = await (
       startRecordingMain as (options?: unknown) => ReturnType<typeof startRecordingMain>
     )(arg)
     expect(result).toEqual({

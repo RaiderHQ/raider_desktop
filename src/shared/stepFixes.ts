@@ -32,7 +32,7 @@ export function agreesWith(check: AssertKind, expected: string, text: string): b
 export function findsByOwnText(el: ElementTarget, check: AssertKind, expected: string): boolean {
   const l = el.locator
   const by = l?.by === 'within' ? l.inner : l
-  if (by?.by === 'text') return agreesWith(check, expected, by.text)
+  if (by?.by === 'text' || by?.by === 'mobileText') return agreesWith(check, expected, by.text)
   if (by?.by === 'role' && by.name !== undefined) return agreesWith(check, expected, by.name)
   if (l?.by !== 'within') return true
   // The row's text is part of the element's
@@ -55,7 +55,7 @@ export function findsWithValue(step: Step, value: string): boolean {
     // A row step isn't told; the check was made with the element's text, so compare with that
     const isText = from ? from === 'content' : !!expected && agreesWith(check, expected, by.name)
     if (!isText) return true
-  } else if (by?.by !== 'text') return true
+  } else if (by?.by !== 'text' && by?.by !== 'mobileText') return true
   return findsByOwnText(element, check, value)
 }
 

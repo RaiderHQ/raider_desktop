@@ -27,7 +27,8 @@ const toRow = (e: ProjectTestEntry): TestRow => ({
   testId: e.testId,
   ownership: e.ownership,
   ...(e.missingFile ? { missingFile: true as const } : {}),
-  tags: e.tags ?? []
+  tags: e.tags ?? [],
+  ...(e.os && { os: e.os })
 })
 
 export const useTestsListStore = create<TestsListStore>(

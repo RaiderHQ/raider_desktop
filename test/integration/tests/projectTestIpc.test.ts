@@ -66,6 +66,18 @@ describe('project test IPC', () => {
     await expect(listedFiles(['spec/a_spec.rb', 3])).rejects.toThrow('Not a spec file')
   })
 
+  it('never records the steps of a phone over the test of a website', async () => {
+    await setActiveProject(project)
+    const file = join(project, 'spec', 'a_spec.rb')
+    const before = await readFile(file, 'utf-8')
+    const steps = [{ id: 'o', kind: 'openApp', os: 'ios' }]
+    expect(await recordOverExampleHandler('spec/a_spec.rb', 'works', steps, 'ruby')).toMatchObject({
+      success: false,
+      error: expect.stringMatching(/website|phone/i)
+    })
+    expect(await readFile(file, 'utf-8')).toBe(before)
+  })
+
   it('open-code-test opens a listed file', async () => {
     await setActiveProject(project)
     const view = await openCodeTestHandler('spec/a_spec.rb')

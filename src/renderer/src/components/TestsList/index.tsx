@@ -9,7 +9,7 @@ import useProjectStore from '@foundation/Stores/projectStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import { useRunStore } from '@foundation/Stores/runStore'
 import { useTickedTestsStore } from '@foundation/Stores/tickedTestsStore'
-import { fileStatus } from '@foundation/run/runModel'
+import { fileStatus, runsFile } from '@foundation/run/runModel'
 import { activeProjectPath } from '@foundation/activeProject'
 import { useTestClipboardStore } from '@foundation/Stores/testClipboardStore'
 import { onMenuCommand } from '@foundation/menuCommands'
@@ -60,6 +60,9 @@ const TestsList: React.FC<TestsListProps> = ({
   const layout = useProjectStore((s) => s.layout)
   const projectPath = useProjectStore((s) => s.projectPath)
   // Only a run of this project says anything about its files
+  const starting = useRunStore((s) => s.isStarting)
+  // A newer run of these tests couldn't start, so what the last one says is over
+  const notRun = useRunStore((s) => s.notReady?.scope)
   const run = useRunStore((s) => (s.run && s.run.projectPath === projectPath ? s.run : null))
   const clipboard = useTestClipboardStore((s) => s.item)
   // The whole list, not just the rows a tag filter shows: the selection may be filtered out
@@ -281,7 +284,8 @@ const TestsList: React.FC<TestsListProps> = ({
             const selected = key === selectedKey
             const editedInCode =
               row.ownership === 'code' || row.ownership === 'codeOwnedWasRecorded'
-            const status = row.file ? fileStatus(run, row.file) : null
+            const status =
+              row.file && !(notRun && runsFile(notRun, row.file)) ? fileStatus(run, row.file) : null
             const isTicked = !!row.file && tickedSet.has(row.file)
             return (
               <li
@@ -323,6 +327,14 @@ const TestsList: React.FC<TestsListProps> = ({
                   </span>
                 )}
                 <span className="flex-1 min-w-0 truncate text-neutral-dark">{row.name}</span>
+                {row.os && (
+                  <span
+                    data-testid="row-os"
+                    className="text-xs px-2 py-0.5 rounded-full bg-neutral-lt text-neutral-dk font-medium whitespace-nowrap"
+                  >
+                    {t(`phoneRecorder.recordedOn.${row.os}`)}
+                  </span>
+                )}
                 {editedInCode && !row.missingFile && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-lt text-neutral-dk font-medium whitespace-nowrap">
                     {t('tests.editedInCode')}
@@ -371,7 +383,7 @@ const TestsList: React.FC<TestsListProps> = ({
           <Tooltip content={t('tooltips.testsList.runTicked')} position="top">
             <button
               className={`${rowButton} disabled:opacity-50 disabled:cursor-not-allowed`}
-              disabled={listedTicked.length === 0}
+              disabled={starting || listedTicked.length === 0}
               onClick={runTicked}
             >
               {t('tests.runTicked')}

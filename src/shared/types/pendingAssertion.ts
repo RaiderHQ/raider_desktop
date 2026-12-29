@@ -1,3 +1,4 @@
+import type { ShownText } from '../foundText'
 import type { AssertKind, ElementTarget, Step } from './step'
 
 /**
@@ -9,7 +10,10 @@ export interface PendingAssertion {
   element?: ElementTarget
   /** The element found without its text, when `element` reads it: for an expected text that differs */
   plainElement?: ElementTarget
-  text: string // prefill for the expected-text prompt
+  /** For a value check: the field is no password */
+  plainField?: true
+  /** Fills in the expected text; only `KnownSecrets` lets a found text through */
+  text: ShownText
 }
 
 export type AssertionMessage = Step | PendingAssertion

@@ -1,3 +1,4 @@
+import { FoundText, readFound } from '@shared/foundText'
 import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -71,7 +72,7 @@ describe('loadRaiderResults', () => {
       ['F: wip', 'skipped'],
       ['F: skip', 'skipped']
     ])
-    expect(rows![1].statusDetails?.message).toBe('boom')
+    expect(readFound(rows![1].statusDetails!.message!)).toBe('boom')
   })
 
   it('says the name of a recorded test once', async () => {
@@ -221,7 +222,7 @@ describe('loadRaiderResults', () => {
       ])
     })
     const rows = await loadRaiderResults('/proj', api)
-    expect(rows![0].statusDetails?.message).toBe('boom')
+    expect(readFound(rows![0].statusDetails!.message!)).toBe('boom')
     expect(rows![1].status).toBe('skipped')
   })
 
@@ -230,8 +231,8 @@ describe('loadRaiderResults', () => {
       'run.json': run([r('F: bad', 'failed', { failure: { message: 'a\u0000b' } })])
     })
     const rows = await loadRaiderResults('/proj', api)
-    expect(rows![0].statusDetails?.message).toBe('ab')
-    expect(rows![0].failure?.message).toBe('ab')
+    expect(readFound(rows![0].statusDetails!.message!)).toBe('ab')
+    expect(readFound(rows![0].failure!.message)).toBe('ab')
   })
 
   it('reports unreadable files through onError', async () => {
@@ -242,7 +243,7 @@ describe('loadRaiderResults', () => {
     const onError = vi.fn()
     const rows = await loadRaiderResults('/proj', api, onError)
     expect(rows!.map((x) => x.name)).toEqual(['F: one'])
-    expect(onError).toHaveBeenCalledWith('run-2.json', 'missing')
+    expect(onError).toHaveBeenCalledWith('run-2.json', 'missing', false)
   })
 
   it('returns null when every file is malformed', async () => {
@@ -466,7 +467,7 @@ describe('loadRaiderResults with schema 2', () => {
       ['F: flaky', 'quarantined'],
       ['F: ok', 'passed']
     ])
-    expect(rows![0].statusDetails?.message).toBe('timeout')
+    expect(readFound(rows![0].statusDetails!.message!)).toBe('timeout')
   })
 
   it('survives a malformed run.json', async () => {
@@ -494,8 +495,9 @@ describe('loadRaiderResults with schema 2', () => {
     })
     const rows = await loadRaiderResults('/proj', api)
     expect(rows!.map((x) => x.name)).toEqual(['F: bad', 'F: nofailure'])
+    expect(readFound(rows![0].failure!.message)).toBe('m')
     expect(rows![0].failure).toEqual({
-      message: 'm',
+      message: expect.any(FoundText),
       exceptionClass: undefined,
       backtrace: ['a:1'],
       appFrame: undefined
@@ -538,8 +540,9 @@ describe('loadRaiderResults with schema 2', () => {
           }
         })
       )
+      expect(readFound(row.failure!.message)).toBe('boom')
       expect(row.failure).toEqual({
-        message: 'boom',
+        message: expect.any(FoundText),
         exceptionClass: 'E',
         backtrace: ['a:1', 'b:2'],
         appFrame: 'spec/a_spec.rb:12:in x'

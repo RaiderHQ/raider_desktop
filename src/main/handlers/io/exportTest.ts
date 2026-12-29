@@ -6,7 +6,11 @@ import { getExportExtension, getExportFilters } from '../frameworkTemplates'
 import { generateRspecFile } from '../../codegen/testFile'
 import { migrateLegacySteps } from '../../codegen/legacy'
 import { writeExportHeader } from '../../codegen/exportHeader'
+import { testOs } from '../../../shared/types/step'
+import { englishText } from '../../../shared/describeStepEnglish'
 import { safeError } from '../../utils/safeLog'
+
+export const PHONE_EXPORT_ERROR = englishText('recorder.phoneExport')
 
 export default async ({
   testName,
@@ -16,6 +20,10 @@ export default async ({
   if (!window) {
     return { success: false, error: 'No focused window available to show the save dialog.' }
   }
+
+  const migrated = migrateLegacySteps(steps, appState.recorderSettings.testIdAttribute)
+  // Its Ruby needs the project's own settings for the phone and the app
+  if (testOs(migrated)) return { success: false, error: PHONE_EXPORT_ERROR }
 
   const framework = appState.projectFramework
   const ext = getExportExtension(framework)
@@ -32,7 +40,6 @@ export default async ({
     return { success: false, error: 'Export cancelled by user.' }
   }
 
-  const migrated = migrateLegacySteps(steps, appState.recorderSettings.testIdAttribute)
   const scriptContent =
     writeExportHeader({ testName, steps: migrated }) +
     generateRspecFile({ name: testName, steps: migrated }, appState.recorderSettings)

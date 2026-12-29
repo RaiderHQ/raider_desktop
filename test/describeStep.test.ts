@@ -206,6 +206,13 @@ describe('describeStep', () => {
 })
 
 describe('foundBy', () => {
+  it('shows only the start of long words', () => {
+    const text = 'word '.repeat(30).trim()
+    const found = foundBy({ strategy: 'xpath', value: '//x', locator: { by: 'mobileText', text } })
+    expect(found?.values.text).toMatch(/^word .*word…$/)
+    expect(found?.values.text.length).toBeLessThanOrEqual(60)
+  })
+
   const el = (locator: ElementTarget['locator'], strategy: ElementTarget['strategy'] = 'css') =>
     ({ strategy, value: 'x', locator }) as ElementTarget
   const text = (e: ElementTarget): string | null => {

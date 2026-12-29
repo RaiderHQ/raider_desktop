@@ -15,7 +15,8 @@ export const DOCS_LINK_IDS = [
   'docs.scheduling.browser',
   'docs.install',
   'docs.gem',
-  'docs.site'
+  'docs.site',
+  'nodejs.download'
 ] as const
 
 export type DocsLinkId = (typeof DOCS_LINK_IDS)[number]

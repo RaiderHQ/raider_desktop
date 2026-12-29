@@ -1,12 +1,19 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { shownLog } from '@shared/failureReason'
+import { foundText } from '@shared/foundText'
+import type { Step } from '@shared/types/step'
 
 interface OutputPanelProps {
   output: string
+  /** Those of the test that ran: they tell whether it types a password */
+  steps?: Step[]
 }
 
-const OutputPanel: React.FC<OutputPanelProps> = ({ output }) => {
+const OutputPanel: React.FC<OutputPanelProps> = ({ output, steps = [] }) => {
   const { t } = useTranslation()
+
+  const shown = (text: string): string => shownLog(foundText(text), steps, t('run.hiddenValue'))
 
   const formatOutput = (text: string): string => {
     try {
@@ -21,7 +28,7 @@ const OutputPanel: React.FC<OutputPanelProps> = ({ output }) => {
           }) => {
             formatted += `  - ${example.description}: ${example.status.toUpperCase()}\n`
             if (example.status === 'failed' && example.exception) {
-              formatted += `    ${t('recorder.outputPanel.error')} ${example.exception.message}\n`
+              formatted += `    ${t('recorder.outputPanel.error')} ${shown(example.exception.message)}\n`
               if (example.exception.backtrace) {
                 formatted += `    ${t('recorder.outputPanel.stackTrace')}\n`
                 example.exception.backtrace.forEach((line) => {
@@ -34,9 +41,9 @@ const OutputPanel: React.FC<OutputPanelProps> = ({ output }) => {
         formatted += `\n${parsed.summary_line}`
         return formatted
       }
-      return JSON.stringify(parsed, null, 2)
+      return shown(JSON.stringify(parsed, null, 2))
     } catch (error) {
-      return text
+      return shown(text)
     }
   }
 

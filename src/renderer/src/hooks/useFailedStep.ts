@@ -5,19 +5,42 @@ import useRecorderStore from '@foundation/Stores/recorderStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import type { RunView } from '@foundation/run/runModel'
 import { loadRaiderResults } from '@foundation/raiderResults'
-import type { TestResult } from '@foundation/Types/testResult'
+import type { FailureInfo, TestResult } from '@foundation/Types/testResult'
+import type { ShownText } from '@shared/foundText'
 import { describeStep, elementName } from '@shared/describeStep'
-import { failureReason, type FailureReason } from '@shared/failureReason'
+import {
+  failureReason,
+  openingReason,
+  shownMessage,
+  type FailureReason
+} from '@shared/failureReason'
 import type { Step } from '@shared/types/step'
 import type { Test } from '@shared/types/test'
 
 export type FailedStepState =
   | { status: 'none' }
   | { status: 'mapped'; index: number; step: Step; reason: FailureReason; result: TestResult }
-  | { status: 'unmapped'; result: TestResult } // outsideSteps, noMap
+  // outsideSteps, noMap; the reason when the app never opened
+  | { status: 'unmapped'; result: TestResult; reason?: FailureReason }
   | { status: 'changedSinceRun'; result: TestResult }
 
 const NONE: FailedStepState = { status: 'none' }
+
+/** A failure as it may be shown; its message is null when it could hold a password */
+export type ShownFailure = Omit<FailureInfo, 'message'> & { message: ShownText | null }
+
+/**
+ * The failure as it may be shown: a password it could hold is left out. `steps` are those of its
+ * test, as far as Raider knows them.
+ */
+export function shownFailure(
+  failure: FailureInfo,
+  state: FailedStepState,
+  steps: Step[]
+): ShownFailure {
+  const step = state.status === 'mapped' ? state.step : null
+  return { ...failure, message: shownMessage(failure, { step, steps }) }
+}
 // The rows the test page shows a failed step for
 const FAILED = new Set(['failed', 'broken'])
 // A quarantined test still failed for real: its card names the step too
@@ -39,6 +62,7 @@ export async function resolveFailedStep(
   })
   if ('none' in map) {
     if (map.none === 'changedSinceRun') return { status: 'changedSinceRun', result }
+    if (map.opening) return { status: 'unmapped', result, reason: openingReason(failure) }
     if (map.none === 'outsideSteps' || map.none === 'noMap') return { status: 'unmapped', result }
     return NONE
   }
@@ -47,7 +71,8 @@ export async function resolveFailedStep(
   if (index === -1) return { status: 'changedSinceRun', result }
   const step = test.steps[index]
   const element = 'element' in step ? elementName(step.element) : ''
-  return { status: 'mapped', index, step, reason: failureReason(failure, step, element), result }
+  const reason = failureReason(failure, step, element, test.steps)
+  return { status: 'mapped', index, step, reason, result }
 }
 
 /** The test as main last saved it: it only changes when a save is broadcast */
@@ -174,7 +199,9 @@ export function failedStepLine(t: TFunction, state: FailedStepState): string | n
       return `${title}. ${t(state.reason.key, state.reason.params)}`
     }
     case 'unmapped':
-      return t('failedStep.unmapped')
+      return state.reason
+        ? `${t('failedStep.beforeFirst')}. ${t(state.reason.key, state.reason.params)}`
+        : t('failedStep.unmapped')
     case 'changedSinceRun':
       return t('failedStep.changedSinceRun')
     default:

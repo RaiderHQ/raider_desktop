@@ -83,8 +83,11 @@ const isQuickRecording = (projectPath: string): boolean => {
   return !path.isAbsolute(relative)
 }
 
+/** A project for one kind of phone has only the second one */
+const RAIDER_CONFIGS = ['config.yml', 'capabilities.yml']
+
 const hasRaiderConfig = (projectPath: string): boolean =>
-  fs.existsSync(path.join(projectPath, 'config', 'config.yml'))
+  RAIDER_CONFIGS.some((name) => fs.existsSync(path.join(projectPath, 'config', name)))
 
 const isDirectory = (projectPath: string): boolean => {
   try {

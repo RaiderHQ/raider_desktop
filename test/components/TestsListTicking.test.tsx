@@ -186,6 +186,16 @@ describe('TestsList ticking', () => {
     )
   })
 
+  it('Run waits while another start is on its way', () => {
+    setup()
+    fireEvent.click(selectButton())
+    fireEvent.click(tickBox('API health'))
+    act(() => useRunStore.setState({ isStarting: true }))
+    expect(screen.getByRole('button', { name: en.tests.runTicked })).toBeDisabled()
+    act(() => useRunStore.setState({ isStarting: false }))
+    expect(screen.getByRole('button', { name: en.tests.runTicked })).toBeEnabled()
+  })
+
   it('Schedule… shows only with a handler, and hands it the ticked files', () => {
     const { unmount } = setup()
     fireEvent.click(selectButton())

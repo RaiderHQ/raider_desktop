@@ -9,7 +9,13 @@ import type { RecorderSettings } from '@shared/types/recorderSettings'
 import type { ProjectLayout } from '@shared/types/projectLayout'
 import type { UpgradeResult } from '@shared/types/upgradeResult'
 import type { RecentProjectEntry } from '@shared/types/recentProject'
-import type { PickResult } from '@shared/types/pick'
+import type { PickPurpose, PickResult } from '@shared/types/pick'
+import type {
+  MobileAction,
+  MobileActionResult,
+  PhoneRecorded,
+  StartRecordingResult
+} from '@shared/types/mobileScreen'
 import type { LegacyRunResult, PrepareTestRunResult } from '@shared/types/prepareRun'
 import type { CodeTestView, ProjectTestEntry } from '@shared/types/projectTest'
 import type { ProjectFileResult } from '@shared/types/projectFiles'
@@ -27,6 +33,16 @@ import type {
   SchedulesList,
   SchedulesStatus
 } from '@shared/types/schedules'
+import type {
+  DeviceSettings,
+  DeviceSettingsChange,
+  AppiumSetupInfo,
+  AppiumSetupResult,
+  MobileDevice,
+  MobileEvent,
+  MobileOs,
+  MobileReadiness
+} from '@shared/types/mobile'
 import type { AcceptBaselineResult } from '@shared/types/acceptBaseline'
 import type {
   TraceEntryResult,
@@ -129,6 +145,26 @@ export interface WindowApi extends RunApi {
     projectPath: string,
     browser: string
   ) => Promise<{ success: boolean; output?: string; error?: string }>
+
+  // --- Mobile projects ---
+  getDeviceSettings: (projectPath: string) => Promise<DeviceSettings | { error: string }>
+  saveDeviceSettings: (
+    projectPath: string,
+    change: DeviceSettingsChange
+  ) => Promise<{ ok: true } | { error: string }>
+  checkMobileReady: (projectPath: string) => Promise<MobileReadiness | { error: string }>
+  chooseAppFile: (
+    projectPath: string,
+    os: MobileOs
+  ) => Promise<{ path: string } | { cancelled: true } | { error: string }>
+  /** The simulators or emulators on this computer; none when their tools aren't installed */
+  listMobileDevices: (os: MobileOs) => Promise<MobileDevice[]>
+  /** What setting up Appium would download; null when the project isn't an open mobile one */
+  getAppiumSetup: (projectPath: string) => Promise<AppiumSetupInfo | null>
+  setUpAppium: (projectPath: string) => Promise<AppiumSetupResult>
+  cancelAppiumSetup: () => Promise<void>
+  cancelMobilePrepare: () => Promise<void>
+  onMobileEvent: (callback: (event: MobileEvent) => void) => () => void
 
   // --- Test Execution ---
   runCommand: (command: string) => Promise<CommandType>
@@ -251,13 +287,15 @@ export interface WindowApi extends RunApi {
   ) => Promise<{ success: boolean; path?: string; error?: string }>
 
   // --- Recording Session ---
-  startRecordingMain: () => Promise<{
-    success: boolean
-    url: string
-    preloadPath: string
-    /** The address isn't an http(s) website the recorder can open */
-    reason?: 'unsupportedUrl'
-  }>
+  /**
+   * Opens what the project tests: a website, or an app on a phone. `testOs`: the system the
+   * steps that stay were recorded on (null: a website); left out when none stay
+   */
+  startRecordingMain: (testOs?: MobileOs | null) => Promise<StartRecordingResult>
+  /** Does on the phone what the user did on its picture; `revision` is the picture's */
+  /** What the action the phone is doing records; answers once it is recorded */
+  finishPhoneAction: () => Promise<PhoneRecorded[]>
+  actOnPhone: (revision: number, action: MobileAction) => Promise<MobileActionResult>
   replayStepsAndRecord: (
     testName: string,
     stepsToReplay: Step[],
@@ -289,7 +327,7 @@ export interface WindowApi extends RunApi {
   onFlushRecording: (callback: () => void) => () => void
   flushRecordingDone: () => void
   /** Turns picking one element in the recorder on or off; fails when no recorder is open */
-  setPickMode: (on: boolean, purpose?: 'repick' | 'assert') => Promise<{ success: boolean }>
+  setPickMode: (on: boolean, purpose?: PickPurpose) => Promise<{ success: boolean }>
   /** Called once when picking ends, with the element or a cancel; returns an unsubscribe */
   onRecorderPicked: (callback: (result: PickResult) => void) => () => void
   loadUrlRequest: (url: string) => Promise<CommandType>
@@ -339,7 +377,8 @@ export interface WindowApi extends RunApi {
   // --- Main-to-renderer events (each returns an unsubscribe function) ---
   /** The recorded tests changed; carries them as main now has them */
   onTestsUpdated: (callback: (tests: Test[]) => void) => () => void
-  onRecordingStarted: (callback: (loadedUrl: string) => void) => () => void
+  /** With the website's address, or '' and the phone's system */
+  onRecordingStarted: (callback: (loadedUrl: string, os?: MobileOs) => void) => () => void
   onRecordingStopped: (callback: () => void) => () => void
   onNewRecordedStep: (callback: (step: Step) => void) => () => void
   onAddAssertionStep: (callback: (message: AssertionMessage) => void) => () => void

@@ -51,6 +51,13 @@ describe('recentProjects', () => {
     expect(typeof readRecentProjects()[0].lastOpened).toBe('number')
   })
 
+  it('knows a project for one kind of phone, which has no config.yml', () => {
+    const phone = folder('phone', false)
+    fs.writeFileSync(path.join(phone, 'config', 'capabilities.yml'), 'platformName: iOS\n')
+    recordRecentProject(phone)
+    expect(listRecentProjects()).toMatchObject([{ name: 'phone', exists: true, isRaider: true }])
+  })
+
   it('keeps only the newest entries up to the limit', () => {
     for (let i = 0; i < RECENT_PROJECTS_LIMIT + 3; i++) recordRecentProject(folder(`p${i}`))
     const names = readRecentProjects().map((p) => p.name)

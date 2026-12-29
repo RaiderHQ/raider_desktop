@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AppiumAUT>
+<XCUIElementTypeApplication name="RaiderTestApp" label="RaiderTestApp" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeWindow enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="874" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="123" traits=""/>
+<XCUIElementTypeOther name="product-catalog-screen" enabled="true" visible="true" accessible="false" x="0" y="0" width="402" height="791" traits=""/>
+<XCUIElementTypeStaticText value="Products" name="catalog-title" label="Products" enabled="true" visible="true" accessible="false" x="16" y="80" width="86" height="25" traits="StaticText">
+<XCUIElementTypeStaticText value="Products" name="Products" label="Products" enabled="true" visible="true" accessible="true" x="16" y="80" width="86" height="25" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeOther name="sort-button" label="Sort" enabled="true" visible="true" accessible="true" x="294" y="78" width="53" height="29" traits=""/>
+<XCUIElementTypeOther name="cart-badge" label="🛒" enabled="true" visible="true" accessible="true" x="359" y="78" width="27" height="29" traits=""/>
+<XCUIElementTypeOther name="product-list" enabled="true" visible="true" accessible="false" x="0" y="123" width="402" height="668" traits="">
+<XCUIElementTypeScrollView enabled="true" visible="true" accessible="false" x="0" y="123" width="402" height="668" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="123" width="402" height="550" traits="">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="123" width="402" height="550" traits="">
+<XCUIElementTypeOther name="product-item-1" label="Product: Ruby Raider Backpack" enabled="true" visible="true" accessible="true" x="16" y="139" width="177" height="151" traits="">
+<XCUIElementTypeStaticText value="Ruby Raider Backpack" name="product-title-1" label="Ruby Raider Backpack" enabled="true" visible="true" accessible="false" x="29" y="216" width="151" height="18" traits="StaticText">
+<XCUIElementTypeStaticText value="Ruby Raider Backpack" name="Ruby Raider Backpack" label="Ruby Raider Backpack" enabled="true" visible="true" accessible="false" x="29" y="216" width="151" height="18" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="$29.99" name="product-price-1" label="$29.99" enabled="true" visible="true" accessible="false" x="76" y="237" width="57" height="20" traits="StaticText">
+<XCUIElementTypeStaticText value="$29.99" name="$29.99" label="$29.99" enabled="true" visible="true" accessible="false" x="76" y="237" width="57" height="20" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="★★★★☆" name="product-rating-1" label="★★★★☆" enabled="true" visible="true" accessible="false" x="69" y="260" width="71" height="18" traits="StaticText">
+<XCUIElementTypeStaticText value="★★★★☆" name="★★★★☆" label="★★★★☆" enabled="true" visible="true" accessible="false" x="69" y="260" width="71" height="18" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther name="product-item-2" label="Product: Ruby Raider Bike Light" enabled="true" visible="true" accessible="true" x="209" y="139" width="177" height="151" traits="">
+<XCUIElementTypeStaticText value="Ruby Raider Bike Light" name="product-title-2" label="Ruby Raider Bike Light" enabled="true" visible="true" accessible="false" x="221" y="216" width="153" height="18" traits="StaticText">
+<XCUIElementTypeStaticText value="Ruby Raider Bike Light" name="Ruby Raider Bike Light" label="Ruby Raider Bike Light" enabled="true" visible="true" accessible="false" x="221" y="216" width="153" height="18" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="$9.99" name="product-price-2" label="$9.99" enabled="true" visible="true" accessible="false" x="274" y="237" width="47" height="20" traits="StaticText">
+<XCUIElementTypeStaticText value="$9.99" name="$9.99" label="$9.99" enabled="true" visible="true" accessible="false" x="274" y="237" width="47" height="20" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="★★★★★" name="product-rating-2" label="★★★★★" enabled="true" visible="true" accessible="false" x="262" y="260" width="71" height="18" traits="StaticText">
+<XCUIElementTypeStaticText value="★★★★★" name="★★★★★" label="★★★★★" enabled="true" visible="true" accessible="false" x="262" y="260" width="71" height="18" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther name="product-item-3" label="Product: Ruby Raider Bolt T-Shirt" enabled="true" visible="true" accessible="true" x="16" y="305" width="177" height="169" traits="">
+<XCUIElementTypeStaticText value="Ruby Raider Bolt T-Shirt" name="product-title-3" label="Ruby Raider Bolt T-Shirt" enabled="true" visible="true" accessible="false" x="28" y="383" width="153" height="34" traits="StaticText">
+<XCUIElementTypeStaticText value="Ruby Raider Bolt T-Shirt" name="Ruby Raider Bolt T-Shirt" label="Ruby Raider Bolt T-Shirt" enabled="true" visible="true" accessible="false" x="28" y="383" width="153" height="34" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="$15.99" name="product-price-3" label="$15.99" enabled="true" visible="true" accessible="false" x="77" y="420" width="55" height="21" traits="StaticText">
+<XCUIElementTypeStaticText value="$15.99" name="$15.99" label="$15.99" enabled="true" visible="true" accessible="false" x="77" y="420" width="55" height="21" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="★★★☆☆" name="product-rating-3" label="★★★☆☆" enabled="true" visible="true" accessible="false" x="69" y="444" width="71" height="17" traits="StaticText">
+<XCUIElementTypeStaticText value="★★★☆☆" name="★★★☆☆" label="★★★☆☆" enabled="true" visible="true" accessible="false" x="69" y="444" width="71" height="17" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther name="product-item-4" label="Product: Ruby Raider Fleece Jacket" enabled="true" visible="true" accessible="true" x="209" y="305" width="177" height="169" traits="">
+<XCUIElementTypeStaticText value="Ruby Raider Fleece Jacket" name="product-title-4" label="Ruby Raider Fleece Jacket" enabled="true" visible="true" accessible="false" x="221" y="383" width="153" height="34" traits="StaticText">
+<XCUIElementTypeStaticText value="Ruby Raider Fleece Jacket" name="Ruby Raider Fleece Jacket" label="Ruby Raider Fleece Jacket" enabled="true" visible="true" accessible="false" x="221" y="383" width="153" height="34" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="$49.99" name="product-price-4" label="$49.99" enabled="true" visible="true" accessible="false" x="269" y="420" width="57" height="21" traits="StaticText">
+<XCUIElementTypeStaticText value="$49.99" name="$49.99" label="$49.99" enabled="true" visible="true" accessible="false" x="269" y="420" width="57" height="21" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="★★★★☆" name="product-rating-4" label="★★★★☆" enabled="true" visible="true" accessible="false" x="262" y="444" width="71" height="17" traits="StaticText">
+<XCUIElementTypeStaticText value="★★★★☆" name="★★★★☆" label="★★★★☆" enabled="true" visible="true" accessible="false" x="262" y="444" width="71" height="17" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther name="product-item-5" label="Product: Ruby Raider Onesie" enabled="true" visible="true" accessible="true" x="16" y="489" width="177" height="168" traits="">
+<XCUIElementTypeStaticText value="Ruby Raider Onesie" name="product-title-5" label="Ruby Raider Onesie" enabled="true" visible="true" accessible="false" x="38" y="566" width="133" height="18" traits="StaticText">
+<XCUIElementTypeStaticText value="Ruby Raider Onesie" name="Ruby Raider Onesie" label="Ruby Raider Onesie" enabled="true" visible="true" accessible="false" x="38" y="566" width="133" height="18" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="$7.99" name="product-price-5" label="$7.99" enabled="true" visible="true" accessible="false" x="82" y="587" width="45" height="20" traits="StaticText">
+<XCUIElementTypeStaticText value="$7.99" name="$7.99" label="$7.99" enabled="true" visible="true" accessible="false" x="82" y="587" width="45" height="20" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="★★★★★" name="product-rating-5" label="★★★★★" enabled="true" visible="true" accessible="false" x="69" y="610" width="71" height="18" traits="StaticText">
+<XCUIElementTypeStaticText value="★★★★★" name="★★★★★" label="★★★★★" enabled="true" visible="true" accessible="false" x="69" y="610" width="71" height="18" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther name="product-item-6" label="Product: Test.allTheThings() T-Shirt" enabled="true" visible="true" accessible="true" x="209" y="489" width="177" height="168" traits="">
+<XCUIElementTypeStaticText value="Test.allTheThings() T-Shirt" name="product-title-6" label="Test.allTheThings() T-Shirt" enabled="true" visible="true" accessible="false" x="221" y="566" width="153" height="35" traits="StaticText">
+<XCUIElementTypeStaticText value="Test.allTheThings() T-Shirt" name="Test.allTheThings() T-Shirt" label="Test.allTheThings() T-Shirt" enabled="true" visible="true" accessible="false" x="221" y="566" width="153" height="35" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="$15.99" name="product-price-6" label="$15.99" enabled="true" visible="true" accessible="false" x="270" y="604" width="55" height="20" traits="StaticText">
+<XCUIElementTypeStaticText value="$15.99" name="$15.99" label="$15.99" enabled="true" visible="true" accessible="false" x="270" y="604" width="55" height="20" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+<XCUIElementTypeStaticText value="★★★★☆" name="product-rating-6" label="★★★★☆" enabled="true" visible="true" accessible="false" x="262" y="627" width="71" height="18" traits="StaticText">
+<XCUIElementTypeStaticText value="★★★★☆" name="★★★★☆" label="★★★★☆" enabled="true" visible="true" accessible="false" x="262" y="627" width="71" height="18" traits="StaticText"/>
+</XCUIElementTypeStaticText>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther value="0 %" name="Vertical scroll bar, 1 page" label="Vertical scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="369" y="123" width="30" height="668" traits="Adjustable">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="396" y="244" width="3" height="544" traits=""/>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther value="0 %" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="0" y="758" width="402" height="30" traits="Adjustable">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="3" y="785" width="396" height="3" traits=""/>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther value="0 %" name="Vertical scroll bar, 1 page" label="Vertical scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="369" y="123" width="30" height="668" traits="Adjustable">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="396" y="244" width="3" height="544" traits=""/>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther value="0 %" name="Horizontal scroll bar, 1 page" label="Horizontal scroll bar, 1 page" enabled="true" visible="true" accessible="false" x="0" y="758" width="402" height="30" traits="Adjustable">
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="3" y="785" width="396" height="3" traits=""/>
+</XCUIElementTypeOther>
+</XCUIElementTypeScrollView>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther enabled="true" visible="false" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="false" accessible="false" x="0" y="0" width="402" height="791" traits=""/>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther enabled="true" visible="false" accessible="false" x="0" y="0" width="402" height="791" traits="">
+<XCUIElementTypeOther enabled="true" visible="false" accessible="false" x="0" y="0" width="402" height="791" traits=""/>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="791" width="402" height="83" traits="">
+<XCUIElementTypeButton value="1" name="Shop, tab, 1 of 5" label="Shop, tab, 1 of 5" enabled="true" visible="true" accessible="true" x="0" y="791" width="81" height="50" traits="Selected, Button"/>
+<XCUIElementTypeOther enabled="true" visible="true" accessible="false" x="0" y="791" width="402" height="84" traits=""/>
+<XCUIElementTypeButton name="Cart, tab, 2 of 5" label="Cart, tab, 2 of 5" enabled="true" visible="true" accessible="true" x="80" y="791" width="81" height="50" traits="Button"/>
+<XCUIElementTypeButton name="Drawing, tab, 3 of 5" label="Drawing, tab, 3 of 5" enabled="true" visible="true" accessible="true" x="160" y="791" width="82" height="50" traits="Button"/>
+<XCUIElementTypeButton name="WebView, tab, 4 of 5" label="WebView, tab, 4 of 5" enabled="true" visible="true" accessible="true" x="241" y="791" width="81" height="50" traits="Button"/>
+<XCUIElementTypeButton name="Menu, tab, 5 of 5" label="Menu, tab, 5 of 5" enabled="true" visible="true" accessible="true" x="321" y="791" width="81" height="50" traits="Button"/>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeOther>
+</XCUIElementTypeWindow>
+</XCUIElementTypeApplication>
+</AppiumAUT>

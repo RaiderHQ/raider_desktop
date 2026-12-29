@@ -4,8 +4,10 @@ import { activeProjectPath } from '@foundation/activeProject'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import type { Test } from '@foundation/Types/test'
 import type { TraceStep } from '@foundation/Types/traceStep'
+import type { MobileEvent, MobileOs } from '@shared/types/mobile'
 import type { Step } from '@shared/types/step'
-import { nameSecretStep } from '@shared/secretSteps'
+import type { PhoneRecorded } from '@shared/types/mobileScreen'
+import { forgetRecorded, takeRecorded, withRecorded } from '@foundation/phoneRecorded'
 import { isPendingAssertion } from '@shared/types/pendingAssertion'
 import type { AssertionMessage, PendingAssertion } from '@shared/types/pendingAssertion'
 
@@ -37,16 +39,13 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
         .updateActiveTest((prev) =>
           prev && (recordedTestId === null || prev.id === recordedTestId) ? update(prev) : prev
         )
-    // A secret step is named here, once: later moves, inserts and deletes never renumber it
-    const appendStep = (step: Step): void => {
+    const add = (event: PhoneRecorded): void => {
       if (picking()) return
-      forRecordedTest((prev) => ({
-        ...prev,
-        steps: [...prev.steps, nameSecretStep(step, prev.steps)]
-      }))
+      forRecordedTest((prev) => ({ ...prev, steps: withRecorded(prev.steps, event) }))
     }
+    const appendStep = (step: Step): void => add({ type: 'step', step })
 
-    const handleRecordingStarted = (loadedUrl: string): void => {
+    const handleRecordingStarted = (loadedUrl: string, os?: MobileOs): void => {
       const {
         recordingTarget,
         setIsRecording,
@@ -64,16 +63,21 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       setIsRecording(true)
       recordedTestId = activeTest?.id ?? null
       traceSaved = false
+      forgetRecorded()
       if (activeTest) {
         if (breakpointIndex !== null) {
           // Keep the pre-breakpoint steps; new recorded steps will append after them
           const keptSteps = activeTest.steps.slice(0, breakpointIndex + 1)
           setActiveTest({ ...activeTest, steps: keptSteps, trace: [] })
           setBreakpointIndex(null)
-          setIsReplayingToBreakpoint(false)
+          // A phone runs those steps next, and nothing may be tapped until it is done
+          if (!os) setIsReplayingToBreakpoint(false)
         } else {
-          const navigate: Step = { id: crypto.randomUUID(), kind: 'navigate', url: loadedUrl }
-          setActiveTest({ ...activeTest, steps: [navigate], trace: [] })
+          const id = crypto.randomUUID()
+          const first: Step = os
+            ? { id, kind: 'openApp', os }
+            : { id, kind: 'navigate', url: loadedUrl }
+          setActiveTest({ ...activeTest, steps: [first], trace: [] })
         }
       }
       setRunOutput('')
@@ -117,7 +121,8 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
     }
 
     const handleNewStep = (step: Step): void => {
-      appendStep(step)
+      // Stopping can have asked for it already
+      if (takeRecorded({ type: 'step', step })) appendStep(step)
     }
 
     const handleNewTraceStep = (traceStep: TraceStep): void => {
@@ -137,6 +142,11 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       }
     }
 
+    const handleMobileEvent = (event: MobileEvent): void => {
+      if (event.type === 'scrolledTo' && !picking() && takeRecorded(event)) add(event)
+    }
+
+    const mobileCleanup = window.api.onMobileEvent(handleMobileEvent)
     const startCleanup = window.api.onRecordingStarted(handleRecordingStarted)
     const stopCleanup = window.api.onRecordingStopped(handleRecordingStopped)
     const stepCleanup = window.api.onNewRecordedStep(handleNewStep)
@@ -146,6 +156,7 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
     const pickedCleanup = window.api.onRecorderPicked(handleRecorderPicked)
 
     return (): void => {
+      mobileCleanup()
       pickedCleanup()
       startCleanup()
       stopCleanup()

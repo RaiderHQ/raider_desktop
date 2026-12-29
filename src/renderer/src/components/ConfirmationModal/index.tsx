@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import Button from '@components/Button'
 
 interface ConfirmationModalProps {
@@ -22,6 +22,7 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   onConfirm,
   onCancel
 }) => {
+  const titleId = useId()
   const handleOutsideClick = (e: React.MouseEvent): void => {
     if ((e.target as HTMLElement).id === 'confirm-modal-overlay') {
       onCancel()
@@ -35,18 +36,23 @@ const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       onClick={handleOutsideClick}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className="bg-white rounded-xl shadow-elevated w-full max-w-md"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="px-6 py-4 border-b border-neutral-bdr">
-          <h2 className="text-lg font-semibold text-neutral-dark">{title}</h2>
+          <h2 id={titleId} className="text-lg font-semibold text-neutral-dark">
+            {title}
+          </h2>
         </div>
 
         {/* Body */}
         <div className="px-6 py-4">
           {subject && <p className="font-medium text-neutral-dark mb-2 break-words">{subject}</p>}
-          <p className="text-neutral-dk">{message}</p>
+          <p className="text-neutral-dk break-words">{message}</p>
         </div>
 
         {/* Footer */}

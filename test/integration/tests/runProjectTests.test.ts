@@ -140,7 +140,7 @@ describe('run-test, ruby_raider version', () => {
 describe('run-test, mobile projects', () => {
   const refused = {
     success: false,
-    output: 'Mobile projects are not supported in this version.'
+    output: 'Use the live runner.'
   }
   beforeEach(() => {
     mockMode.mockReturnValue('locked')
@@ -149,7 +149,7 @@ describe('run-test, mobile projects', () => {
   it('never runs generated code for an Appium project', async () => {
     appState.layout = {
       framework: 'rspec',
-      automation: 'selenium',
+      automation: 'appium',
       specPath: 'spec',
       featurePath: 'features',
       helperPath: 'helpers',

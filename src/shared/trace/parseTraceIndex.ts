@@ -2,7 +2,7 @@ import { plainTestName } from '../testName'
 import {
   TRACE_ENTRY_NAME,
   type RaiderTraceConsole,
-  type RaiderTraceIndex,
+  type SentTraceIndex,
   type RaiderTraceMocked,
   type RaiderTraceNetwork,
   type RaiderTraceStep,
@@ -68,7 +68,7 @@ function timeMs(v: unknown): number | null {
   return Number.isNaN(ms) ? null : ms
 }
 
-function errorInfo(v: unknown): TraceErrorInfo | null {
+function errorInfo(v: unknown): TraceErrorInfo<string> | null {
   const o = obj(v)
   if (!o || typeof o.class !== 'string' || typeof o.message !== 'string') return null
   return { className: o.class.slice(0, MAX_TEXT), message: o.message.slice(0, MAX_TEXT) }
@@ -132,13 +132,13 @@ function parseStep(
   index: number,
   groupsSeen: ReadonlySet<number>,
   names: ReadonlySet<string>
-): RaiderTraceStep {
+): RaiderTraceStep<string> {
   const parent = stepIndex(o.parent_index)
   const action = str(o.action) ?? ''
   // Fails closed: anything but an explicit false (or absent) is secret.
   const secret = !(o.secret === undefined || o.secret === false)
   const value = secret ? null : strOrNull(o.value)
-  const step: RaiderTraceStep = {
+  const step: RaiderTraceStep<string> = {
     index,
     parentIndex: parent !== null && groupsSeen.has(parent) ? parent : null,
     kind: str(o.kind) ?? '',
@@ -170,8 +170,8 @@ function parseStep(
 function parseSteps(
   v: unknown,
   names: ReadonlySet<string>
-): { steps: RaiderTraceStep[]; dropped: number } {
-  const steps: RaiderTraceStep[] = []
+): { steps: RaiderTraceStep<string>[]; dropped: number } {
+  const steps: RaiderTraceStep<string>[] = []
   const seen = new Set<number>()
   const groups = new Set<number>()
   const all = arr(v)
@@ -248,7 +248,7 @@ function parseConsole(
 export function parseTraceIndex(
   json: unknown,
   entryNames: ReadonlySet<string>
-): { ok: true; index: RaiderTraceIndex } | { ok: false; error: 'notTrace' | 'newerVersion' } {
+): { ok: true; index: SentTraceIndex } | { ok: false; error: 'notTrace' | 'newerVersion' } {
   try {
     const root = obj(json)
     if (!root || root.format !== 'raider-trace') return { ok: false, error: 'notTrace' }
@@ -269,7 +269,7 @@ export function parseTraceIndex(
     const network = parseNetwork(root.network, known, first)
     const consoleLog = parseConsole(root.console, known, first)
 
-    const index: RaiderTraceIndex = {
+    const index: SentTraceIndex = {
       version: 1,
       test: {
         fullName: plainTestName(str(test.full_name) ?? ''),

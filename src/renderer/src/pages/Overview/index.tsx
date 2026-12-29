@@ -37,7 +37,8 @@ import ProjectMenu from '@components/ProjectMenu'
 import DocsLink from '@components/DocsLink'
 import type { DocsLinkId } from '@shared/docsLinkIds'
 import RunPanel from '@components/RunPanel'
-import MobileProjectUnsupported from '@components/MobileProjectUnsupported'
+import DeviceSettings from '@components/DeviceSettings'
+import MobileSetup from '@components/MobileSetup'
 import useProjectStore from '@foundation/Stores/projectStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
 import {
@@ -95,10 +96,10 @@ const Overview: React.FC = () => {
   const projectPath: string | null = useProjectStore((state) => state.projectPath)
   const files: FileNode[] = useProjectStore((state) => state.files)
   const layout = useProjectStore((state) => state.layout)
-  // Mobile (Appium) projects are not supported: the whole view is replaced by one message
-  const mobileProject = layout?.unsupportedReason === 'mobile'
-  // Until the layout is known the browser settings don't show, so defaults can't be saved
-  const showWebSettings = layout !== null
+  // A mobile project has device settings in place of the browser ones. Until the layout is
+  // known neither shows, so web defaults can't be saved into any project
+  const mobileProject = layout?.automation === 'appium'
+  const showWebSettings = layout !== null && !mobileProject
   const navigate = useNavigate()
   const { testKey } = useParams()
   const isNewTestRoute = useMatch('/overview/tests/new') !== null
@@ -138,9 +139,10 @@ const Overview: React.FC = () => {
 
   // Live run state
   const run = useRunStore((state) => state.run)
-  const runActive = useRunStore((state) => state.isActive)
+  const runActive = useRunStore((state) => state.isActive || state.isStarting)
   const freshLoginNext = useRunStore((state) => state.freshLoginNext)
   const setFreshLoginNext = useRunStore((state) => state.setFreshLoginNext)
+  const recorderOpen = useRecorderStore((s) => s.recordingTarget !== null)
   const recorderRunning = useRecorderStore((s) => s.isRunning)
   const runBusy = runActive || recorderRunning
   const [runSettings, setRunSettings] = useState<RunSettings>(() =>
@@ -624,6 +626,31 @@ const Overview: React.FC = () => {
     switchTab('tests')
   }, [focusRequest])
 
+  // The run panel's Open device settings: the Files tab with its settings unfolded and the app
+  // file focused. The field is there only once the settings load, so its ref can come later.
+  const deviceFocusRequested = useRunStore((s) => s.deviceFocusRequested)
+  const appFileEl = useRef<HTMLElement | null>(null)
+  const focusAppFile = useCallback((): void => {
+    if (!appFileEl.current || !useRunStore.getState().deviceFocusRequested) return
+    appFileEl.current.focus()
+    // Still folded away: it takes the focus once the settings are unfolded
+    if (document.activeElement !== appFileEl.current) return
+    useRunStore.getState().setDeviceFocusRequested(false)
+  }, [])
+  const appFileRef = useCallback(
+    (el: HTMLElement | null): void => {
+      appFileEl.current = el
+      focusAppFile()
+    },
+    [focusAppFile]
+  )
+  useEffect(() => {
+    if (!deviceFocusRequested) return
+    setSettingsCollapsed(false)
+    switchTab('files')
+  }, [deviceFocusRequested])
+  useEffect(focusAppFile, [deviceFocusRequested, settingsCollapsed, activeTab, focusAppFile])
+
   // One write at a time; a ref so a repeat in the same tick can't start a second one
   const savingFileRef = useRef(false)
   // A rename in flight: a save now would write to the old path
@@ -1024,8 +1051,6 @@ const Overview: React.FC = () => {
     !!editingFile &&
     isUnder(editingFile.path, deleteConfirm.filePath)
 
-  if (mobileProject) return <MobileProjectUnsupported />
-
   return (
     <div className="flex flex-col w-screen p-8">
       {/* Tabs */}
@@ -1082,7 +1107,11 @@ const Overview: React.FC = () => {
           )}
           <InfoButton
             titleKey={`help.overview.${activeTab}.title`}
-            messageKey={`help.overview.${activeTab}.message`}
+            messageKey={
+              mobileProject && activeTab === 'files'
+                ? 'help.overview.files.messageMobile'
+                : `help.overview.${activeTab}.message`
+            }
             tooltip={t('tooltips.overview.info')}
             docs={OVERVIEW_DOCS[activeTab](t)}
           />
@@ -1097,6 +1126,13 @@ const Overview: React.FC = () => {
           onRerunFailed={handleRerunFailed}
         />
       </div>
+
+      {/* Not while recording: the phone shows that it works, and its picture needs the room */}
+      {mobileProject && projectPath && (
+        <div hidden={recorderOpen}>
+          <MobileSetup key={projectPath} projectPath={projectPath} />
+        </div>
+      )}
 
       {isQuick && (
         <div className="flex items-center justify-between gap-4 mb-4 px-4 py-2 rounded-lg border border-neutral-bdr bg-ruby-sub text-sm text-neutral-dk">
@@ -1115,22 +1151,27 @@ const Overview: React.FC = () => {
       {activeTab === 'tests' && (
         // The settings take their height; the tests fill the rest of the screen
         <div className="relative w-full flex flex-col h-[calc(100vh-11rem)]">
-          <RecordingSettingsPanel
-            explicitWait={explicitWait}
-            setExplicitWait={setExplicitWait}
-            loaded={loaded}
-            saveWait={saveWait}
-          />
-          <SchedulesPanel
-            key={`schedules-${projectPath ?? ''}`}
-            pendingFiles={scheduleFiles}
-            onPendingTaken={() => setScheduleFiles(null)}
-            onSupportedChange={setSchedulesSupported}
-          />
+          {/* Recording and schedules are for websites only, for now */}
+          {!mobileProject && (
+            <>
+              <RecordingSettingsPanel
+                explicitWait={explicitWait}
+                setExplicitWait={setExplicitWait}
+                loaded={loaded}
+                saveWait={saveWait}
+              />
+              <SchedulesPanel
+                key={`schedules-${projectPath ?? ''}`}
+                pendingFiles={scheduleFiles}
+                onPendingTaken={() => setScheduleFiles(null)}
+                onSupportedChange={setSchedulesSupported}
+              />
+            </>
+          )}
           {/* A project switched in place (the project menu, File › Open recent) gets a fresh list */}
           <TestsWorkspace
             key={projectPath ?? ''}
-            onScheduleTicked={schedulesSupported ? setScheduleFiles : undefined}
+            onScheduleTicked={schedulesSupported && !mobileProject ? setScheduleFiles : undefined}
           />
         </div>
       )}
@@ -1155,13 +1196,16 @@ const Overview: React.FC = () => {
               </button>
             </Tooltip>
             {/* Folded, a bad address still says so: its field is hidden, not gone */}
-            {settingsCollapsed && urlError && (
+            {showWebSettings && settingsCollapsed && urlError && (
               <p className="text-xs text-status-err" data-testid="overview-settings-folded-error">
                 {urlError}
               </p>
             )}
             {/* Hidden rather than unmounted: the fields keep their state, refs and focus */}
             <div id="overview-settings-body" className="space-y-2" hidden={settingsCollapsed}>
+            {mobileProject && projectPath && (
+              <DeviceSettings key={projectPath} projectPath={projectPath} appFileRef={appFileRef} />
+            )}
             {showWebSettings && (
               <Tooltip content={t('tooltips.overview.urlInput')} position="right" className="w-full">
                 <div className="flex items-center gap-2 w-full">
@@ -1291,14 +1335,22 @@ const Overview: React.FC = () => {
                   {t('overview.settings.rerunFailed')}
                 </button>
               </Tooltip>
-              <ToggleSwitch
-                label={t('run.parallel')}
-                tooltip={t('tooltips.files.parallel')}
-                checked={runSettings.parallel}
-                onChange={(parallel) => updateRunSettings({ parallel })}
-                testId="overview-parallel-toggle"
-              />
-              <Tooltip content={t('tooltips.files.moreOptions')} position="right">
+              {/* One phone runs one test at a time */}
+              {!mobileProject && (
+                <ToggleSwitch
+                  label={t('run.parallel')}
+                  tooltip={t('tooltips.files.parallel')}
+                  checked={runSettings.parallel}
+                  onChange={(parallel) => updateRunSettings({ parallel })}
+                  testId="overview-parallel-toggle"
+                />
+              )}
+              <Tooltip
+                content={t(
+                  mobileProject ? 'tooltips.files.moreOptionsMobile' : 'tooltips.files.moreOptions'
+                )}
+                position="right"
+              >
                 <button
                   onClick={() => setMoreOptionsOpen((open) => !open)}
                   aria-expanded={moreOptionsOpen}
@@ -1332,29 +1384,31 @@ const Overview: React.FC = () => {
             </div>
             {moreOptionsOpen && (
               <div className="flex items-center gap-4 flex-wrap" data-testid="overview-more-options-panel">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="workers-input" className="text-sm font-medium text-neutral-dk whitespace-nowrap">
-                    {t('run.workers')}
-                  </label>
-                  <Tooltip content={t('tooltips.files.workers')} position="right">
-                    <input
-                      type="number"
-                      id="workers-input"
-                      value={runSettings.workers ?? ''}
-                      onChange={(e) => {
-                        const value = e.target.valueAsNumber
-                        updateRunSettings({
-                          workers: Number.isFinite(value) && value >= 1 ? Math.floor(value) : null
-                        })
-                      }}
-                      min={1}
-                      max={runDefaults?.maxWorkers}
-                    placeholder={runDefaults ? String(runDefaults.recommendedWorkers) : undefined}
-                      className="border border-neutral-bdr rounded px-2 py-1 text-sm w-20"
-                      data-testid="overview-workers-input"
-                    />
-                  </Tooltip>
-                </div>
+                {!mobileProject && (
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="workers-input" className="text-sm font-medium text-neutral-dk whitespace-nowrap">
+                      {t('run.workers')}
+                    </label>
+                    <Tooltip content={t('tooltips.files.workers')} position="right">
+                      <input
+                        type="number"
+                        id="workers-input"
+                        value={runSettings.workers ?? ''}
+                        onChange={(e) => {
+                          const value = e.target.valueAsNumber
+                          updateRunSettings({
+                            workers: Number.isFinite(value) && value >= 1 ? Math.floor(value) : null
+                          })
+                        }}
+                        min={1}
+                        max={runDefaults?.maxWorkers}
+                      placeholder={runDefaults ? String(runDefaults.recommendedWorkers) : undefined}
+                        className="border border-neutral-bdr rounded px-2 py-1 text-sm w-20"
+                        data-testid="overview-workers-input"
+                      />
+                    </Tooltip>
+                  </div>
+                )}
                 <ToggleSwitch
                   label={t('run.quarantinedFails')}
                   tooltip={t('tooltips.files.quarantinedFails')}
@@ -1362,36 +1416,38 @@ const Overview: React.FC = () => {
                   onChange={(quarantinedFails) => updateRunSettings({ quarantinedFails })}
                   testId="overview-quarantined-fails-toggle"
                 />
-                <>
-                  <ToggleSwitch
-                    label={t('run.reuseLogins')}
-                    tooltip={t('tooltips.files.reuseLogins')}
-                    checked={runSettings.reuseLogins}
-                    onChange={(reuseLogins) => updateRunSettings({ reuseLogins })}
-                    testId="overview-reuse-logins"
-                  />
-                  <div className="flex flex-col">
-                    <label className="flex items-center gap-2 text-sm text-neutral-dk">
-                      <Tooltip
-                        content={t('tooltips.files.freshLogin')}
-                        disabledReason={
-                          runSettings.reuseLogins ? undefined : t('tooltips.files.freshLoginOff')
-                        }
-                        position="right"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={freshLoginNext}
-                          disabled={!runSettings.reuseLogins}
-                          onChange={(e) => setFreshLoginNext(e.target.checked)}
-                          data-testid="overview-fresh-login"
-                        />
-                      </Tooltip>
-                      {t('run.freshLoginNext')}
-                    </label>
-                    <span className="text-xs text-neutral-md">{t('run.freshLoginHint')}</span>
-                  </div>
-                </>
+                {!mobileProject && (
+                  <>
+                    <ToggleSwitch
+                      label={t('run.reuseLogins')}
+                      tooltip={t('tooltips.files.reuseLogins')}
+                      checked={runSettings.reuseLogins}
+                      onChange={(reuseLogins) => updateRunSettings({ reuseLogins })}
+                      testId="overview-reuse-logins"
+                    />
+                    <div className="flex flex-col">
+                      <label className="flex items-center gap-2 text-sm text-neutral-dk">
+                        <Tooltip
+                          content={t('tooltips.files.freshLogin')}
+                          disabledReason={
+                            runSettings.reuseLogins ? undefined : t('tooltips.files.freshLoginOff')
+                          }
+                          position="right"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={freshLoginNext}
+                            disabled={!runSettings.reuseLogins}
+                            onChange={(e) => setFreshLoginNext(e.target.checked)}
+                            data-testid="overview-fresh-login"
+                          />
+                        </Tooltip>
+                        {t('run.freshLoginNext')}
+                      </label>
+                      <span className="text-xs text-neutral-md">{t('run.freshLoginHint')}</span>
+                    </div>
+                  </>
+                )}
               </div>
             )}
             {showWebSettings && (
@@ -1422,50 +1478,52 @@ const Overview: React.FC = () => {
               </div>
             )}
             {/* The recorder waits apply to recorded web tests only */}
-            <div className="flex items-center gap-4 flex-wrap">
-              <Tooltip content={t('tooltips.overview.implicitWait')} position="right">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="implicit-wait" className="text-sm font-medium text-neutral-dk whitespace-nowrap">
-                    {t('settings.recording.implicitWait.label')}
-                  </label>
-                  <input
-                    type="number"
-                    id="implicit-wait"
-                    value={implicitWait}
-                    onChange={(e) => {
-                      // An emptied field is not a wait of 0
-                      if (e.target.value.trim() === '') return
-                      const val = Number(e.target.value)
-                      if (val >= 0) setImplicitWait(val)
-                    }}
-                    onBlur={() => saveWait({ implicitWait })}
-                    min="0"
-                    className="border border-neutral-bdr rounded px-2 py-1 w-16 text-sm"
-                  />
-                </div>
-              </Tooltip>
-              <Tooltip content={t('tooltips.overview.explicitWait')} position="right">
-                <div className="flex items-center gap-2">
-                  <label htmlFor="explicit-wait" className="text-sm font-medium text-neutral-dk whitespace-nowrap">
-                    {t('settings.recording.explicitWait.label')}
-                  </label>
-                  <input
-                    type="number"
-                    id="explicit-wait"
-                    value={explicitWait}
-                    onChange={(e) => {
-                      // An emptied field is not a wait of 0
-                      if (e.target.value.trim() === '') return
-                      const val = Number(e.target.value)
-                      if (val >= 0) setExplicitWait(val)
-                    }}
-                    onBlur={() => saveWait({ explicitWait })}
-                    min="0"
-                    className="border border-neutral-bdr rounded px-2 py-1 w-16 text-sm"
-                  />
-                </div>
-              </Tooltip>
-            </div>
+            {!mobileProject && (
+              <div className="flex items-center gap-4 flex-wrap">
+                <Tooltip content={t('tooltips.overview.implicitWait')} position="right">
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="implicit-wait" className="text-sm font-medium text-neutral-dk whitespace-nowrap">
+                      {t('settings.recording.implicitWait.label')}
+                    </label>
+                    <input
+                      type="number"
+                      id="implicit-wait"
+                      value={implicitWait}
+                      onChange={(e) => {
+                        // An emptied field is not a wait of 0
+                        if (e.target.value.trim() === '') return
+                        const val = Number(e.target.value)
+                        if (val >= 0) setImplicitWait(val)
+                      }}
+                      onBlur={() => saveWait({ implicitWait })}
+                      min="0"
+                      className="border border-neutral-bdr rounded px-2 py-1 w-16 text-sm"
+                    />
+                  </div>
+                </Tooltip>
+                <Tooltip content={t('tooltips.overview.explicitWait')} position="right">
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="explicit-wait" className="text-sm font-medium text-neutral-dk whitespace-nowrap">
+                      {t('settings.recording.explicitWait.label')}
+                    </label>
+                    <input
+                      type="number"
+                      id="explicit-wait"
+                      value={explicitWait}
+                      onChange={(e) => {
+                        // An emptied field is not a wait of 0
+                        if (e.target.value.trim() === '') return
+                        const val = Number(e.target.value)
+                        if (val >= 0) setExplicitWait(val)
+                      }}
+                      onBlur={() => saveWait({ explicitWait })}
+                      min="0"
+                      className="border border-neutral-bdr rounded px-2 py-1 w-16 text-sm"
+                    />
+                  </div>
+                </Tooltip>
+              </div>
+            )}
             </div>
           </div>
           <div className={`relative ${settingsCollapsed ? 'h-[calc(100vh-15rem)] min-h-[62vh]' : 'h-[62vh]'} border border-t-0 border-neutral-bdr rounded-b-lg shadow-card flex flex-col bg-white`}>

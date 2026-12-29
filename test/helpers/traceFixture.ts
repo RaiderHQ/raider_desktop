@@ -1,7 +1,8 @@
 import fs from 'fs'
 import path from 'path'
 import { parseTraceIndex } from '../../src/shared/trace/parseTraceIndex'
-import type { RaiderTraceIndex } from '../../src/shared/types/raiderTrace'
+import { receivedTrace } from '../../src/shared/trace/receivedTrace'
+import type { RaiderTraceIndex, SentTraceIndex } from '../../src/shared/types/raiderTrace'
 
 // trace-v1: a ruby_raider 3.13 trace (groups, read steps), kept so the parser's
 // tolerance of the old vocabulary stays tested. trace-v1-runtime: a ruby_raider
@@ -19,11 +20,16 @@ export function fixtureEntryNames(name: FixtureName = 'trace-v1'): Set<string> {
   return new Set(['trace.json', ...names])
 }
 
-export function fixtureIndex(name: FixtureName = 'trace-v1'): RaiderTraceIndex {
+/** As main sends it */
+export function sentFixtureIndex(name: FixtureName = 'trace-v1'): SentTraceIndex {
   const result = parseTraceIndex(fixtureJson(name), fixtureEntryNames(name))
   if (!result.ok) throw new Error(`fixture ${name} did not parse: ${result.error}`)
   return result.index
 }
+
+/** As the window has it */
+export const fixtureIndex = (name?: FixtureName): RaiderTraceIndex =>
+  receivedTrace(sentFixtureIndex(name))
 
 /** The 4.0.0 runtime trace. */
 export const runtimeFixtureIndex = (): RaiderTraceIndex => fixtureIndex('trace-v1-runtime')

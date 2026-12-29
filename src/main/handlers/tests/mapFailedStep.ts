@@ -1,4 +1,4 @@
-import { realpath, stat } from 'fs/promises'
+import { readFile, realpath, stat } from 'fs/promises'
 import { isAbsolute, join, relative, resolve } from 'path'
 import { safeError } from '../../utils/safeLog'
 import { appState } from '../appState'
@@ -53,6 +53,21 @@ async function lineOfFirstFrameIn(
 }
 
 /**
+ * Whether the project was opening the app: its helper starts the driver before each test, and
+ * with it the app. Told by the line it had reached, as Ruby leaves out the frames of gems.
+ */
+async function wasOpeningApp(frames: string[], projectPath: string): Promise<boolean> {
+  for (const text of frames) {
+    const frame = parseFrame(text)
+    const file = frame && (await projectRelative(frame.file, projectPath))
+    if (!frame || !file) continue
+    const source = await readFile(join(projectPath, file), 'utf-8').catch(() => '')
+    return /\bstart_driver\b/.test(source.split('\n')[frame.line - 1] ?? '')
+  }
+  return false
+}
+
+/**
  * When the failed row's run finished: its `finished_at`, else when the results file was
  * written (never earlier than the run's end). Null when neither tells: the steps may have
  * changed since, so no step is named.
@@ -93,7 +108,10 @@ export async function mapFailedStepHandler(
     const line = await lineOfFirstFrameIn(sidecar.file, frames, project)
     const range =
       line === null ? undefined : stepLines.ranges.find((r) => line >= r.start && line <= r.end)
-    if (!range) return { none: 'outsideSteps' }
+    if (!range) {
+      const opening = layout.automation === 'appium' && (await wasOpeningApp(frames, project))
+      return { none: 'outsideSteps', ...(opening && { opening }) }
+    }
     const index = sidecar.steps.findIndex((s) => s.id === range.stepId)
     return index === -1 ? { none: 'noMap' } : { stepId: range.stepId, index }
   } catch (error) {

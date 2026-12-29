@@ -30,7 +30,7 @@ const recordedTest = (label: string) => ({
   name: 'Checkout',
   ownership: 'recorded',
   file: 'spec/a_spec.rb',
-  steps: [{ id: 'a', kind: 'click', element: { label, selectors: [] } }]
+  steps: [{ id: 'a', kind: 'click', element: { strategy: 'css', value: '#login', label } }]
 })
 
 const resultsJson = (finishedAt: string | null, identifier = ID): string =>
@@ -121,6 +121,13 @@ describe('RunPanel failed recorded tests', () => {
     expect(api.readDirectory).toHaveBeenCalledTimes(loads)
   })
 
+  it('says why there is no reason when Raider may not read the results', async () => {
+    api.readFile.mockResolvedValue({ success: false, error: 'Access denied', notAllowed: true })
+    setRun(makeRun())
+    render(ui)
+    expect(await screen.findByText(en.testResults.notAllowed)).toBeInTheDocument()
+  })
+
   it('says the element could not be found for an unlabelled element', async () => {
     useTestsListStore.setState({ tests: [recordedTest('')] as never })
     setRun(makeRun())
@@ -131,12 +138,24 @@ describe('RunPanel failed recorded tests', () => {
     expect(screen.queryByText(/#btn-x/)).toBeNull()
   })
 
-  it('loads no results for a failed code test', async () => {
+  it('gives the plain reason of a failed code test, without Fix in test', async () => {
     useTestsListStore.setState({ tests: [] })
     setRun(makeRun())
     render(ui)
+    expect(await screen.findByTestId('run-failed-step-line')).toHaveTextContent(
+      en.failedStep.reason.codeNotFound
+    )
+    expect(api.mapFailedStep).not.toHaveBeenCalled()
+    expect(screen.queryByText('Fix in test')).toBeNull()
+  })
+
+  it('gives no reason for a failed code test when the message has none', async () => {
+    useTestsListStore.setState({ tests: [] })
+    load(resultsJson('2026-10-31T10:00:05.000Z').replace('NoSuchElementError', 'WebDriverError'))
+    setRun(makeRun())
+    render(ui)
+    await waitFor(() => expect(api.readFile).toHaveBeenCalled())
     await Promise.resolve()
-    expect(api.readDirectory).not.toHaveBeenCalled()
     expect(screen.queryByTestId('run-failed-step-line')).toBeNull()
   })
 

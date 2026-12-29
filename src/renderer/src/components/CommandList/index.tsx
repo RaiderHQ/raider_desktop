@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import CommandBlock from '@components/CommandBlock'
 import DocsLink from '@components/DocsLink'
 import { useTranslation } from 'react-i18next'
@@ -42,6 +42,12 @@ const CommandList: React.FC<CommandListProps> = ({
   const { t } = useTranslation()
   const setGuideOpen = useRecorderStore((state) => state.setGuideOpen)
   const dragItemIndex = useRef<number | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  // Only the list itself: the page, with what is being recorded beside it, stays where it is
+  const latestId = markLatest ? steps.at(-1)?.id : undefined
+  useEffect(() => {
+    if (latestId && list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [latestId])
 
   const handleDragStart = (index: number): void => {
     if (readOnly) return
@@ -64,7 +70,7 @@ const CommandList: React.FC<CommandListProps> = ({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="w-full flex-grow h-full max-h-[60vh] overflow-y-auto p-1">
+      <div ref={list} className="w-full flex-grow h-full max-h-[60vh] overflow-y-auto p-1">
         {steps.length > 0 ? (
           steps.map((step, index) => (
             <React.Fragment key={step.id}>

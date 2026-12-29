@@ -130,7 +130,9 @@ export const handleMediaRequest = async (request: Request): Promise<Response> =>
 
     const headers: Record<string, string> = {
       'Content-Type': CONTENT_TYPES[path.extname(filePath).toLowerCase()],
-      'Accept-Ranges': 'bytes'
+      'Accept-Ranges': 'bytes',
+      // The next run puts another video in the same place
+      'Cache-Control': 'no-store'
     }
 
     const range = parseRange(request.headers.get('range'), size)
@@ -163,7 +165,9 @@ export const handleMediaRequest = async (request: Request): Promise<Response> =>
 
 export const registerMediaScheme = (): void => {
   protocol.registerSchemesAsPrivileged([
-    { scheme: SCHEME, privileges: { stream: true, supportFetchAPI: true } }
+    // Without standard, the player fails as soon as a video needs a second request, such as for an
+    // index at its end or a jump to a part that isn't loaded
+    { scheme: SCHEME, privileges: { standard: true, stream: true, supportFetchAPI: true } }
   ])
 }
 

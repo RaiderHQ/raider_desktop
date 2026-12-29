@@ -20,13 +20,15 @@ export const DOCS_LINKS: Record<DocsLinkId, string> = {
   'docs.scheduling.browser': `${SITE}/docs/scheduling-tests.html#show-the-browser`,
   'docs.install': `${SITE}/docs/getting-started.html`,
   'docs.gem': 'https://github.com/RaiderHQ/ruby_raider#readme',
-  'docs.site': `${SITE}/`
+  'docs.site': `${SITE}/`,
+  'nodejs.download': 'https://nodejs.org/en/download'
 }
 
 export const ALLOWED_DOCS_HOSTS = [
   'ruby-raider.onrender.com',
   'github.com',
-  'ruby-raider.com'
+  'ruby-raider.com',
+  'nodejs.org'
 ] as const
 
 export function isAllowedDocsUrl(url: string): boolean {

@@ -1,3 +1,5 @@
+import type { FoundText } from '@shared/foundText'
+
 export interface Attachment {
   name: string
   type: string
@@ -5,12 +7,13 @@ export interface Attachment {
 }
 
 export interface StatusDetails {
-  message?: string
+  message?: FoundText
   trace?: string
 }
 
 export interface FailureInfo {
-  message: string
+  /** Shown only through `shownFailure` */
+  message: FoundText
   exceptionClass?: string
   backtrace: string[]
   appFrame?: string

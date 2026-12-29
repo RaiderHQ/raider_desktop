@@ -6,7 +6,8 @@ import {
   setTagsForFile
 } from './recordedTests'
 import { safeError } from '../../utils/safeLog'
-import { isStep } from '../../../shared/types/step'
+import { englishText } from '../../../shared/describeStepEnglish'
+import { isStep, stepsFitProject } from '../../../shared/types/step'
 import { supportsRowLocators } from '../logins/rubyRaiderVersion'
 import { withoutRowLocators } from './rowLocators'
 import { normalizeTags } from '../../../shared/tags'
@@ -114,6 +115,9 @@ export async function saveRecordedTestInProject(
 ): Promise<SaveResult> {
   if (!isCurrent(store)) return { success: false, error: PROJECT_CHANGED_ERROR }
   if (!isStorableTest(input)) return { success: false, error: INVALID_TEST_ERROR }
+  if (!stepsFitProject(input.steps, store.layout.automation)) {
+    return { success: false, error: englishText('recorder.wrongKind') }
+  }
   // Where a known test's file is, so the save reads that one sidecar instead of scanning them
   // all. Unknown (undefined) still scans: null would mean "no sidecar" and create a second file
   const previous = store.tests.get(input.id)

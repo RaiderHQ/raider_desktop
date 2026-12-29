@@ -1,3 +1,4 @@
+import { readFound } from '../../src/shared/foundText'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EventEmitter } from 'events'
 
@@ -21,6 +22,16 @@ vi.mock('electron', () => ({
 const showMenu = vi.fn()
 vi.mock('../../src/main/handlers/recording/assertionContextMenu', () => ({
   showAssertionContextMenu: (...args: unknown[]): unknown => showMenu(...args)
+}))
+
+const phonePick = vi.hoisted(() => vi.fn(() => true))
+let phoneRecording = false
+vi.mock('../../src/main/handlers/mobile/recorder/active', () => ({
+  isPhoneRecording: (): boolean => phoneRecording
+}))
+vi.mock('../../src/main/handlers/mobile/recorder/recorder', () => ({
+  setPhonePick: phonePick,
+  stopPhoneRecording: vi.fn()
 }))
 
 vi.mock('../../src/main/handlers/appState', () => ({
@@ -130,6 +141,20 @@ describe('pick mode in main', () => {
     expect(guestSend).toHaveBeenCalledWith('recorder-pick-mode', false)
   })
 
+  it.each([true, false, 'no'])('says whether it is a password field (%s)', async (secret) => {
+    await pickOn()
+    handleRecorderPicked(7, { strategy: 'css', selector: '#new', secret })
+    expect(picked()).toEqual([
+      [
+        'recorder-picked',
+        {
+          element: expect.anything(),
+          ...(typeof secret === 'boolean' && { secret })
+        }
+      ]
+    ])
+  })
+
   it('keeps a well-formed locator and drops hints that are not text', async () => {
     await pickOn()
     handleRecorderPicked(7, {
@@ -168,8 +193,9 @@ describe('pick mode in main', () => {
     expect(showMenu).toHaveBeenCalledTimes(1)
     const [event, request] = showMenu.mock.calls[0] as [unknown, Record<string, unknown>]
     expect(event).toBeNull()
-    expect(request).toMatchObject({ selector: 'q', strategy: 'id', elementText: 'Search' })
-    expect((request.elementValue as string).length).toBe(500)
+    expect(request).toMatchObject({ selector: 'q', strategy: 'id' })
+    expect(readFound(request.elementText)).toBe('Search')
+    expect(request.elementValue.length).toBe(500)
     expect((request.inputType as string).length).toBe(32)
     expect((request.pageTitle as string).length).toBe(300)
     expect(request.pageUrl).toBeUndefined()
@@ -216,7 +242,7 @@ describe('pick mode in main', () => {
       elementText: long.repeat(10)
     })
     const request = showMenu.mock.calls[0][1] as Record<string, string>
-    expect(request.elementText).toBe(long.repeat(7).slice(0, 2000))
+    expect(readFound(request.elementText)).toBe(long.repeat(7).slice(0, 2000))
     expect(request.labelText).toBe('')
   })
 
@@ -281,7 +307,8 @@ describe('pick mode in main', () => {
         elementValue: 5
       })
       const request = showMenu.mock.calls[0][1] as Record<string, unknown>
-      expect(request).toMatchObject({ selector: '#x', elementText: 'Save' })
+      expect(request).toMatchObject({ selector: '#x' })
+      expect(readFound(request.elementText)).toBe('Save')
       expect((request.pageUrl as string).length).toBe(2000)
       expect(request.elementValue).toBeUndefined()
     })
@@ -500,5 +527,21 @@ describe('pick mode in main', () => {
     expect(guestSend).toHaveBeenCalledWith('recorder-pick-mode', false)
     expect(picked()).toEqual([['recorder-picked', { cancelled: true }]])
     expect(state.recorderWebContentsId).toBe(12)
+  })
+
+  it('goes to the phone while one is recorded, and tells what for', async () => {
+    phoneRecording = true
+    try {
+      expect(await handleSetPickMode(1, true, 'repickCheck')).toEqual({ success: true })
+      expect(phonePick).toHaveBeenLastCalledWith('repickCheck')
+      await handleSetPickMode(1, true, 'repickEnabled')
+      expect(phonePick).toHaveBeenLastCalledWith('repickEnabled')
+      await handleSetPickMode(1, false)
+      expect(phonePick).toHaveBeenLastCalledWith(null)
+      expect(await handleSetPickMode(7, true)).toEqual({ success: false })
+      expect(guestSend).not.toHaveBeenCalled()
+    } finally {
+      phoneRecording = false
+    }
   })
 })

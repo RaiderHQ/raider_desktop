@@ -298,10 +298,21 @@ describe('runRubyRaider handler (integration)', () => {
     expect(result.error).toContain('project directory was not created')
   })
 
-  it.each(['appium', 'android', 'ios', 'cross_platform'])(
-    'refuses %s: the desktop creates web projects only',
+  it.each(['ios', 'android', 'cross_platform'])('creates a mobile project for %s', async (kind) => {
+    mockExecSuccess()
+    const options = { accessibility: true, ci: 'azure', examples: true } as const
+    await handler({} as never, '/tmp', 'proj', kind, 'ruby', options)
+    const cmd = mockExec.mock.calls[0][0] as string
+    expect(cmd).toContain(`-p framework:rspec automation:${kind}`)
+    // For websites only, so left out even when they are asked for
+    expect(cmd).not.toContain('ci:')
+    expect(cmd).not.toContain('--accessibility')
+  })
+
+  it.each(['appium', 'watir', 'ios; rm -rf ~', '', 5])(
+    'refuses the automation %j',
     async (automation) => {
-      const result = await handler({} as any, '/tmp', 'proj', automation, 'ruby')
+      const result = await handler({} as never, '/tmp', 'proj', automation as string, 'ruby')
       expect(result.success).toBe(false)
       expect(result.error).toContain('Invalid automation')
       expect(mockExec).not.toHaveBeenCalled()

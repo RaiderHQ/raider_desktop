@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import toast from 'react-hot-toast'
 import { useRunStore } from '@foundation/Stores/runStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
+import { useTestsListStore } from '@foundation/Stores/testsListStore'
+import type { TestRow } from '@foundation/testKey'
+import type { RunScope } from '@shared/types/runEvents'
 import { saveRunSettings } from '@foundation/run/runSettings'
 
 const project = vi.hoisted(() => ({
@@ -39,6 +42,8 @@ beforeEach(() => {
     run: null,
     origin: null,
     isActive: false,
+    isStarting: false,
+    notReady: null,
     freshLoginNext: false
   })
 })
@@ -138,6 +143,83 @@ describe('runStore.start', () => {
     api.startRun.mockRejectedValue(new Error('boom'))
     await useRunStore.getState().start(scope, origin)
     expect(useRunStore.getState().freshLoginNext).toBe(true)
+  })
+})
+
+describe('runStore.start, mobile', () => {
+  const checks = [{ id: 'appium', ok: false, detail: '' }]
+
+  it('keeps what is missing, with the run to try again, and shows no toast', async () => {
+    api.startRun.mockResolvedValue({ error: 'mobileNotReady', checks })
+    expect(await useRunStore.getState().start(scope, origin)).toBe('error')
+    expect(useRunStore.getState().notReady).toEqual({ checks, scope, origin })
+    expect(useRunStore.getState().origin).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('forgets it at the next start, and passes run anyway on', async () => {
+    useRunStore.setState({ notReady: { checks: [], scope, origin } })
+    api.startRun.mockResolvedValue({ runId: 'r1' })
+    await useRunStore.getState().start(scope, origin, { skipMobileCheck: true })
+    expect(useRunStore.getState().notReady).toBeNull()
+    expect(api.startRun.mock.calls[0][0].skipMobileCheck).toBe(true)
+  })
+
+  it.each([
+    ['cancelled', null],
+    ['deviceTimeout', 'mobileRun.notStarted.deviceTimeout']
+  ])('says why the phone was not started (%s), unless the user cancelled', async (reason, text) => {
+    api.startRun.mockResolvedValue({ error: 'mobileNotStarted', reason })
+    expect(await useRunStore.getState().start(scope, origin)).toBe('error')
+    if (text) expect(toast.error).toHaveBeenCalledWith(text)
+    else expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['otherPhone', { devices: ['R58M'] }],
+    ['anyPhone', {}],
+    ['unknownPhones', {}]
+  ])('keeps what to change in the file (%s), and shows no toast', async (reason, more) => {
+    api.startRun.mockResolvedValue({ error: 'mobileNotStarted', reason, ...more })
+    expect(await useRunStore.getState().start(scope, origin)).toBe('error')
+    const unsure = { reason, ...more }
+    expect(useRunStore.getState().notReady).toEqual({ checks: [], unsure, scope, origin })
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { error: 'mobileNotReady', checks },
+    { error: 'mobileNotStarted', reason: 'anyPhone' }
+  ])('drops an answer about a project that is no longer open ($error)', async (answer) => {
+    api.startRun.mockImplementation(async () => {
+      project.state = { projectPath: '/other', layout: null }
+      return answer
+    })
+    await useRunStore.getState().start(scope, origin)
+    expect(useRunStore.getState().notReady).toBeNull()
+  })
+
+  it('ignores a second start while the first is on its way', async () => {
+    let answer!: (value: unknown) => void
+    api.startRun.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const first = useRunStore.getState().start(scope, origin)
+    await vi.waitFor(() => expect(api.startRun).toHaveBeenCalled())
+    expect(await useRunStore.getState().start(scope, origin)).toBe('busy')
+    expect(useRunStore.getState().isStarting).toBe(true)
+    expect(api.startRun).toHaveBeenCalledTimes(1)
+    answer({ runId: 'r1' })
+    expect(await first).toBe('started')
+  })
+
+  it('is starting until main has answered', async () => {
+    let answer!: (value: unknown) => void
+    api.startRun.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const pending = useRunStore.getState().start(scope, origin)
+    expect(useRunStore.getState().isStarting).toBe(true)
+    await vi.waitFor(() => expect(api.startRun).toHaveBeenCalled())
+    answer({ error: 'busy' })
+    await pending
+    expect(useRunStore.getState().isStarting).toBe(false)
   })
 })
 
@@ -247,5 +329,52 @@ describe('runStore.startSchedule', () => {
     expect(await useRunStore.getState().startSchedule('nightly', scheduleOrigin)).toBe(outcome)
     expect(toast.error).toHaveBeenCalledWith(toastText)
     expect(useRunStore.getState().origin).toBeNull()
+  })
+})
+
+describe('tests that were recorded on the other kind of phone', () => {
+  const row = (name: string, os?: 'ios' | 'android', tags: string[] = []): TestRow => ({
+    name,
+    file: `spec/${name}_spec.rb`,
+    ownership: 'recorded',
+    tags,
+    ...(os && { os })
+  })
+  const getDeviceSettings = vi.fn()
+  beforeEach(() => {
+    Object.assign(window.api, { getDeviceSettings })
+    getDeviceSettings.mockReset().mockResolvedValue({ runOn: 'android' })
+    api.startRun.mockResolvedValue({ runId: 'r1' })
+    useRunStore.setState({ otherPhone: null })
+    useTestsListStore.setState({
+      rows: [row('one', 'ios', ['smoke']), row('two', 'ios'), row('three', 'android'), row('four')]
+    })
+  })
+  const file = (name: string): string => `spec/${name}_spec.rb`
+
+  it.each<[string, RunScope, number]>([
+    ['all', { kind: 'all' }, 2],
+    ['ticked', { kind: 'files', files: [file('one'), file('three')] }, 1],
+    ['one example', { kind: 'locations', locations: [`${file('two')}:12`] }, 1],
+    ['a tag', { kind: 'tags', tags: ['smoke'] }, 1]
+  ])('asks before running %s', async (_what, asked, count) => {
+    expect(await useRunStore.getState().start(asked, origin)).toBe('asked')
+    expect(api.startRun).not.toHaveBeenCalled()
+    const { otherPhone } = useRunStore.getState()
+    expect(otherPhone).toMatchObject({ recordedOn: 'ios', count })
+    otherPhone!.go()
+    await vi.waitFor(() => expect(api.startRun).toHaveBeenCalledTimes(1))
+    expect(api.startRun).toHaveBeenCalledWith(expect.objectContaining({ scope: asked }))
+    expect(useRunStore.getState().otherPhone).toBeNull()
+  })
+
+  it.each([
+    ['the tests fit', { kind: 'files', files: [file('three'), file('four')] }, {}],
+    ['no kind is chosen', { kind: 'all' }, { runOn: undefined }],
+    ['the settings cannot be read', { kind: 'all' }, { error: 'x' }]
+  ] as [string, RunScope, object][])('just runs when %s', async (_when, asked, settings) => {
+    getDeviceSettings.mockResolvedValue({ runOn: 'android', ...settings })
+    expect(await useRunStore.getState().start(asked, origin)).toBe('started')
+    expect(useRunStore.getState().otherPhone).toBeNull()
   })
 })

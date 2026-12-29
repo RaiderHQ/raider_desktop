@@ -1,3 +1,5 @@
+import { shownOutput, type Printed } from '@shared/failureReason'
+import { foundText } from '@shared/foundText'
 import type {
   ActiveRun,
   ExampleStatus,
@@ -7,6 +9,7 @@ import type {
   RunPhase,
   RunScope
 } from '@shared/types/runEvents'
+import type { Step } from '@shared/types/step'
 
 export type TestState = 'queued' | ExampleStatus
 
@@ -36,7 +39,7 @@ export interface RunView {
   tests: Record<string, RunTestView>
   /** First-seen id order */
   order: string[]
-  output: { stream: 'stdout' | 'stderr'; chunk: string; worker?: number }[]
+  output: Printed[]
   /** Total chars held in output */
   outputSize: number
   /** True once the oldest output was dropped to stay under OUTPUT_CAP */
@@ -97,7 +100,7 @@ export function reduceRun(
     case 'run:output': {
       const output = view.output.concat({
         stream: event.stream,
-        chunk: event.chunk,
+        chunk: foundText(event.chunk),
         ...(event.worker !== undefined ? { worker: event.worker } : {})
       })
       let outputSize = view.outputSize + event.chunk.length
@@ -165,20 +168,37 @@ export function viewFromActiveRun(active: ActiveRun): RunView | null {
 
 const REASON_MAX = 200
 
-const firstLine = (view: RunView, stream: 'stdout' | 'stderr'): string | null => {
+/** Of a run whose tests have these steps, with `hidden` for each value that could be a password */
+interface Showing {
+  steps: Step[]
+  hidden: string
+}
+
+const firstLine = (
+  { output }: RunView,
+  stream: 'stdout' | 'stderr',
+  { steps, hidden }: Showing
+): string | null => {
+  const printed = output.filter((o) => o.stream === stream)
   // Join first: a line can be split across chunks
-  const text = view.output
-    .filter((o) => o.stream === stream)
-    .map((o) => o.chunk)
-    .join('')
+  const text = shownOutput(printed, steps, hidden).join('')
   const line = text.split(/\r?\n/).find((l) => l.trim() !== '')
   return line === undefined ? null : line.trim().slice(0, REASON_MAX)
 }
 
 /** Why a run couldn't run: the first non-blank stderr line, else the first stdout one. */
-export function errorReason(view: RunView): string | null {
-  return firstLine(view, 'stderr') ?? firstLine(view, 'stdout')
+export function errorReason(view: RunView, showing: Showing): string | null {
+  return firstLine(view, 'stderr', showing) ?? firstLine(view, 'stdout', showing)
 }
+
+/** All that the run printed, with the worker of each piece */
+export const runOutput = ({ output }: RunView, { steps, hidden }: Showing): string =>
+  shownOutput(output, steps, hidden)
+    .map((text, i) => {
+      const { worker } = output[i]
+      return worker !== undefined ? `[w${worker}] ${text}` : text
+    })
+    .join('')
 
 export function progress(view: RunView): { done: number; total: number } {
   const done = Object.values(view.tests).filter((t) => isTerminal(t.state)).length
@@ -190,6 +210,20 @@ export function progress(view: RunView): { done: number; total: number } {
     return { done: c.passed + c.failed + c.quarantined + c.pending + c.skipped, total: c.total }
   }
   return { done, total: finished.counts.total }
+}
+
+/** Whether a run of `scope` has the file's tests in it, as far as that says */
+export function runsFile(scope: RunScope, file: string): boolean {
+  switch (scope.kind) {
+    case 'all':
+      return true
+    case 'files':
+      return scope.files.includes(file)
+    case 'locations':
+      return scope.locations.some((location) => location.replace(/:\d+$/, '') === file)
+    case 'tags':
+      return false
+  }
 }
 
 /** The state of a file's tests in the current run, or null when the run has none in it. */

@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy class="hierarchy" rotation="0" width="1080" height="2400">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[28,978][1052,1491]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1020][1010,1449]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1020][1010,1449]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" resource-id="com.raidertestapp:id/action_bar_root" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1020][1010,1449]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" resource-id="android:id/content" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1020][1010,1449]" displayed="true">
+<androidx.appcompat.widget.LinearLayoutCompat class="androidx.appcompat.widget.LinearLayoutCompat" text="" resource-id="com.raidertestapp:id/parentPanel" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1020][1010,1449]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" resource-id="com.raidertestapp:id/topPanel" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1020][1010,1159]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1020][1010,1138]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="Added to Cart" resource-id="com.raidertestapp:id/alert_title" clickable="false" enabled="true" password="false" scrollable="false" bounds="[133,1067][947,1138]" displayed="true" />
+</android.widget.LinearLayout>
+<android.view.View class="android.view.View" text="" resource-id="com.raidertestapp:id/titleDividerNoCustom" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1138][1010,1159]" displayed="true" />
+</android.widget.LinearLayout>
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" resource-id="com.raidertestapp:id/contentPanel" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1159][1010,1285]" displayed="true">
+<android.widget.ScrollView class="android.widget.ScrollView" text="" resource-id="com.raidertestapp:id/scrollView" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1159][1010,1216]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1159][1010,1216]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="Ruby Raider Backpack x1 added to cart" resource-id="android:id/message" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1159][1010,1216]" displayed="true" />
+</android.widget.LinearLayout>
+</android.widget.ScrollView>
+</android.widget.FrameLayout>
+<android.widget.ScrollView class="android.widget.ScrollView" text="" resource-id="com.raidertestapp:id/buttonPanel" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1285][1010,1449]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[70,1285][1010,1449]" displayed="true">
+<android.widget.Button class="android.widget.Button" text="OK" resource-id="android:id/button1" clickable="true" enabled="true" password="false" scrollable="false" bounds="[810,1296][978,1438]" displayed="true" />
+</android.widget.LinearLayout>
+</android.widget.ScrollView>
+</androidx.appcompat.widget.LinearLayoutCompat>
+</android.widget.FrameLayout>
+</android.widget.FrameLayout>
+</android.widget.FrameLayout>
+</android.widget.LinearLayout>
+</android.widget.FrameLayout>
+</hierarchy>

@@ -53,8 +53,9 @@ describe('findsWithValue', () => {
   ): Step => ({ id: 'a', kind: 'assert', check: kind, element: { ...el, locator } })
   const text = { by: 'text', text: 'Pending' } as const
   const row = { by: 'within', container: { role: 'row', text: 'Ada' }, inner: text } as const
+  const onPhone = { by: 'mobileText', text: 'Pending' } as const
 
-  it.each([text, row])('needs the text the element is found by: %j', (locator) => {
+  it.each([text, row, onPhone])('needs the text the element is found by: %j', (locator) => {
     expect(findsWithValue(check('textEquals', locator), ' Pending ')).toBe(true)
     expect(findsWithValue(check('textEquals', locator), 'Pend')).toBe(false)
     expect(findsWithValue(check('textIncludes', locator), 'Pend')).toBe(true)

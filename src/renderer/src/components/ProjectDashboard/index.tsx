@@ -11,11 +11,11 @@ import TestResultCard from '@components/TestResultCard'
 import SavedLogins from '@components/SavedLogins'
 import NoProjectLoadedMessage from '@components/NoProjectLoadedMessage'
 import { loadRaiderResults } from '@foundation/raiderResults'
-import { recordedTestForFile } from '@foundation/recordedTestForFile'
+import { recordedTestForFile, stepsForFile } from '@foundation/recordedTestForFile'
 import type { Test } from '@foundation/Types/test'
 import type { TestResult } from '@foundation/Types/testResult'
 
-const EmptyState: React.FC = () => {
+const EmptyState: React.FC<{ mobile: boolean }> = ({ mobile }) => {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col items-center justify-center py-14 px-6">
@@ -47,7 +47,7 @@ const EmptyState: React.FC = () => {
         {(
           [
             t('dashboard.noResults.step1'),
-            t('dashboard.noResults.step2'),
+            t(mobile ? 'dashboard.noResults.step2Mobile' : 'dashboard.noResults.step2'),
             t('dashboard.noResults.step3')
           ] as string[]
         ).map((step, i) => (
@@ -108,6 +108,7 @@ const ResultSection: React.FC<ResultSectionProps> = ({
               projectPath={projectPath}
               result={result}
               recordedTest={recordedTestForFile(tests, result.file)}
+              knownSteps={stepsForFile(tests, result.file)}
               traces={result.traces}
             />
           )
@@ -121,7 +122,10 @@ const Index: React.FC = (): JSX.Element => {
   const { t } = useTranslation()
   const [results, setResults] = useState<TestResult[]>([])
   const [hasReport, setHasReport] = useState(false)
+  const [notAllowed, setNotAllowed] = useState(false)
   const projectPath: string | null = useProjectStore((state) => state.projectPath)
+  // Saved logins are a browser's
+  const mobile = useProjectStore((state) => state.layout?.automation === 'appium')
   const tests = useRecordedTests()
   // A finished run of this project rewrites raider-results, so the dashboard reloads
   const lastRunFinishedAt = useRunStore((s) =>
@@ -147,10 +151,17 @@ const Index: React.FC = (): JSX.Element => {
         if (active) setHasReport(false)
       }
       try {
-        const raider = await loadRaiderResults(projectPath as string, window.api, (file, message) =>
-          toast.error(`${t('dashboard.error.parsing', { file })}: ${message}`)
+        let refused = false
+        const raider = await loadRaiderResults(
+          projectPath as string,
+          window.api,
+          (file, message, outside) => {
+            if (outside) refused = true
+            else toast.error(`${t('dashboard.error.parsing', { file })}: ${message}`)
+          }
         )
         if (!active) return
+        setNotAllowed(refused)
         setResults(raider ?? [])
       } catch (error: unknown) {
         // missing raider-results: show the empty state
@@ -218,7 +229,13 @@ const Index: React.FC = (): JSX.Element => {
       </div>
       {totalCount === 0 ? (
         <div className="border border-neutral-bdr rounded-lg bg-white">
-          <EmptyState />
+          {notAllowed ? (
+            <p data-testid="results-not-allowed" className="p-6 text-sm text-neutral-dark">
+              {t('testResults.notAllowed')}
+            </p>
+          ) : (
+            <EmptyState mobile={mobile} />
+          )}
         </div>
       ) : (
         <>
@@ -297,7 +314,7 @@ const Index: React.FC = (): JSX.Element => {
           </div>
         </>
       )}
-      <SavedLogins />
+      {!mobile && <SavedLogins />}
     </div>
   )
 }

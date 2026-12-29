@@ -1,15 +1,17 @@
 import { webContents, type WebContents } from 'electron'
 import { appState } from '../appState'
 import { toElementTarget, type LabelHints } from './recorderEvent'
-import type { PickResult } from '../../../shared/types/pick'
+import { foundText, type FoundText } from '../../../shared/foundText'
+import type { PickPurpose, PickResult } from '../../../shared/types/pick'
+import { isPhoneRecording } from '../mobile/recorder/active'
+import { setPhonePick } from '../mobile/recorder/recorder'
 import { showAssertionContextMenu, type AssertionMenuRequest } from './assertionContextMenu'
+import { isPasswordField } from './pageSecrets'
 
 // Stops watching the guest for navigation; set while pick mode is on
 let unwatchGuest: (() => void) | null = null
 // Bumped whenever pick mode ends: a pick still waiting for the page to settle never starts
 let pickGeneration = 0
-
-type PickPurpose = 'repick' | 'assert'
 
 /** How long the page must have stopped loading before picking starts */
 export const PICK_SETTLE_MS = 300
@@ -104,7 +106,7 @@ function startPicking(wc: WebContents | null): void {
  */
 export async function setPickMode(
   on: boolean,
-  purpose: PickPurpose = 'repick'
+  purpose: 'repick' | 'assert' = 'repick'
 ): Promise<{ success: boolean }> {
   if (!on) {
     endPickMode()
@@ -128,6 +130,12 @@ export async function setPickMode(
   return { success: true }
 }
 
+const isPurpose = (value: unknown): value is PickPurpose =>
+  value === 'repick' ||
+  value === 'repickCheck' ||
+  value === 'repickEnabled' ||
+  value === 'assert'
+
 /** Only the app window may switch pick mode; the guest page never can */
 export async function handleSetPickMode(
   senderId: number,
@@ -135,10 +143,9 @@ export async function handleSetPickMode(
   purpose?: unknown
 ): Promise<{ success: boolean }> {
   if (senderId !== appState.mainWindow?.webContents.id) return { success: false }
-  if (purpose !== undefined && purpose !== 'repick' && purpose !== 'assert') {
-    return { success: false }
-  }
-  return setPickMode(on === true, purpose)
+  if (purpose !== undefined && !isPurpose(purpose)) return { success: false }
+  if (isPhoneRecording()) return { success: setPhonePick(on === true ? (purpose ?? 'repick') : null) }
+  return setPickMode(on === true, purpose === 'assert' ? 'assert' : 'repick')
 }
 
 // The guest page is untrusted: accept its messages only while picking, and only from the recorder
@@ -149,6 +156,11 @@ const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : un
 
 /** Text from the untrusted page, capped so a hostile page can't flood the menu */
 const capped = (v: unknown, max: number): string | undefined => text(v)?.slice(0, max)
+
+const found = (v: unknown, max: number): FoundText | undefined => {
+  const read = capped(v, max)
+  return read === undefined ? undefined : foundText(read)
+}
 
 const LOCATOR_KEYS = ['by', 'role', 'name', 'nameFrom', 'tag', 'text', 'attribute', 'value']
 
@@ -198,10 +210,13 @@ export function assertionRequestFrom(data: unknown): AssertionMenuRequest | null
     placeholder: capped(d.placeholder, 200),
     // The full text, for an exact-text check; the pick path's `innerText` is only a label hint
     // (empty for a region), so the pick path sends the full text as `elementText` too
-    elementText: capped(d.elementText ?? d.innerText, 2000),
-    labelText: capped(d.innerText, 200),
-    elementValue: capped(d.elementValue, 500),
+    elementText: found(d.elementText ?? d.innerText, 2000),
+    labelText: capped(d.innerText ?? d.elementText, 200),
+    elementValue: found(d.elementValue, 500),
     inputType: capped(d.inputType, 32),
+    ...(typeof d.secret === 'boolean' ? { secret: d.secret } : {}),
+    fieldLabel: capped(d.fieldLabel, 200),
+    reused: d.reused === true,
     pageTitle: capped(d.pageTitle, 300),
     pageUrl: capped(d.pageUrl, 2000)
   }
@@ -243,7 +258,11 @@ export function handleRecorderPicked(senderId: number, data: unknown): void {
   const { plain } = request
   const plainElement =
     plain && toElementTarget(plain.strategy, plain.selector, { ...hints, locator: plain.locator })
-  endPickMode({ element, ...(plainElement ? { plain: plainElement } : {}) })
+  endPickMode({
+    element,
+    ...(plainElement ? { plain: plainElement } : {}),
+    ...(request.secret !== undefined ? { secret: isPasswordField({ ...request, element }) } : {})
+  })
 }
 
 export function handleRecorderPickCancelled(senderId: number): void {

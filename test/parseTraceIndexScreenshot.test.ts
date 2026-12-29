@@ -2,6 +2,7 @@ import fs from 'fs'
 import path from 'path'
 import { describe, it, expect } from 'vitest'
 import { parseTraceIndex } from '../src/shared/trace/parseTraceIndex'
+import { receivedTrace } from '../src/shared/trace/receivedTrace'
 import { describeTraceStep } from '../src/shared/trace/describeTraceStep'
 import { fromRaiderTrace } from '../src/renderer/src/foundation/trace/viewModel'
 
@@ -38,7 +39,7 @@ describe('parseTraceIndex with a gem 3.14 trace that has a match_screenshot step
   it('builds a view step without an element or found-by line', () => {
     const result = screenshotFixture()
     if (!result.ok) throw new Error(`fixture did not parse: ${result.error}`)
-    const vm = fromRaiderTrace(result.index, async () => ({ ok: false }) as never)
+    const vm = fromRaiderTrace(receivedTrace(result.index), async () => ({ ok: false }) as never)
     const step = vm.steps.find((s) => s.number === 2)!
     expect(step.foundBy).toBeNull()
     expect(step.title.element).toBeUndefined()
