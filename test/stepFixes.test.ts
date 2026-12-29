@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { canRePick, editableValue, isInsideFrame, withValue } from '@shared/stepFixes'
+import {
+  canRePick,
+  editableValue,
+  findsWithValue,
+  isInsideFrame,
+  withValue
+} from '@shared/stepFixes'
 import type { Step } from '@shared/types/step'
 
 const el = { strategy: 'css' as const, value: '#x' }
@@ -37,6 +43,29 @@ describe('withValue', () => {
     expect(withValue(type, 'b')).toEqual({ ...type, text: 'b' })
     expect(withValue(assert('valueEquals', 'a'), 'b')).toEqual(assert('valueEquals', 'b'))
     expect(withValue(nav, 'https://y.test')).toEqual({ ...nav, url: 'https://y.test' })
+  })
+})
+
+describe('findsWithValue', () => {
+  const check = (
+    kind: 'textEquals' | 'textIncludes',
+    locator: Extract<Step, { kind: 'click' }>['element']['locator']
+  ): Step => ({ id: 'a', kind: 'assert', check: kind, element: { ...el, locator } })
+  const text = { by: 'text', text: 'Pending' } as const
+  const row = { by: 'within', container: { role: 'row', text: 'Ada' }, inner: text } as const
+
+  it.each([text, row])('needs the text the element is found by: %j', (locator) => {
+    expect(findsWithValue(check('textEquals', locator), ' Pending ')).toBe(true)
+    expect(findsWithValue(check('textEquals', locator), 'Pend')).toBe(false)
+    expect(findsWithValue(check('textIncludes', locator), 'Pend')).toBe(true)
+    expect(findsWithValue(check('textIncludes', locator), 'Done')).toBe(false)
+  })
+
+  it('takes any value for an element found another way, or another step', () => {
+    const role = { by: 'role', role: 'button' } as const
+    expect(findsWithValue(check('textEquals', { ...row, inner: role }), 'Done')).toBe(true)
+    expect(findsWithValue({ ...type, element: { ...el, locator: text } }, 'Done')).toBe(true)
+    expect(findsWithValue(assert('valueEquals'), 'Done')).toBe(true)
   })
 })
 

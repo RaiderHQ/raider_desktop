@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Tooltip from '@components/Tooltip'
 import Button from '@components/Button'
-import { editableValue, withValue } from '@shared/stepFixes'
+import { editableValue, findsWithValue, withValue } from '@shared/stepFixes'
 import type { Step } from '@shared/types/step'
 
 interface EditValueFormProps {
@@ -10,16 +10,27 @@ interface EditValueFormProps {
   /** What the page showed instead, when the failure said */
   actualValue?: string
   onSave(step: Step): void
+  /** Picks the element again for the corrected step, when its text is what it was found by */
+  onRePick?: (step: Step) => void
   onCancel(): void
 }
 
 /** Corrects the value a failed step typed, expected or visited. */
-const EditValueForm: React.FC<EditValueFormProps> = ({ step, actualValue, onSave, onCancel }) => {
+const EditValueForm: React.FC<EditValueFormProps> = ({
+  step,
+  actualValue,
+  onSave,
+  onRePick,
+  onCancel
+}) => {
   const { t } = useTranslation()
   const original = editableValue(step) ?? ''
   const [value, setValue] = useState(original)
+  // The element can't be found by its old text once it shows this one
+  const rePick = findsWithValue(step, value) ? undefined : onRePick
   // Nothing changed: there is nothing to save
-  const submit = (): void => (value === original ? onCancel() : onSave(withValue(step, value)))
+  const submit = (): void =>
+    value === original ? onCancel() : (rePick ?? onSave)(withValue(step, value))
 
   return (
     <div
@@ -54,9 +65,12 @@ const EditValueForm: React.FC<EditValueFormProps> = ({ step, actualValue, onSave
         />
       </Tooltip>
       <div className="flex gap-2">
-        <Tooltip content={t('tooltips.failedStep.save')} position="bottom">
+        <Tooltip
+          content={t(rePick ? 'tooltips.failedStep.rePick' : 'tooltips.failedStep.save')}
+          position="bottom"
+        >
           <Button type="primary" className="min-w-0 !px-3 !py-1" onClick={submit}>
-            {t('failedStep.save')}
+            {t(rePick ? 'failedStep.rePick' : 'failedStep.save')}
           </Button>
         </Tooltip>
         <Button type="secondary" className="min-w-0 !px-3 !py-1" onClick={onCancel}>

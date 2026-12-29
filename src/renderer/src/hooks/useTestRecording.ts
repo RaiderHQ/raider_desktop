@@ -16,7 +16,7 @@ import { activeProjectPath } from '@foundation/activeProject'
 import type { Test } from '@foundation/Types/test'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 import type { PickResult } from '@shared/types/pick'
-import type { ElementTarget } from '@shared/types/step'
+import type { ElementTarget, Step } from '@shared/types/step'
 import { canRePick } from '@shared/stepFixes'
 import { useTestsSync } from './useTestsSync'
 import { traceSavedOnStop, useRecordingIPC } from './useRecordingIPC'
@@ -37,7 +37,7 @@ export interface TestRecording {
   /** Saves the open draft's steps again (after Stop & save failed), then shows it */
   saveDraft(): Promise<void>
   /** Replay up to step `index`, then let the user pick that step's element on the page */
-  rePick(index: number): Promise<RePickOutcome>
+  rePick(index: number, corrected?: Step): Promise<RePickOutcome>
   /** Ends picking an element (or getting to it) without changing anything */
   cancelPick(): Promise<void>
   /**
@@ -644,7 +644,7 @@ export function useTestRecording(): TestRecording {
   )
 
   const rePick = useCallback(
-    async (index: number): Promise<RePickOutcome> => {
+    async (index: number, corrected?: Step): Promise<RePickOutcome> => {
       const test = store().activeTest
       // Only a step found by an element outside a frame, and never over another recording
       if (!test || !canRePick(test.steps, index) || isBusy()) return { kind: 'notStarted' }
@@ -664,12 +664,14 @@ export function useTestRecording(): TestRecording {
       if ('kind' in picked) return picked
       const element = picked
 
-      // Only what the step is found by changes: its id and kind stay
+      // Only what the step is found by changes, and a value corrected with it: its id and kind stay
       store().updateActiveTest((prev) =>
         prev && prev.id === test.id
           ? {
               ...prev,
-              steps: prev.steps.map((s) => (s.id === step.id ? ({ ...s, element } as typeof s) : s))
+              steps: prev.steps.map((s) =>
+                s.id === step.id ? ({ ...(corrected ?? s), element } as typeof s) : s
+              )
             }
           : prev
       )

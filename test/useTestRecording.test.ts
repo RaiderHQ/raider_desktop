@@ -907,11 +907,12 @@ describe('useTestRecording', () => {
     /** Starts re-picking step `index`, up to the point the user is asked to click */
     const pickUpTo = async (
       rec: ReturnType<typeof useTestRecording>,
-      index: number
+      index: number,
+      corrected?: Test['steps'][number]
     ): Promise<{ outcome: Promise<unknown> }> => {
       let outcome: Promise<unknown> = Promise.resolve()
       act(() => {
-        outcome = rec.rePick(index)
+        outcome = rec.rePick(index, corrected)
       })
       // A failure is checked by the test, not reported as unhandled while timers run
       outcome.catch(() => {})
@@ -946,6 +947,19 @@ describe('useTestRecording', () => {
       expect(s.recordingUrl).toBeNull()
       expect(api.setPickMode).toHaveBeenLastCalledWith(false)
       expect(api.stopRecordingMain).toHaveBeenCalled()
+    })
+
+    it('takes a corrected value along with the new element', async () => {
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const corrected = { ...picks.steps[2], id: 'c', note: 'new' } as Test['steps'][number]
+      const { outcome } = await pickUpTo(rec, 2, corrected)
+      await act(async () => {
+        picked?.({ element: E })
+        await outcome
+      })
+      const saved = api.saveRecording.mock.calls[0][1] as Test
+      expect(saved.steps[2]).toEqual({ ...corrected, element: E })
     })
 
     it('says which step the replay could not get past, and never picks', async () => {

@@ -22,6 +22,7 @@ import {
 import RunPanel from '@components/RunPanel'
 import FailedStepPanel from '@components/FailedStepPanel'
 import EditValueForm from '@components/FailedStepPanel/EditValueForm'
+import { canRePick } from '@shared/stepFixes'
 import { removeStepWithUndo } from '@foundation/removeStepWithUndo'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import type { RecordingTarget } from '@foundation/Stores/recorderStore'
@@ -256,10 +257,12 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
       .catch((error: unknown) => console.error('Saving the fix failed:', error))
   }
 
-  const rePick = (index: number, result: TestResult): void => {
+  // With `corrected`, the step takes its new value along with the new element
+  const rePick = (index: number, result: TestResult, corrected?: Step): void => {
     setReplayFailedStep(null)
-    recording
-      .rePick(index)
+    if (corrected) setEditingValue(false)
+    const started = corrected ? recording.rePick(index, corrected) : recording.rePick(index)
+    started
       .then((outcome) => {
         if (outcome.kind === 'picked') setFixedFor(result)
         if (outcome.kind === 'replayFailed') setReplayFailedStep(outcome.stepNumber)
@@ -473,6 +476,11 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
             step={failedStep.step}
             actualValue={failedStep.reason.actualValue}
             onSave={(updated) => saveFixedStep(updated, failedStep.result)}
+            onRePick={
+              recordingDisabled || !test || !canRePick(test.steps, index)
+                ? undefined
+                : (corrected): void => rePick(index, failedStep.result, corrected)
+            }
             onCancel={() => setEditingValue(false)}
           />
         ) : null

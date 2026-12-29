@@ -1,4 +1,4 @@
-import type { Step } from './types/step'
+import type { AssertKind, Step } from './types/step'
 
 const VALUE_CHECKS = ['textEquals', 'textIncludes', 'valueEquals', 'titleEquals', 'urlIncludes']
 
@@ -18,6 +18,22 @@ export function withValue(step: Step, value: string): Step {
   if (step.kind === 'assert') return { ...step, expected: value }
   if (step.kind === 'navigate') return { ...step, url: value }
   return step
+}
+
+export const plainText = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** Whether an element showing the expected text of a check can be found by `text`. */
+export function agreesWith(check: AssertKind, expected: string, text: string): boolean {
+  const want = plainText(expected)
+  return check === 'textEquals' ? plainText(text) === want : plainText(text).includes(want)
+}
+
+/** False for a text check that finds its element by another text than the one it would expect. */
+export function findsWithValue(step: Step, value: string): boolean {
+  if (step.kind !== 'assert' || !['textEquals', 'textIncludes'].includes(step.check)) return true
+  const l = step.element?.locator
+  const by = l?.by === 'within' ? l.inner : l
+  return by?.by !== 'text' || agreesWith(step.check, value, by.text)
 }
 
 /** Whether the step runs inside a frame: the last frame switch before it picked one. */
