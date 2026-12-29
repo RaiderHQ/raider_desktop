@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron'
+import type { PackagesPlace } from '@shared/types/packages'
 import type { DocsLinkId } from '../shared/docsLinkIds'
 import type { UpgradeResult } from '../shared/types/upgradeResult'
 import type { FileNode } from '@foundation/Types/fileNode'
@@ -174,6 +175,11 @@ const api = {
     ipcRenderer.invoke('update-browser-type', projectPath, browser),
   runCommand: async (command: string): Promise<CommandType> =>
     ipcRenderer.invoke('run-command', command),
+  getPackagesPlace: async (
+    rubyCommand: string,
+    forProject: boolean
+  ): Promise<PackagesPlace | null> =>
+    ipcRenderer.invoke('get-packages-place', rubyCommand, forProject),
   installGems: async (rubyCommand: string, gems: string[]): Promise<CommandType> =>
     ipcRenderer.invoke('install-gems', rubyCommand, gems),
   isRubyInstalled: async (): Promise<{

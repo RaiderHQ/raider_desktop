@@ -82,7 +82,7 @@ describe('copy', () => {
     expect(en.landing.setup.retry).toBe('Check again')
     expect(en.quickRecord.starting).toBe('Creating the project…')
     expect(en.run.installingHint).toBe(
-      "The first run installs the project's gems. Later runs start straight away."
+      "Raider installs the packages this project needs. Later runs start straight away."
     )
   })
   it('words the save branch plainly (PR B)', () => {
@@ -272,6 +272,26 @@ describe('copy', () => {
       project: 'Project'
     })
     expect(en.tooltips.overview.projectMenu).toBe('Switch to another project or start a new one')
+  })
+
+  // The people who read them may never have used Ruby Raider or a terminal
+  it('asks before installing in plain words, without commands', () => {
+    const texts = [
+      ...Object.values(en.packages),
+      ...Object.values(en.recorder.rubyGemsInstallModal),
+      ...Object.values(en.gems.toast),
+      en.projectUpdate.confirmMessage,
+      en.projectUpdate.confirmTests,
+      en.run.installingHint,
+      en.run.phase.installing,
+      en.run.result.needsPackages,
+      en.schedules.errors.packagesMissing
+    ]
+    for (const text of texts) {
+      expect(text.replace(/\{\{\w+\}\}/g, '')).not.toMatch(
+        /\bgems?\b|bundle|Gemfile|terminal|\bpin\b/i
+      )
+    }
   })
 
   it('asks for bundle install, not an update, when a project has no Gemfile.lock', () => {

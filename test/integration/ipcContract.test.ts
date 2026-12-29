@@ -73,6 +73,7 @@ describe('IPC Contract', () => {
     'isSystemRubyInstalled',
     'installRbenvAndRuby',
     'installGems',
+    'getPackagesPlace',
 
     // Browser Configuration
     'updateBrowserUrl',

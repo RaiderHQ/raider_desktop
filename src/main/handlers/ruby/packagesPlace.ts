@@ -1,3 +1,4 @@
+import { appState } from '../appState'
 import { safeExec } from '../../utils/safeExec'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
 import type { PackagesPlace } from '../../../shared/types/packages'
@@ -33,4 +34,19 @@ export async function packagesPlace(
   } catch {
     return null
   }
+}
+
+/**
+ * 'get-packages-place': for the open project, or for the packages Raider itself needs. While
+ * those are missing the window has only the part before `ruby` ('' for a plain one).
+ */
+export async function packagesPlaceHandler(
+  rubyCommand: unknown,
+  forProject: unknown
+): Promise<PackagesPlace | null> {
+  if (typeof rubyCommand !== 'string') return null
+  if (forProject === true) {
+    return appState.projectPath ? packagesPlace(rubyCommand, appState.projectPath) : null
+  }
+  return packagesPlace(isValidRubyCommand(rubyCommand) ? rubyCommand : `${rubyCommand} ruby`.trim())
 }

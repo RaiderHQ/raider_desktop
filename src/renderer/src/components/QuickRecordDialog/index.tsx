@@ -19,6 +19,12 @@ interface QuickRecordDialogProps {
   onClose: () => void
 }
 
+/** `prefix`: what goes before a gem command, as the check answers it while gems are missing */
+interface MissingGems {
+  gems: string[]
+  prefix: string
+}
+
 /** Asks for a website and a test name, then opens a throwaway project ready to record. */
 const QuickRecordDialog: React.FC<QuickRecordDialogProps> = ({ onClose }) => {
   const { t } = useTranslation()
@@ -35,33 +41,35 @@ const QuickRecordDialog: React.FC<QuickRecordDialogProps> = ({ onClose }) => {
   const [name, setName] = useState('')
   const [creating, setCreating] = useState(false)
   // Gems Raider needs that are missing: the setup help replaces the form until closed
-  const [missingGems, setMissingGems] = useState<string[] | null>(null)
+  const [missing, setMissing] = useState<MissingGems | null>(null)
 
   // Without Ruby there is nothing to create the project with
   if (!rubyCommand) {
     return <RubyInstallModal onClose={onClose} onCloseApp={() => window.api.closeApp()} />
   }
 
-  if (missingGems) {
+  if (missing) {
     return (
       <RubyGemsInstallModal
-        missingGems={missingGems}
+        missingGems={missing.gems}
+        gemPrefix={missing.prefix}
         onInstall={() => {
-          setMissingGems(null)
-          void installMissingGems(rubyCommand, missingGems)
+          setMissing(null)
+          void installMissingGems(missing.prefix, missing.gems)
         }}
-        onClose={() => setMissingGems(null)}
+        onClose={() => setMissing(null)}
       />
     )
   }
 
-  /** The gems Raider needs that this Ruby lacks (none when the check itself fails) */
-  const findMissingGems = async (): Promise<string[]> => {
+  /** The gems Raider needs that this Ruby lacks (null when the check itself fails) */
+  const findMissingGems = async (): Promise<MissingGems | null> => {
     try {
       const check = await window.api.isRubyInstalled()
-      return !check.success && check.rubyCommand ? (check.missingGems ?? []) : []
+      if (check.success || !check.rubyCommand || !check.missingGems?.length) return null
+      return { gems: check.missingGems, prefix: check.rubyCommand }
     } catch {
-      return []
+      return null
     }
   }
 
@@ -78,7 +86,7 @@ const QuickRecordDialog: React.FC<QuickRecordDialogProps> = ({ onClose }) => {
       if (!result.success) {
         // Without Raider's gems a project can't be made: show the same help as at startup
         const missing = await findMissingGems()
-        if (missing.length > 0) setMissingGems(missing)
+        if (missing) setMissing(missing)
         else showErrorToast(t('quickRecord.error'), result.error)
         return
       }

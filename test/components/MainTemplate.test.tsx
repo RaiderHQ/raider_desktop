@@ -1,4 +1,4 @@
-import { render, screen, act, fireEvent } from '@testing-library/react'
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { vi } from 'vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
@@ -8,6 +8,8 @@ import useRecorderStore from '@foundation/Stores/recorderStore'
 import useTitleStore from '@foundation/Stores/titleStore'
 import useEditorStore from '@foundation/Stores/editorStore'
 import useOverlayStore from '@foundation/Stores/overlayStore'
+import { useRunStore } from '@foundation/Stores/runStore'
+import type { RunView } from '@foundation/run/runModel'
 import { useSchedulesFocusStore } from '@foundation/Stores/schedulesFocusStore'
 
 vi.mock('react-i18next', () => ({
@@ -45,7 +47,8 @@ const rubyState = vi.hoisted(() => ({
   setVersionWarning: vi.fn(),
   applyCheck: vi.fn(),
   recheck: vi.fn(),
-  installGems: vi.fn()
+  installGems: vi.fn(),
+  gemPrefix: 'rbenv-prefix &&'
 }))
 // Cleared before every test, so a recheck left by one test can't make another pass
 beforeEach(() => {
@@ -72,6 +75,7 @@ beforeAll(() => {
     isRubyInstalled: vi
       .fn()
       .mockResolvedValue({ success: true, rubyCommand: 'ruby', rubyVersion: '3.2.0' }),
+    getPackagesPlace: vi.fn().mockResolvedValue(null),
     closeApp: vi.fn(),
     onRunEvent: vi.fn(() => vi.fn()),
     onMobileEvent: vi.fn(() => vi.fn()),
@@ -421,6 +425,31 @@ describe('MainTemplate tests updates', () => {
       root.remove()
     })
 
+    it('while a run asks to install packages, the menu leaves both it and the page alone', () => {
+      const packages = { id: 'q1', names: ['rspec'], exact: true, place: null }
+      act(() =>
+        useRunStore.setState({
+          run: { finished: { status: 'needsPackages', packages } } as unknown as RunView,
+          askingPackages: true
+        })
+      )
+      const page = vi.fn()
+      const stop = onMenuCommand(page)
+      try {
+        renderAt('/overview')
+        act(() => menuListener()('run'))
+        act(() => menuListener()('new-project'))
+        act(() => menuListener()('how-it-works'))
+        expect(page).not.toHaveBeenCalled()
+        expect(screen.getByTestId('where')).toHaveTextContent('/overview')
+        expect(screen.queryByText('concepts.title')).not.toBeInTheDocument()
+        expect(screen.getAllByRole('dialog')).toHaveLength(1)
+      } finally {
+        stop()
+        act(() => useRunStore.setState({ run: null, askingPackages: false }))
+      }
+    })
+
     describe('the home page modals', () => {
       afterEach(() => useOverlayStore.setState({ pageModalOpen: false }))
 
@@ -462,6 +491,7 @@ describe('MainTemplate tests updates', () => {
         })
         renderAt('/overview')
         const button = await screen.findByText('recorder.rubyGemsInstallModal.yes')
+        await waitFor(() => expect(button).toBeEnabled())
         await act(async () => {
           fireEvent.click(button)
         })

@@ -9,7 +9,9 @@ vi.mock('../../../src/main/utils/safeExec', () => ({ safeExec: exec }))
 vi.mock('fix-path', () => ({ default: vi.fn() }))
 
 import { checkPackages, type PackagesCheck } from '../../../src/main/handlers/ruby/checkPackages'
-import { packagesPlace } from '../../../src/main/handlers/ruby/packagesPlace'
+import { packagesPlace, packagesPlaceHandler } from '../../../src/main/handlers/ruby/packagesPlace'
+import { appState } from '../../../src/main/handlers/appState'
+import { rbenvPrefix } from '../../../src/main/utils/rubyCommand'
 
 const RUBY_DIR = '/rubies/3.4.12/lib/ruby/gems/3.4.0'
 // As Bundler 2.6 and 4.0 print it
@@ -135,5 +137,33 @@ describe('packagesPlace', () => {
   it('answers null for an answer it cannot read', async () => {
     place = { stdout: 'raider-place:nope', exitCode: 0 }
     expect(await packagesPlace('ruby')).toBeNull()
+  })
+})
+
+describe('get-packages-place', () => {
+  afterEach(() => {
+    appState.projectPath = null
+  })
+
+  it("takes the open project's folder from main, never from the window", async () => {
+    expect(await packagesPlaceHandler('ruby', true)).toBeNull()
+    expect(exec).not.toHaveBeenCalled()
+    appState.projectPath = project
+    expect(await packagesPlaceHandler('ruby', true)).toMatchObject({ shared: true })
+    expect(exec.mock.calls[0][1]).toMatchObject({ cwd: project })
+  })
+
+  it.each([
+    ['', 'ruby '],
+    ['ruby', 'ruby '],
+    [rbenvPrefix('3.4.12'), `${rbenvPrefix('3.4.12')} ruby `]
+  ])('takes what the Ruby check answers: %j', async (command, start) => {
+    expect(await packagesPlaceHandler(command, false)).toMatchObject({ folder: RUBY_DIR })
+    expect(exec.mock.calls[0][0].startsWith(`${start}-rjson`)).toBe(true)
+  })
+
+  it.each(['; rm -rf / ;', null, 3])('runs nothing for %j', async (command) => {
+    expect(await packagesPlaceHandler(command, false)).toBeNull()
+    expect(exec).not.toHaveBeenCalled()
   })
 })

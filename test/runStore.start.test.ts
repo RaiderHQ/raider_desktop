@@ -23,6 +23,7 @@ vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }))
 const api = {
   startRun: vi.fn(),
   runScheduleNow: vi.fn(),
+  installRunPackages: vi.fn(),
   getRunDefaults: vi.fn(),
   cancelRun: vi.fn(),
   getActiveRun: vi.fn()
@@ -44,6 +45,7 @@ beforeEach(() => {
     isActive: false,
     isStarting: false,
     notReady: null,
+    askingPackages: false,
     freshLoginNext: false
   })
 })
@@ -377,5 +379,98 @@ describe('tests that were recorded on the other kind of phone', () => {
     getDeviceSettings.mockResolvedValue({ runOn: 'android', ...settings })
     expect(await useRunStore.getState().start(asked, origin)).toBe('started')
     expect(useRunStore.getState().otherPhone).toBeNull()
+  })
+})
+
+describe('packages that are missing', () => {
+  const question = { id: 'q1', names: ['rspec'], exact: true, place: null }
+  const store = (): ReturnType<typeof useRunStore.getState> => useRunStore.getState()
+  const begin = (runId: string): void =>
+    store().ingest({
+      type: 'run:started',
+      runId,
+      startedAt: 't0',
+      scope: { kind: 'files', files: ['spec/a_spec.rb'] },
+      workers: 1,
+      liveEvents: true
+    })
+  const needsPackages = (runId: string): void =>
+    store().ingest({
+      type: 'run:finished',
+      runId,
+      finishedAt: 't1',
+      exitCode: null,
+      status: 'needsPackages',
+      counts: { total: 0, passed: 0, failed: 0, quarantined: 0, pending: 0, skipped: 0 },
+      packages: question
+    })
+
+  beforeEach(() => vi.spyOn(document, 'hasFocus').mockReturnValue(true))
+
+  it('asks when a run ended for want of them, and installs nothing by itself', () => {
+    begin('r1')
+    expect(store().askingPackages).toBe(false)
+    needsPackages('r1')
+    expect(store()).toMatchObject({ askingPackages: true, isActive: false })
+    expect(store().run?.finished?.packages).toEqual(question)
+    expect(api.installRunPackages).not.toHaveBeenCalled()
+  })
+
+  it('does not ask over another project', () => {
+    begin('r1')
+    project.state = { projectPath: '/other', layout: null }
+    needsPackages('r1')
+    expect(store().askingPackages).toBe(false)
+  })
+
+  it('a yes goes to main with the id of the question, and the run keeps its origin', async () => {
+    useRunStore.setState({ origin })
+    begin('r1')
+    needsPackages('r1')
+    api.installRunPackages.mockResolvedValue({ runId: 'r2' })
+    expect(await store().installPackages()).toBe('started')
+    expect(api.installRunPackages).toHaveBeenCalledWith('q1')
+    expect(api.startRun).not.toHaveBeenCalled()
+    expect(store()).toMatchObject({ askingPackages: false, origin })
+  })
+
+  it('without a question there is nothing to say yes to', async () => {
+    begin('r1')
+    expect(await store().installPackages()).toBe('error')
+    expect(api.installRunPackages).not.toHaveBeenCalled()
+  })
+
+  it('a yes that comes too late says to run the tests again', async () => {
+    begin('r1')
+    needsPackages('r1')
+    api.installRunPackages.mockResolvedValue({ error: 'packagesAsked' })
+    expect(await store().installPackages()).toBe('error')
+    expect(toast.error).toHaveBeenCalledWith('packages.askAgain')
+  })
+
+  it('after a reload the run is back, without the question on top', async () => {
+    const events = [
+      {
+        type: 'run:started',
+        runId: 'r1',
+        startedAt: 't0',
+        scope,
+        workers: 1,
+        liveEvents: true
+      },
+      {
+        type: 'run:finished',
+        runId: 'r1',
+        finishedAt: 't1',
+        exitCode: null,
+        status: 'needsPackages',
+        counts: { total: 0, passed: 0, failed: 0, quarantined: 0, pending: 0, skipped: 0 },
+        packages: question
+      }
+    ]
+    api.getActiveRun.mockResolvedValue({ runId: 'r1', projectPath: '/proj', request: {}, events })
+    await store().restore()
+    expect(store().run?.finished?.packages).toEqual(question)
+    expect(store().askingPackages).toBe(false)
   })
 })

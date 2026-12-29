@@ -164,6 +164,25 @@ describe('RunPanel', () => {
     expect(screen.getByText('run.installingHint')).toBeInTheDocument()
   })
 
+  it('a run that needs packages says so, with a button to install them later', () => {
+    const packages = { id: 'q1', names: ['rspec'], exact: true, place: null }
+    setRun(
+      makeRun({
+        phase: null,
+        finished: { ...finished('cancelled', 0), status: 'needsPackages', packages }
+      })
+    )
+    useRunStore.setState({ askingPackages: false })
+    render(<RunPanel routeKey="/tests" onRunAgain={vi.fn()} />)
+    expect(screen.getByRole('status')).toHaveTextContent('run.result.needsPackages')
+    // Not a result: no counts, no failure, no list
+    expect(screen.queryByTestId('run-panel')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'packages.installLater' }))
+    expect(useRunStore.getState().askingPackages).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+    expect(screen.queryByTestId('packages-missing')).not.toBeInTheDocument()
+  })
+
   it('says nothing about installing once the run boots', () => {
     setRun(makeRun({ phase: 'booting' }))
     render(<RunPanel routeKey="/tests" />)

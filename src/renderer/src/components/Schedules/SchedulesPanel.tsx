@@ -170,14 +170,16 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
   useEffect(() => window.api.onSchedulesChanged(() => void reload()), [reload])
 
   // A run installs missing gems (writing Gemfile.lock), and a terminal may too: once the run
-  // ends or the window comes back, an unsupported status is read again
+  // ends or the window comes back, an unsupported status is read again; a list that failed
+  // (its packages were missing) is tried again after a run too
   const unsupported = load.state === 'unsupported'
+  const failed = load.state === 'error'
   const wasRunActive = useRef(runActive)
   useEffect(() => {
     const ended = wasRunActive.current && !runActive
     wasRunActive.current = runActive
-    if (ended && unsupported) void reload()
-  }, [runActive, unsupported, reload])
+    if (ended && (unsupported || failed)) void reload()
+  }, [runActive, unsupported, failed, reload])
   useEffect(() => {
     if (!unsupported) return
     const onFocus = (): void => void reload()

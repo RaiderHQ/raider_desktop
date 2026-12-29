@@ -730,10 +730,10 @@
       "close": "Close app"
     },
     "rubyGemsInstallModal": {
-      "title": "Missing gems",
-      "message": "The following gems are missing: {{missingGems}}.",
-      "yes": "Install Now",
-      "no": "Skip"
+      "title": "Install the packages Raider needs?",
+      "message": "Raider needs packages that aren't on this computer yet: {{missingGems}}.",
+      "yes": "Install",
+      "no": "Not now"
     },
     "mainRecorderPanel": {
       "newTest": "New Test",
@@ -1201,9 +1201,9 @@
     "minimiseResults": "Minimise results",
     "close": "Close run",
     "showResults": "Show results",
-    "installingHint": "The first run installs the project's gems. Later runs start straight away.",
+    "installingHint": "Raider installs the packages this project needs. Later runs start straight away.",
     "phase": {
-      "installing": "Installing gems…",
+      "installing": "Installing packages…",
       "booting": "Starting Ruby…",
       "running": "Running"
     },
@@ -1211,7 +1211,8 @@
       "passed": "Passed",
       "failed": "Failed",
       "errored": "Couldn't run",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "needsPackages": "Packages are missing"
     },
     "progress": "{{done}} of {{total}}",
     "indicator": {
@@ -1683,11 +1684,32 @@
   },
   "gems": {
     "toast": {
-      "installing": "Installing missing gems: {{gems}}…",
-      "installed": "Gems installed",
-      "failed": "Failed to install gems: {{error}}",
-      "error": "Error installing gems: {{error}}"
+      "installing": "Installing packages: {{gems}}…",
+      "installed": "Packages installed",
+      "failed": "Raider couldn't install the packages: {{error}}",
+      "error": "Raider couldn't install the packages: {{error}}"
     }
+  },
+  "packages": {
+    "title": "Install the packages this project needs?",
+    "missing": "The tests didn't run, because packages this project needs aren't installed.",
+    "missingNames": "The tests can't run yet, because packages this project needs aren't installed: {{names}}.",
+    "usesNames": "The tests can't run yet, because packages this project needs aren't installed. It uses {{names}}, and what those need.",
+    "andMore_one": "{{names}} and {{count}} more",
+    "andMore_other": "{{names}} and {{count}} more",
+    "finding": "Finding out where they go…",
+    "shared": "They go into the Ruby on this computer (version {{version}}), in this folder:",
+    "othersUseIt": "Other projects on this computer use this Ruby too.",
+    "raiderChanges": "The version of Ruby Raider that you use outside this app can change.",
+    "ownFolder": "They go into the folder that is set for this project's packages:",
+    "rubyStays": "The packages in the Ruby on this computer stay as they are.",
+    "placeUnknown": "Raider couldn't find out which folder they go into. It is most likely the Ruby on this computer, which other projects use too.",
+    "after": "Once they are installed, the tests run. If you choose Not now, nothing is installed, and you can still record and edit tests.",
+    "install": "Install",
+    "notNow": "Not now",
+    "installLater": "Install packages…",
+    "askAgain": "That question is out of date. Run the tests again, and Raider asks once more.",
+    "notifyTitle": "Packages are missing"
   },
   "terminal": {
     "close": "Close terminal"
@@ -1699,7 +1721,8 @@
     "messageUnknown": "It pins ruby_raider below 4.0. Raider records and runs tests only with 4.0 or later: change the Gemfile pin to ~> 4.0 and run bundle update ruby_raider, or let Raider do it.",
     "button": "Update ruby_raider",
     "confirmTitle": "Update ruby_raider to 4.0?",
-    "confirmMessage": "Raider will change the Gemfile pin to ~> 4.0 and run bundle update ruby_raider in {{project}}. Tests recorded with Raider are rewritten for 4.0 when the project reloads; specs edited by hand are left alone. Page objects and helpers written for 3.x may need changes of their own.",
+    "confirmMessage": "Raider will set {{project}} to use Ruby Raider 4.0, and install that version and the packages it needs.",
+    "confirmTests": "Tests recorded with Raider are rewritten for 4.0 when the project opens again. Test files you edited yourself stay as they are. Page objects and helpers written for 3.x may need changes of their own.",
     "updating": "Updating ruby_raider…",
     "done": "ruby_raider is on 4.0. The project reloaded.",
     "failed": "Raider couldn't update ruby_raider.",

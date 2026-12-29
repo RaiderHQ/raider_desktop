@@ -468,6 +468,17 @@ describe('SchedulesPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(en.schedules.errors.rubyCantRun)
   })
 
+  it('says that packages are missing, and lists again after the run that installed them', async () => {
+    useRunStore.setState({ isActive: true })
+    api.listSchedules.mockResolvedValueOnce({ error: 'packagesMissing' })
+    await renderPanel()
+    expect(screen.getByRole('alert')).toHaveTextContent(en.schedules.errors.packagesMissing)
+    await act(async () => {
+      useRunStore.setState({ isActive: false })
+    })
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
   it('says Ruby is missing instead of listing', async () => {
     useRubyStore.setState({ rubyCommand: null })
     await renderPanel()

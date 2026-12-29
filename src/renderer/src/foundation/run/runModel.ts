@@ -9,6 +9,7 @@ import type {
   RunPhase,
   RunScope
 } from '@shared/types/runEvents'
+import type { PackagesQuestion } from '@shared/types/packages'
 import type { Step } from '@shared/types/step'
 
 export type TestState = 'queued' | ExampleStatus
@@ -50,6 +51,8 @@ export interface RunView {
     exitCode: number | null
     finishedAt: string
     truncated?: boolean
+    /** With `needsPackages`: what to ask before anything is installed */
+    packages?: PackagesQuestion
   } | null
 }
 
@@ -152,7 +155,8 @@ export function reduceRun(
           counts: event.counts,
           exitCode: event.exitCode,
           finishedAt: event.finishedAt,
-          ...(event.truncated !== undefined ? { truncated: event.truncated } : {})
+          ...(event.truncated !== undefined ? { truncated: event.truncated } : {}),
+          ...(event.packages ? { packages: event.packages } : {})
         }
       }
     }
