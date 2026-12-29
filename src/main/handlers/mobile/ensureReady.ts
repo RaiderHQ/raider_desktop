@@ -5,6 +5,7 @@ import type { MobileCheck, MobileEvent, PrepareError, PrepareStep } from '@share
 import { appState } from '../appState'
 import { startAppium, waitForOldServer } from './appiumServer'
 import { inspectMobile } from './checkMobileReady'
+import { namedDevice, otherAndroidConnected } from './exactDevice'
 import { serverFolder } from './folders'
 import { isSettingUp } from './setupAppium'
 import { startDevice } from './startDevice'
@@ -19,6 +20,11 @@ export type PrepareResult =
 export interface PrepareOptions {
   /** Run anyway: starts what can be started, and lets nothing but a cancel stop the run */
   skip?: boolean
+  /**
+   * For a run, whose tests start their own session from the project's file: makes sure that it
+   * can only be on the chosen device. A recording names the device itself.
+   */
+  forRun?: boolean
 }
 
 export interface PrepareDeps {
@@ -26,6 +32,8 @@ export interface PrepareDeps {
   startAppium: typeof startAppium
   waitForOldServer: typeof waitForOldServer
   startDevice: typeof startDevice
+  namedDevice: typeof namedDevice
+  otherAndroidConnected: typeof otherAndroidConnected
   isSettingUp: () => boolean
   serverFolder: () => string
   send: (event: MobileEvent) => void
@@ -41,6 +49,8 @@ const defaultDeps: PrepareDeps = {
   startAppium,
   waitForOldServer,
   startDevice,
+  namedDevice,
+  otherAndroidConnected,
   isSettingUp,
   serverFolder: () => serverFolder(app.getPath('userData')),
   send: sendMobileEvent
@@ -58,14 +68,12 @@ function orAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 async function prepare(
   project: string,
-  skip: boolean,
+  { skip = false, forRun = false }: PrepareOptions,
   signal: AbortSignal,
   deps: PrepareDeps
 ): Promise<PrepareResult> {
   const step = (name: PrepareStep, device = ''): void =>
     deps.send({ type: 'prepare', step: name, device })
-  const failed = (error: PrepareError): PrepareResult =>
-    skip ? { ready: true } : { ready: false, error }
 
   // A setup replaces the Appium this would start, so not even Run anyway goes on
   const settingUp: PrepareResult = { ready: false, error: 'settingUp' }
@@ -76,16 +84,11 @@ async function prepare(
   if (!ready && !skip) return { ready: false, checks }
   if (!found) return { ready: true }
 
-  const { appiumAnswers, portTaken, node, install, hasDriver, device, tools } = found
-  if (!appiumAnswers && !portTaken && node && install && hasDriver) {
-    // The setup may have begun during the checks
-    if (deps.isSettingUp()) return settingUp
-    step('startingAppium')
-    const folder = deps.serverFolder()
-    if (!(await deps.startAppium({ tools, node, install, folder, signal }))) {
-      return failed('appiumFailed')
-    }
-  }
+  const { os, appiumAnswers, portTaken, node, install, hasDriver, device, tools } = found
+  const named = forRun ? await deps.namedDevice(project, os) : 'exact'
+  // The project's own setting comes before anything given to Appium, so it can't be put right here
+  if (named === 'anyPhone' && device) return { ready: false, error: 'anyPhone' }
+  // The device first: only then is it known what Appium calls it
   let udid: string | undefined
   if (device) {
     const onStep = (name: PrepareStep): void => step(name, device.name)
@@ -95,7 +98,23 @@ async function prepare(
       onStep,
       onReady: (id) => (udid = id)
     })
-    if (outcome !== 'ready') return failed(outcome)
+    if (outcome !== 'ready' && !skip) return { ready: false, error: outcome }
+  }
+  const startsAppium = !appiumAnswers && !portTaken && node && install && hasDriver
+  // Without an id an iPhone's tests only ever get a simulator
+  const open = os === 'android' && (named === 'none' || named === 'blank')
+  const onlyDevice = open && named === 'none' && startsAppium ? udid : undefined
+  // Not even with Run anyway: the tests would open and change an app on somebody's phone
+  if (open && !onlyDevice && (await deps.otherAndroidConnected(tools, udid, signal))) {
+    return { ready: false, error: 'otherPhone' }
+  }
+  if (startsAppium) {
+    // The setup may have begun during the checks
+    if (deps.isSettingUp()) return settingUp
+    step('startingAppium')
+    const folder = deps.serverFolder()
+    const started = await deps.startAppium({ tools, node, install, folder, signal, onlyDevice })
+    if (!started && !skip) return { ready: false, error: 'appiumFailed' }
   }
   return { ready: true, udid }
 }
@@ -110,7 +129,7 @@ const active = new Set<AbortController>()
  */
 export function ensureReady(
   project: string,
-  { skip = false }: PrepareOptions = {},
+  options: PrepareOptions = {},
   overrides: Partial<PrepareDeps> = {}
 ): Promise<PrepareResult> {
   const deps = { ...defaultDeps, ...overrides }
@@ -119,7 +138,7 @@ export function ensureReady(
   const work = queue.then(async (): Promise<PrepareResult> => {
     try {
       controller.signal.throwIfAborted()
-      const result = await prepare(project, skip, controller.signal, deps)
+      const result = await prepare(project, options, controller.signal, deps)
       controller.signal.throwIfAborted()
       return result
     } catch (error) {

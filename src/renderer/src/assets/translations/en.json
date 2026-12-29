@@ -1745,7 +1745,9 @@
       "settingUp": "Appium is still being set up. Try again when it is done.",
       "appiumFailed": "Appium didn't start. Try again.",
       "deviceFailed": "Raider couldn't start the phone. Try to start it in Xcode or Android Studio.",
-      "deviceTimeout": "The phone took too long to start. Try again when it is ready."
+      "deviceTimeout": "The phone took too long to start. Try again when it is ready.",
+      "otherPhone": "Another phone or emulator is connected, and the tests could run on that one. Unplug or close it, then try again. To test on it, add its id as udid to the project's device settings file.",
+      "anyPhone": "The project's device settings file says udid: auto, so the tests could run on any iPhone that is connected. Remove that line to use the simulator you chose, or put the id of one iPhone there."
     }
   },
   "mobileSetup": {

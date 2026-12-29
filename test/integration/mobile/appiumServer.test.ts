@@ -7,6 +7,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { appiumStatus } from '../../../src/main/handlers/mobile/appiumStatus'
 import {
+  endRunAppium,
   ownsAppium,
   startAppium,
   stopAppium,
@@ -162,6 +163,31 @@ describe('startAppium', () => {
     expect(await startAppium({ ...start, install })).toBe(true)
     expect(alive(first)).toBe(false)
     expect((await report()).pid).not.toBe(first)
+  })
+
+  it("has a run's device for that run only", async () => {
+    const start = await options()
+    await startAppium(start)
+    // Without one it can stay for the next run
+    await endRunAppium()
+    expect(ownsAppium()).toBe(true)
+    const pids = [(await report()).pid]
+    for (const onlyDevice of ['emulator-5554', 'emulator-5556']) {
+      expect(await startAppium({ ...start, onlyDevice })).toBe(true)
+      const { args, pid } = await report()
+      expect(args[args.indexOf('--default-capabilities') + 1]).toBe(
+        JSON.stringify({ 'appium:udid': onlyDevice })
+      )
+      expect(alive(pids.at(-1)!)).toBe(false)
+      pids.push(pid)
+    }
+    // Run again, before the last run's Appium is gone
+    const ending = endRunAppium()
+    expect(await startAppium({ ...start, onlyDevice: 'emulator-5556' })).toBe(true)
+    await ending
+    expect((await report()).pid).not.toBe(pids.at(-1))
+    await endRunAppium()
+    expect(ownsAppium()).toBe(false)
   })
 
   it('starts one for two callers at once', async () => {

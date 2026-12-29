@@ -963,6 +963,27 @@ describe('runner', () => {
       await finishedEvent(id)
     })
 
+    it("puts the run's Appium away once, after the run and when it didn't start", async () => {
+      appState.layout = MOBILE
+      const endMobile = vi.fn(async () => {})
+      deps.endMobile = endMobile
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      const id = await run()
+      expect(endMobile).not.toHaveBeenCalled()
+      await finishedEvent(id)
+      await vi.waitFor(() => expect(endMobile).toHaveBeenCalledTimes(1))
+      deps.prepareMobile = vi.fn(async () => {
+        appState.projectPath = '/another'
+        return { ready: true as const }
+      })
+      expect(await startRun(ALL, deps)).toHaveProperty('error')
+      expect(endMobile).toHaveBeenCalledTimes(2)
+      appState.projectPath = project
+      appState.layout = LAYOUT
+      await finishedEvent(await run())
+      expect(endMobile).toHaveBeenCalledTimes(2)
+    })
+
     it('lets nothing stop it when asked to run anyway', async () => {
       appState.layout = MOBILE
       deps.prepareMobile = vi.fn(async () => {

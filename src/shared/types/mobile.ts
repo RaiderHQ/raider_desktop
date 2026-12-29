@@ -95,6 +95,10 @@ export type PrepareError =
   | 'appiumFailed'
   | 'deviceFailed'
   | 'deviceTimeout'
+  /** Only before a run: another Android device is connected, and Appium could take that one */
+  | 'otherPhone'
+  /** Only before a run: the project asks for any iPhone that is connected */
+  | 'anyPhone'
 
 /** Why a recording on a phone didn't start */
 export type StartRecordingError =

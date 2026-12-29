@@ -94,6 +94,8 @@ interface OwnServer {
   child: ChildProcess
   /** What it was started with; an Appium started differently needs a new server */
   key: string
+  /** Set for one run: see StartAppium */
+  onlyDevice?: string
 }
 
 let own: OwnServer | null = null
@@ -107,6 +109,11 @@ export async function stopAppium(): Promise<void> {
   if (!server) return
   server.child.stdin?.end()
   await exited(server.child, STOP_MS)
+}
+
+/** After a run: stops this app's Appium if it was only for that run's device */
+export async function endRunAppium(): Promise<void> {
+  if (own?.onlyDevice) await stopAppium()
 }
 
 /**
@@ -144,6 +151,11 @@ export interface StartAppium {
   /** Where its guard and its (empty) settings are kept, and where it runs */
   folder: string
   signal: AbortSignal
+  /**
+   * The Android device for sessions that name none. Appium would hand it to every session, an
+   * iPhone's too, so a server with one is only for one run and is stopped after it.
+   */
+  onlyDevice?: string
   startMs?: number
 }
 
@@ -165,11 +177,21 @@ async function start({
   install,
   folder,
   signal,
+  onlyDevice,
   startMs = START_MS
 }: StartAppium): Promise<boolean> {
   const env = await appiumEnv(tools, node, install.home)
-  const key = JSON.stringify([node, install.main, install.home, env.ANDROID_HOME, env.JAVA_HOME])
-  if (own && own.key !== key) await stopAppium()
+  const { ANDROID_HOME, JAVA_HOME } = env
+  const key = JSON.stringify([
+    node,
+    install.main,
+    install.home,
+    ANDROID_HOME,
+    JAVA_HOME,
+    onlyDevice
+  ])
+  // One that is already stopping still answers for a moment
+  if (own && (own.key !== key || own.child.stdin?.writableEnded)) await stopAppium()
   signal.throwIfAborted()
   if (!own) {
     await mkdir(folder, { recursive: true, mode: 0o700 })
@@ -182,6 +204,9 @@ async function start({
     const server = [install.main, 'server', '--address', APPIUM_HOST, '--port', `${appiumPort()}`]
     // By default it writes every request, and with it what the tests type
     server.push('--log-level', 'warn')
+    if (onlyDevice) {
+      server.push('--default-capabilities', JSON.stringify({ 'appium:udid': onlyDevice }))
+    }
     const child = spawn(node, ['--require', guard, ...server, '--config', config], {
       cwd: folder,
       env,
@@ -189,7 +214,7 @@ async function start({
       detached: process.platform !== 'win32',
       windowsHide: true
     })
-    const started = { child, key }
+    const started = { child, key, onlyDevice }
     own = started
     // Only the end is kept, in memory: Appium's log can hold what a test types
     let log = ''

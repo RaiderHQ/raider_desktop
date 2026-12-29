@@ -40,6 +40,8 @@ beforeEach(() => {
     startAppium: vi.fn(async () => true),
     waitForOldServer: vi.fn(async () => {}),
     startDevice: vi.fn(async () => 'ready' as const),
+    namedDevice: vi.fn(async () => 'none' as const),
+    otherAndroidConnected: vi.fn(async () => false),
     isSettingUp: () => false,
     serverFolder: () => '/data/server',
     send: (event) => events.push(event)
@@ -47,7 +49,7 @@ beforeEach(() => {
 })
 
 describe('ensureReady', () => {
-  it('starts Appium, then the device, and tells about it', async () => {
+  it('starts the device, then Appium, and tells about it', async () => {
     deps.startDevice = vi.fn(async (_device, { onStep }) => {
       onStep('waitingForDevice')
       return 'ready' as const
@@ -59,8 +61,8 @@ describe('ensureReady', () => {
     expect(deps.startDevice).toHaveBeenCalledWith(phone, expect.anything())
     expect(events).toEqual([
       { type: 'prepare', step: 'checking', device: '' },
-      { type: 'prepare', step: 'startingAppium', device: '' },
       { type: 'prepare', step: 'waitingForDevice', device: 'iPhone 17' },
+      { type: 'prepare', step: 'startingAppium', device: '' },
       { type: 'prepared' }
     ])
   })
@@ -85,6 +87,7 @@ describe('ensureReady', () => {
   it('says what could not be started', async () => {
     deps.startDevice = vi.fn(async () => 'deviceTimeout' as const)
     expect(await ensureReady('/p', {}, deps)).toEqual({ ready: false, error: 'deviceTimeout' })
+    deps.startDevice = vi.fn(async () => 'ready' as const)
     deps.startAppium = vi.fn(async () => false)
     expect(await ensureReady('/p', {}, deps)).toEqual({ ready: false, error: 'appiumFailed' })
   })
@@ -116,6 +119,86 @@ describe('ensureReady', () => {
       return 'ready' as const
     })
     expect(await ensureReady('/p', {}, deps)).toEqual({ ready: true, udid: 'emulator-5554' })
+  })
+
+  describe('before a run', () => {
+    const run = { forRun: true }
+    const anyway = { forRun: true, skip: true }
+    const onlyDevice = (): unknown => vi.mocked(deps.startAppium).mock.calls[0]?.[0].onlyDevice
+
+    beforeEach(() => {
+      found = { ...found, os: 'android' }
+      deps.inspect = vi.fn(async () => ({ ready: true, checks: [], found }))
+      deps.startDevice = vi.fn(async (_device, { onReady }) => {
+        onReady?.('emulator-5554')
+        return 'ready' as const
+      })
+    })
+
+    it('gives Appium the chosen Android device, whatever else is connected', async () => {
+      deps.otherAndroidConnected = vi.fn(async () => true)
+      expect(await ensureReady('/p', run, deps)).toMatchObject({ ready: true })
+      expect(onlyDevice()).toBe('emulator-5554')
+    })
+
+    it('leaves a device that the project names alone', async () => {
+      deps.namedDevice = vi.fn(async () => 'exact' as const)
+      deps.otherAndroidConnected = vi.fn(async () => true)
+      expect(await ensureReady('/p', run, deps)).toMatchObject({ ready: true })
+      expect(deps.startAppium).toHaveBeenCalled()
+      expect(onlyDevice()).toBeUndefined()
+    })
+
+    it("stops when another one is connected and it can't choose, not even with Run anyway", async () => {
+      const other = { ready: false, error: 'otherPhone' }
+      deps.otherAndroidConnected = vi.fn(async () => true)
+      // An Appium the user started
+      found.appiumAnswers = true
+      expect(await ensureReady('/p', run, deps)).toEqual(other)
+      expect(await ensureReady('/p', anyway, deps)).toEqual(other)
+      expect(deps.otherAndroidConnected).toHaveBeenCalledWith(
+        found.tools,
+        'emulator-5554',
+        expect.anything()
+      )
+      found.appiumAnswers = false
+      // An id without a value in the project's file
+      deps.namedDevice = vi.fn(async () => 'blank' as const)
+      expect(await ensureReady('/p', run, deps)).toEqual(other)
+      // A device that isn't on this computer
+      deps.namedDevice = vi.fn(async () => 'none' as const)
+      found.device = null
+      expect(await ensureReady('/p', anyway, deps)).toEqual(other)
+      expect(deps.startAppium).not.toHaveBeenCalled()
+    })
+
+    it('goes on with an Appium the user started when nothing else is connected', async () => {
+      found.appiumAnswers = true
+      expect(await ensureReady('/p', run, deps)).toMatchObject({ ready: true })
+    })
+
+    it('never gives an iPhone run a device, and stops one that could be on any iPhone', async () => {
+      found.os = 'ios'
+      expect(await ensureReady('/p', run, deps)).toMatchObject({ ready: true })
+      expect(onlyDevice()).toBeUndefined()
+      expect(deps.otherAndroidConnected).not.toHaveBeenCalled()
+      vi.mocked(deps.startDevice).mockClear()
+      deps.namedDevice = vi.fn(async () => 'anyPhone' as const)
+      const any = { ready: false, error: 'anyPhone' }
+      expect(await ensureReady('/p', run, deps)).toEqual(any)
+      expect(await ensureReady('/p', anyway, deps)).toEqual(any)
+      expect(deps.startDevice).not.toHaveBeenCalled()
+      // With no simulator chosen it is what the project wants
+      found.device = null
+      expect(await ensureReady('/p', anyway, deps)).toMatchObject({ ready: true })
+    })
+
+    it('is not needed for a recording, which names the device itself', async () => {
+      deps.otherAndroidConnected = vi.fn(async () => true)
+      found.appiumAnswers = true
+      expect(await ensureReady('/p', {}, deps)).toEqual({ ready: true, udid: 'emulator-5554' })
+      expect(deps.namedDevice).not.toHaveBeenCalled()
+    })
   })
 
   it('does one at a time', async () => {

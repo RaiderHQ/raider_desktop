@@ -14,6 +14,7 @@ import type {
 import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
 import { NOT_CHECKED } from '../mobile/checkMobileReady'
+import { endRunAppium } from '../mobile/appiumServer'
 import { ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
 import { isPhoneRecording } from '../mobile/recorder/active'
 import checkBundle from '../ruby/checkBundle'
@@ -46,6 +47,8 @@ export interface RunnerDeps {
   ): Promise<{ ok: boolean; error?: string }>
   /** Checks a mobile project, and starts Appium and its device when they aren't running. */
   prepareMobile(projectPath: string, options: PrepareOptions): Promise<PrepareResult>
+  /** After a mobile run, or when it didn't start after all */
+  endMobile(): Promise<void>
   /** How long a cancelled run gets after SIGINT before SIGKILL. */
   graceMs: number
 }
@@ -70,6 +73,8 @@ interface Active {
   cancelPids: number[]
   /** This run's .raider/schedules/running.json, removed at every exit; null when none was written. */
   running: RunningLock | null
+  /** What has to be put away after a mobile run */
+  release: () => void
 }
 
 /** The current or last run; one per app. */
@@ -97,7 +102,8 @@ function defaultDeps(): RunnerDeps {
       const installed = await bundleInstall(projectPath, rubyCommand)
       return installed.success ? { ok: true } : { ok: false, error: installed.error }
     },
-    prepareMobile: ensureReady,
+    prepareMobile: (projectPath, options) => ensureReady(projectPath, { ...options, forRun: true }),
+    endMobile: endRunAppium,
     graceMs: 10_000
   }
 }
@@ -236,6 +242,7 @@ function releaseActive(active: Active): void {
 function settle(active: Active): void {
   active.done = true
   releaseActive(active)
+  active.release()
 }
 
 /** One phone runs one test at a time, and saved logins and showing the browser are for websites. */
@@ -265,6 +272,7 @@ export async function startRun(
   if (isPhoneRecording()) return { error: 'recording' }
   starting = true
   let running: RunningLock | null = null
+  let release = (): void => {}
   try {
     // A run asked for during a project switch waits for it, so it never runs the previous project
     await activationSettled()
@@ -278,6 +286,10 @@ export async function startRun(
     const checked = await validate(request)
     const valid = mobile ? mobileRequest(checked) : checked
     if (mobile) {
+      release = (): void =>
+        void deps
+          .endMobile()
+          .catch((error: unknown) => safeWarn('Stopping Appium failed:', message(error)))
       const skip = valid.skipMobileCheck === true
       const result = await deps
         .prepareMobile(projectPath, { skip })
@@ -341,7 +353,8 @@ export async function startRun(
       killTimer: null,
       graceMs: deps.graceMs,
       cancelPids: [],
-      running
+      running,
+      release
     }
     current = active
     session.start()
@@ -356,11 +369,13 @@ export async function startRun(
     })
     // Owned by the run now: its exits release it
     running = null
+    release = (): void => {}
     return { runId }
   } catch (error) {
     if (running) releaseRunning(running)
     return { error: message(error) }
   } finally {
+    release()
     starting = false
   }
 }
