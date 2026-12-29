@@ -1382,6 +1382,40 @@ describe('checks', () => {
       expect(steps()).toMatchObject([{ kind: 'type', text: 'Berlin' }])
     })
 
+    it.each([
+      ['ios', 'label="Password input"', 360],
+      ['android', 'content-desc="Password input"', 980]
+    ] as const)(
+      'is not mistaken for the next field of a form on %s that asks for all in one',
+      async (os, label, y) => {
+        // One id for all, and a placeholder is all that says what the field is for
+        const xml = fixture(os === 'ios' ? 'ios-login' : 'and-login')
+          .replace(label, '')
+          .replace('password="true"', 'hint="Enter password" password="true"')
+          .replaceAll('password-input', 'answer')
+        await open(os)
+        await startPhoneRecording(project)
+        fake.show(xml)
+        await act({ kind: 'refresh' })
+        expect((await tapAt(200, y)).field).toMatchObject({ secret: true })
+        await act({ kind: 'type', text: 'hunter2' })
+
+        const next = (os === 'ios' ? shownIos : shownAndroid)(xml).replace(DEMO.password, '')
+        fake.show(next.replaceAll('Enter password', 'Nickname'))
+        await act({ kind: 'refresh' })
+        expect((await tapAt(200, y)).field).toMatchObject({ secret: false })
+        await act({ kind: 'type', text: 'annie' })
+        expect(steps().at(-1)).toMatchObject({ kind: 'type', text: 'annie' })
+        await check(os)
+        expect(labels()).toContain(VALUE)
+
+        // The same field, now showing its password
+        fake.show(next)
+        await act({ kind: 'refresh' })
+        expect((await tapAt(200, y)).field).toMatchObject({ secret: true })
+      }
+    )
+
     it('keeps what is typed there while it is shown', async () => {
       await open('ios')
       await startPhoneRecording(project)

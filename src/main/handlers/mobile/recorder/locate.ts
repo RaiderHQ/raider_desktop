@@ -5,6 +5,7 @@
 import type { MobileOs } from '@shared/types/mobile'
 import type { Rect } from '../../../../shared/types/mobileScreen'
 import type { ElementTarget, Locator } from '../../../../shared/types/step'
+import { signsOf } from '../../../../shared/fieldSecrecy'
 import { mobileQuery, type MobileQuery } from '../../../../shared/mobileLocators'
 import { ownNames, type FieldNames } from '../../../../shared/sameField'
 import { shortenName } from '../../../../shared/shortenName'
@@ -169,9 +170,13 @@ export function nameOf(node: TreeNode): string {
   return shortenName(name.replace(/\s+/g, ' ').trim())
 }
 
+const placeholderOf = ({ attributes }: TreeNode): string | undefined =>
+  attributes.placeholderValue || attributes.hint
+
 /** What a field is called, by the app or in it */
-function namesOf({ accessibilityId, resourceId, label, attributes }: TreeNode): FieldNames {
-  const placeholder = attributes.placeholderValue || attributes.hint
+function namesOf(node: TreeNode): FieldNames {
+  const { accessibilityId, resourceId, label, attributes } = node
+  const placeholder = placeholderOf(node)
   const names = {
     // An iPhone can give a field without an id its content as one
     accessibilityId: accessibilityId !== attributes.value && accessibilityId,
@@ -192,6 +197,20 @@ function namesOf({ accessibilityId, resourceId, label, attributes }: TreeNode): 
  */
 export const fieldSigns = ({ nodes }: ScreenTree, node: TreeNode): FieldNames =>
   ownNames(namesOf(node), nodes.filter((other) => other.field && other !== node).map(namesOf))
+
+/**
+ * The same for the field and how its step finds it. Its placeholder goes with the latter too: a
+ * form can use one field, with one id, to ask for a password and then for something else.
+ */
+export function signsOnScreen(
+  tree: ScreenTree,
+  node: TreeNode,
+  target: ElementTarget
+): FieldNames[] {
+  const placeholder = placeholderOf(node)
+  const found = signsOf(target).map((names) => (placeholder ? { ...names, placeholder } : names))
+  return [fieldSigns(tree, node), ...found]
+}
 
 const NO_ANSWER = ['invalid session id', 'timeout']
 

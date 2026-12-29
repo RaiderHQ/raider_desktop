@@ -14,7 +14,7 @@ import type {
 import { elementAt } from '../../../../shared/types/mobileScreen'
 import { containerQuery, scrollQuery } from '../../../../shared/mobileLocators'
 import { isSecretStep } from '../../../../shared/secretSteps'
-import { KnownSecrets, signsOf } from '../../../../shared/fieldSecrecy'
+import { KnownSecrets } from '../../../../shared/fieldSecrecy'
 import type { FieldNames } from '../../../../shared/sameField'
 import { foundText } from '../../../../shared/foundText'
 import type { AssertionMessage } from '../../../../shared/types/pendingAssertion'
@@ -35,7 +35,7 @@ import { setPhoneRecording } from './active'
 import { passedOptions, recordingCapabilities } from './capabilities'
 import { showCheckMenu } from './checkMenu'
 import { deviceRuns } from '../deviceRuns'
-import { fieldSigns, findInTree, locate, nameOf } from './locate'
+import { fieldSigns, findInTree, locate, nameOf, signsOnScreen } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
 import {
@@ -476,7 +476,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const { target, element } = located
   const { field } = node
   // One that shows its password now is no password field to the phone
-  const signs = field ? [fieldSigns(tree, node), ...signsOf(target)] : []
+  const signs = field ? signsOnScreen(tree, node, target) : []
   const secret = node.secret || recording.known.isField(signs)
   if (pick === 'assert') {
     const found = secret ? foundText('') : await phone.text(element)
