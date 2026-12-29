@@ -7,6 +7,7 @@ export const assertionFields = (
   elementText: string
   elementValue: string
   inputType: string
+  secret: boolean
   pageTitle: string
   pageUrl: string
 } => ({
@@ -14,6 +15,7 @@ export const assertionFields = (
   elementText: ((target as HTMLElement).innerText || '').slice(0, 2000),
   elementValue: isSecretField(target) ? '' : ((target as HTMLInputElement).value ?? ''),
   inputType: target.tagName === 'INPUT' ? (target as HTMLInputElement).type.toLowerCase() : '',
+  secret: isSecretField(target),
   pageTitle: document.title,
   pageUrl: window.location.href
 })

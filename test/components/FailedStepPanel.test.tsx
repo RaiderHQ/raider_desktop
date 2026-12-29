@@ -134,6 +134,44 @@ describe('FailedStepPanel', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
+  it.each(['mapped', 'unmapped'])(
+    'leaves a password out of the technical details (%s)',
+    (status) => {
+      const field = { strategy: 'css' as const, value: '#password', label: 'Password' }
+      const typed: Step = { id: 't', kind: 'type', element: field, text: '', secret: true }
+      const check: Step = {
+        id: 'c',
+        kind: 'assert',
+        check: 'valueEquals',
+        element: field,
+        expected: 'x'
+      }
+      const failure = {
+        message: 'expected the block to have value "x", last seen "hunter2" after 10.0s',
+        exceptionClass: 'RSpec::Expectations::ExpectationNotMetError',
+        backtrace: []
+      }
+      const state = {
+        status,
+        index: 1,
+        step: check,
+        reason: { key: 'failedStep.reason.generic', params: {} },
+        result: { ...result, failure }
+      }
+      const { container } = render(
+        <FailedStepPanel
+          state={state as FailedStepState}
+          test={{ ...test, steps: [typed, check] }}
+          projectPath="/p"
+          readOnly={false}
+          actions={null}
+        />
+      )
+      expect(container.textContent).not.toContain('hunter2')
+      expect(screen.getByText(en.failedStep.messageHidden)).toBeInTheDocument()
+    }
+  )
+
   it('keeps the technical details folded away', async () => {
     renderPanel(mapped())
     await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))

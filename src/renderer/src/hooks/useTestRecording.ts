@@ -15,6 +15,7 @@ import { testKeyOf, toRouteParam } from '@foundation/testKey'
 import type { TestKey } from '@foundation/testKey'
 import { activeProjectPath } from '@foundation/activeProject'
 import type { Test } from '@foundation/Types/test'
+import { isContentCheck } from '@shared/fieldSecrecy'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 import type { PickResult } from '@shared/types/pick'
 import type { Step } from '@shared/types/step'
@@ -795,9 +796,18 @@ export function useTestRecording(): TestRecording {
         closePick(target)
       }
       if ('kind' in picked) return picked
-      const { element, plain } = picked
+      const { element, plain, secret } = picked
+      if (secret && isContentCheck(step)) {
+        toast.error(t('failedStep.pickedPassword'))
+        return { kind: 'cancelled' }
+      }
       const withPick = (s: Step): Step => {
         const next = { ...(corrected ?? s), element } as Step
+        if (next.kind === 'assert') {
+          // It was about the field before
+          delete next.plainField
+          if (next.check === 'valueEquals' && secret === false) next.plainField = true
+        }
         // An element found by a text can't be checked for another one
         return plain &&
           isTextCheck(next) &&

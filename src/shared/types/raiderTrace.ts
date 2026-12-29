@@ -30,7 +30,7 @@ export interface TraceElement {
 
 // A secret step has value null, and its value is never shown anywhere. Its
 // element.label names the field, not the value, so it may appear in the step's
-// title. Its error.message may echo the secret: Technical details only.
+// title. Its error.message may echo the secret, so it isn't shown either.
 export interface RaiderTraceStep {
   index: number
   parentIndex: number | null

@@ -1,5 +1,6 @@
 import { rowPhrase, THIS_ELEMENT } from './describeStep'
-import { isValidSecretName } from './secretSteps'
+import { isAboutSecret, isContentCheck, mayShowFound } from './fieldSecrecy'
+import { isSecretStep, isValidSecretName } from './secretSteps'
 import type { Step } from './types/step'
 
 export interface FailureReason {
@@ -15,7 +16,7 @@ const INCLUDE_RE = new RegExp(`^expected (${QUOTED}) to include (${QUOTED})`)
 // What ruby_raider's checks say of the last thing they saw
 const LAST_SEEN = /, last seen(: not found| [a-z ]+) after \d+(?:\.\d+)?s$/
 const SHOWN_RE = new RegExp(
-  `to have (?:exact text|text|value|title|url) (${QUOTED}), last seen(?: (${QUOTED}|nil)|: not found) after `
+  `(not )?to have (exact text|text|value|title|url) (${QUOTED}), last seen(?: (${QUOTED}|nil)|: not found) after `
 )
 const QUOTED_ONLY = new RegExp(`^${QUOTED}$`)
 const MAX_PRINTED = 80
@@ -56,11 +57,26 @@ const LAST_SEEN_REASONS: Record<string, string> = {
   ' unchecked': 'notChecked'
 }
 
+interface Shown {
+  /** The check wants another text than this one: what it saw is what it expected */
+  negated: boolean
+  isValue: boolean
+  expected: string
+  /** undefined when there was no element */
+  actual: string | undefined
+}
+
+/** What a check of a text, value, title or address says it saw */
+const shownIn = (message: string): Shown | null => {
+  const [, not, what, expected, actual] = SHOWN_RE.exec(message) ?? []
+  return expected ? { negated: !!not, isValue: what === 'value', expected, actual } : null
+}
+
 /** What a check of an element saw instead, when it wasn't another text */
 const lastSeenReason = (message: string): string | null => {
   // The texts themselves could say anything
-  const shown = SHOWN_RE.exec(message)
-  if (shown) return shown[2] === undefined ? 'notFound' : null
+  const shown = shownIn(message)
+  if (shown) return shown.actual === undefined && !shown.negated ? 'notFound' : null
   if (message.includes(', but the element is stale')) return 'stale'
   return LAST_SEEN_REASONS[LAST_SEEN.exec(message)?.[1] ?? ''] ?? null
 }
@@ -79,15 +95,21 @@ const missingSecret = (cls: string, message: string): FailureReason | null => {
   return name && isValidSecretName(name) ? reason('secretMissing', { name }) : null
 }
 
-const expectation = (message: string, app: boolean): FailureReason | null => {
-  const shown = SHOWN_RE.exec(message)
-  if (shown && (shown[2] === 'nil' || shown[2] === '""')) {
-    return reason('expectedNothing', { expected: shorten(shown[1]) })
+/** `mayShow`: whether what was found may be said, given whether it is a field's value */
+const expectation = (
+  message: string,
+  app: boolean,
+  mayShow: (isValue: boolean) => boolean
+): FailureReason | null => {
+  const shown = shownIn(message)
+  if (shown?.negated) return null
+  if (shown && (shown.actual === 'nil' || shown.actual === '""')) {
+    return reason('expectedNothing', { expected: shorten(shown.expected) })
   }
   const include = INCLUDE_RE.exec(message)
   const got = /expected: (.+)\n\s*got: (.+)/.exec(message)
-  const printed = shown?.[2]
-    ? { expected: shown[1], actual: shown[2] }
+  const printed = shown?.actual
+    ? { expected: shown.expected, actual: shown.actual }
     : include
       ? { expected: include[2].trim(), actual: include[1].trim() }
       : got
@@ -95,6 +117,8 @@ const expectation = (message: string, app: boolean): FailureReason | null => {
         : null
   // A matcher like be_truthy prints no quoted expected value; the check line says it better.
   if (!printed || !QUOTED_ONLY.test(printed.expected)) return null
+  if (!mayShow(!!shown?.isValue))
+    return reason('valueHidden', { expected: shorten(printed.expected) })
   const actualValue = unquote(printed.actual)
   const result = reason(app ? 'expectedApp' : 'expected', {
     expected: shorten(printed.expected),
@@ -103,11 +127,15 @@ const expectation = (message: string, app: boolean): FailureReason | null => {
   return actualValue === undefined ? result : { ...result, actualValue }
 }
 
-/** The plain-language reason a recorded step failed, as an i18n key plus values. */
+/**
+ * The plain-language reason a recorded step failed, as an i18n key plus values. `steps` are those
+ * of its test, which tell whether it is about a password.
+ */
 export function failureReason(
   failure: { exceptionClass?: string; message: string },
   step: Step,
-  element: string
+  element: string,
+  steps: Step[] = [step]
 ): FailureReason {
   const cls = failure.exceptionClass ?? ''
   const message = failure.message.replace(STILL_FAILING, '')
@@ -155,7 +183,8 @@ export function failureReason(
         why === 'stale' || why === 'stillVisible' ? { element: staleName } : params
       )
     const onPhone = 'element' in step && !!step.element?.os
-    return expectation(message, onPhone) ?? reason('checkFailed', params)
+    const mayShow = (isValue: boolean): boolean => mayShowFound(step, steps, isValue)
+    return expectation(message, onPhone, mayShow) ?? reason('checkFailed', params)
   }
 
   const secret = missingSecret(cls, message)
@@ -191,11 +220,37 @@ export function codeFailureReason(
     return reason('codeNotFound')
   if (exceptionClass.includes('ExpectationNotMetError')) {
     if (lastSeenReason(message) === 'notFound') return reason('codeNotFound')
-    return expectation(message, mobile)
+    const shown = shownIn(message)
+    // `expected: "a" got: "b"` doesn't say whether "b" was in a password field
+    return shown && expectation(message, mobile, (isValue) => !isValue)
   }
   if (mobile && exceptionClass.includes('SessionNotCreated')) {
     return openingReason({ exceptionClass, message })
   }
   if (mobile && /^Net::(?:Read|Open)Timeout$/.test(exceptionClass)) return reason('phoneTimeout')
   return missingSecret(exceptionClass, message)
+}
+
+// These say what went wrong with the element, never what is typed or found in it
+const SAFE_CLASS =
+  /KeyError|NoSuchElement|UnknownObject|NotActionable|Timeout|NotInteractable|ClickIntercepted|ObjectDisabled|StaleElement/
+
+/**
+ * Whether the raw message may hold what is in a password field. `step` is the one that failed,
+ * null when that isn't known: then any check of the test on such a field could be it.
+ */
+export function mayHoldSecret(
+  { exceptionClass = '', message: full }: Failure,
+  step: Step | null,
+  steps: Step[]
+): boolean {
+  const message = full.replace(STILL_FAILING, '')
+  if (SAFE_CLASS.test(exceptionClass) || lastSeenReason(message)) return false
+  if (step) return isAboutSecret(step, steps) && (isSecretStep(step) || isContentCheck(step))
+  const shown = shownIn(message)
+  if (shown && !shown.isValue) return false
+  return (
+    exceptionClass.includes('ExpectationNotMetError') &&
+    steps.some((each) => isContentCheck(each) && isAboutSecret(each, steps))
+  )
 }

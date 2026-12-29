@@ -433,7 +433,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const clicked = elementAt(tree.nodes, x, y, purpose)
   const control = clicked && purpose === 'check' ? controlOf(tree, clicked) : null
   const forState = pick === 'repickEnabled'
-  const node = forState ? control : clicked
+  let node = forState ? control : clicked
   if (!node) return { hint: purpose === 'check' && !forState ? 'noText' : 'nothingHere' }
   if (isInWebView(node)) return { hint: 'webView' }
   // Keys come and go with the phone's keyboard, and would be the letters of a password
@@ -468,7 +468,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     return {}
   }
   if (pick) {
-    endPick(recording, { element: target })
+    endPick(recording, { element: target, secret })
     return {}
   }
   if (field) {

@@ -1250,7 +1250,8 @@ describe('checks', () => {
       {
         element: expect.objectContaining({
           locator: { by: 'accessibilityId', value: 'login-button' }
-        })
+        }),
+        secret: false
       }
     ])
     expect(steps()).toEqual([])

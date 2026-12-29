@@ -995,6 +995,46 @@ describe('useTestRecording', () => {
       })
     })
 
+    it.each([
+      [false, true],
+      [undefined, undefined]
+    ])('a value check knows whether its new field is a password (%s)', async (secret, plainField) => {
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const check = {
+        id: 'c',
+        kind: 'assert',
+        check: 'valueEquals',
+        expected: 'x',
+        // About the field it had before
+        plainField: true
+      } as Test['steps'][number]
+      const { outcome } = await pickUpTo(rec, 2, check)
+      await act(async () => {
+        picked?.({ element: E, secret })
+        await outcome
+      })
+      const saved = api.saveRecording.mock.calls[0][1] as Test
+      expect(saved.steps[2]).toMatchObject({ element: E })
+      expect((saved.steps[2] as { plainField?: true }).plainField).toBe(plainField)
+    })
+
+    it('a check of what a field holds never moves to a password field', async () => {
+      const check = { ...picks.steps[2], kind: 'assert', check: 'valueEquals', expected: 'x' }
+      const steps = [...picks.steps.slice(0, 2), check] as Test['steps']
+      useRecorderStore.setState({ activeTest: { ...picks, steps } })
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const { outcome } = await pickUpTo(rec, 2)
+      await act(async () => {
+        picked?.({ element: E, secret: true })
+        await outcome
+      })
+      await expect(outcome).resolves.toEqual({ kind: 'cancelled' })
+      expect(api.saveRecording).not.toHaveBeenCalled()
+      expect(useRecorderStore.getState().activeTest?.steps).toEqual(steps)
+    })
+
     it('says which step the replay could not get past, and never picks', async () => {
       api.replayInWebview.mockResolvedValue({ success: false, failedStepId: 'b', error: 'x' })
       const rec = await mount()

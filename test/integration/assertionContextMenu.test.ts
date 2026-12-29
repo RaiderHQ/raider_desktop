@@ -52,6 +52,31 @@ describe('showAssertionContextMenu', () => {
     template = []
   })
 
+  it('offers no check of what is in a password field', () => {
+    const labels = (inputType: string, secret?: boolean): unknown[] => {
+      showAssertionContextMenu(null, { selector: '#p', strategy: 'css', inputType, secret })
+      return template.map((i) => i.label)
+    }
+    const content = ['textIs', 'textContains', 'valueIs'].map(t)
+    // A shown password is a text field that says it is one
+    for (const shown of [labels('text', true), labels('password')]) {
+      content.forEach((label) => expect(shown).not.toContain(label))
+      expect(shown).toContain(t('visible'))
+      expect(shown).toContain(t('urlContains'))
+    }
+    content.forEach((label) => expect(labels('text', false)).toContain(label))
+  })
+
+  it('notes that the field is no password when the page says so', () => {
+    const value = (secret?: boolean): unknown => {
+      showAssertionContextMenu(null, { selector: '#p', strategy: 'css', secret })
+      template.find((i) => i.label === t('valueIs'))!.click!({} as never, undefined, {} as never)
+      return mockSend.mock.calls.at(-1)![1]
+    }
+    expect(value(false)).toHaveProperty('plainField', true)
+    expect(value()).not.toHaveProperty('plainField')
+  })
+
   it('carries the pick without rows for a text check only', () => {
     const plain = { selector: 'td', strategy: 'css', locator: undefined }
     showAssertionContextMenu(null, {

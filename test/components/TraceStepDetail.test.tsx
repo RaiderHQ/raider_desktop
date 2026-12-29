@@ -151,6 +151,7 @@ describe('TraceStepDetail', () => {
     const step = stepOf(5)
     const secret: TraceViewStep = {
       ...step,
+      hidesError: true,
       raw: {
         ...step.raw!,
         secret: true,
@@ -160,14 +161,14 @@ describe('TraceStepDetail', () => {
     }
     const { container } = render(<TraceStepDetail step={secret} devicePixelRatio={1} />)
     await act(async () => {})
-    // The error may echo the secret: Technical details only.
     expect(container.textContent).not.toContain('boom')
     fireEvent.click(screen.getByRole('button', { name: k('traceViewer.technical.show') }))
     const text = container.textContent ?? ''
     expect(text).not.toContain('hunter2')
+    expect(text).not.toContain('boom')
     expect(text).not.toContain('•')
     expect(text).not.toContain('*')
-    expect(screen.getByText(k('traceViewer.technical.hidden'))).toBeInTheDocument()
+    expect(screen.getAllByText(k('traceViewer.technical.hidden'))).toHaveLength(2)
   })
 
   it('shows the value of a step that is not secret, in technical details', async () => {

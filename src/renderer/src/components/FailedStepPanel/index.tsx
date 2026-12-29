@@ -6,7 +6,7 @@ import ScreenshotComparison from '@components/ScreenshotComparison'
 import { describeStep } from '@shared/describeStep'
 import { canRePick, editableValue } from '@shared/stepFixes'
 import type { Test } from '@shared/types/test'
-import type { FailedStepState } from '../../hooks/useFailedStep'
+import { shownFailure, type FailedStepState } from '../../hooks/useFailedStep'
 import StepPicture from './StepPicture'
 
 interface FailedStepPanelProps {
@@ -204,7 +204,11 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
           </div>
         )}
       {result.failure && (
-        <FailureDetails collapsed failure={result.failure} projectPath={projectPath} />
+        <FailureDetails
+          collapsed
+          failure={shownFailure(t, result.failure, state, test.steps)}
+          projectPath={projectPath}
+        />
       )}
       {!!result.comparisons?.length && (
         <ScreenshotComparison comparisons={result.comparisons} runId={result.finishedAt} />

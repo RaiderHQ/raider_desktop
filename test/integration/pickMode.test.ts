@@ -140,6 +140,20 @@ describe('pick mode in main', () => {
     expect(guestSend).toHaveBeenCalledWith('recorder-pick-mode', false)
   })
 
+  it.each([true, false, 'no'])('says whether it is a password field (%s)', async (secret) => {
+    await pickOn()
+    handleRecorderPicked(7, { strategy: 'css', selector: '#new', secret })
+    expect(picked()).toEqual([
+      [
+        'recorder-picked',
+        {
+          element: expect.anything(),
+          ...(typeof secret === 'boolean' && { secret })
+        }
+      ]
+    ])
+  })
+
   it('keeps a well-formed locator and drops hints that are not text', async () => {
     await pickOn()
     handleRecorderPicked(7, {

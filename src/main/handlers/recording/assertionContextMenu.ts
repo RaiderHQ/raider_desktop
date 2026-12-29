@@ -22,6 +22,8 @@ export interface AssertionMenuRequest {
   labelText?: string
   elementValue?: string
   inputType?: string
+  /** Whether it is a password field; undefined when the page didn't say */
+  secret?: boolean
   pageTitle?: string
   pageUrl?: string
 }
@@ -42,6 +44,7 @@ export function showAssertionContextMenu(
     labelText,
     elementValue,
     inputType,
+    secret,
     pageTitle,
     pageUrl
   }: AssertionMenuRequest
@@ -71,11 +74,28 @@ export function showAssertionContextMenu(
       ...(plainElement && (kind === 'textEquals' || kind === 'textIncludes')
         ? { plainElement }
         : {}),
+      ...(kind === 'valueEquals' && secret === false ? { plainField: true as const } : {}),
       text
     })
   }
 
   const isCheckable = inputType === 'checkbox' || inputType === 'radio'
+
+  const content: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: t('textIs'),
+      click: (): void => ask('textEquals', (elementText || '').trim())
+    },
+    {
+      label: t('textContains'),
+      click: (): void => ask('textIncludes', (elementText || '').trim())
+    },
+    {
+      label: t('valueIs'),
+      click: (): void => ask('valueEquals', (elementValue || '').trim())
+    },
+    { type: 'separator' }
+  ]
 
   const template: (Electron.MenuItemConstructorOptions | Electron.MenuItem)[] = [
     { label: t('header'), enabled: false },
@@ -99,20 +119,8 @@ export function showAssertionContextMenu(
     ...(isCheckable ? [{ label: t('checked'), click: (): void => check('checked') }] : []),
     { type: 'separator' },
 
-    // --- Assert content ---
-    {
-      label: t('textIs'),
-      click: (): void => ask('textEquals', (elementText || '').trim())
-    },
-    {
-      label: t('textContains'),
-      click: (): void => ask('textIncludes', (elementText || '').trim())
-    },
-    {
-      label: t('valueIs'),
-      click: (): void => ask('valueEquals', (elementValue || '').trim())
-    },
-    { type: 'separator' },
+    // --- Assert content --- a password is never read, so it can't be checked either
+    ...(secret || inputType === 'password' ? [] : content),
 
     // --- Assert page ---
     {

@@ -1,7 +1,8 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import TestResultCard from '@components/TestResultCard'
 import { testKeyOf, toRouteParam } from '@foundation/testKey'
+import type { Step } from '@shared/types/step'
 import type { Test } from '@foundation/Types/test'
 import type { TestResult } from '@foundation/Types/testResult'
 import en from '@assets/translations/en.json'
@@ -81,6 +82,40 @@ describe('TestResultCard for a recorded test', () => {
     expect(raw.length).toBeGreaterThan(0)
     raw.forEach((el) => expect(el).not.toBeVisible())
     await waitFor(() => expect(screen.getByAltText('Failure screenshot')).toBeInTheDocument())
+  })
+
+  it('never shows a password, also while the step is looked up', async () => {
+    const field = { strategy: 'css' as const, value: '#password', label: 'Password' }
+    const typed: Step = { id: 't', kind: 'type', element: field, text: '', secret: true }
+    const check: Step = {
+      id: 'c',
+      kind: 'assert',
+      check: 'valueEquals',
+      element: field,
+      expected: 'x'
+    }
+    const failure = {
+      message: 'expected the block to have value "x", last seen "hunter2" after 10.0s',
+      exceptionClass: 'RSpec::Expectations::ExpectationNotMetError',
+      backtrace: []
+    }
+    let answer: (map: unknown) => void = () => {}
+    window.api.mapFailedStep = vi.fn().mockReturnValue(new Promise((r) => (answer = r)))
+    const { container } = render(
+      <TestResultCard
+        name="Checkout"
+        status="failed"
+        failure={failure}
+        projectPath="/p"
+        result={{ ...result, failure }}
+        recordedTest={{ ...test1, steps: [typed, check] }}
+      />
+    )
+    fireEvent.click(screen.getByText('Checkout'))
+    expect(container.textContent).not.toContain('hunter2')
+    await act(async () => answer({ stepId: 'c', index: 1 }))
+    expect(screen.getByTestId('failed-step-line')).toHaveTextContent('Failed at step 2')
+    expect(container.textContent).not.toContain('hunter2')
   })
 
   it('goes to the test page with Fix in test', async () => {

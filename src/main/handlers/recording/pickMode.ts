@@ -207,6 +207,7 @@ export function assertionRequestFrom(data: unknown): AssertionMenuRequest | null
     labelText: capped(d.innerText, 200),
     elementValue: capped(d.elementValue, 500),
     inputType: capped(d.inputType, 32),
+    ...(typeof d.secret === 'boolean' ? { secret: d.secret } : {}),
     pageTitle: capped(d.pageTitle, 300),
     pageUrl: capped(d.pageUrl, 2000)
   }
@@ -248,7 +249,11 @@ export function handleRecorderPicked(senderId: number, data: unknown): void {
   const { plain } = request
   const plainElement =
     plain && toElementTarget(plain.strategy, plain.selector, { ...hints, locator: plain.locator })
-  endPickMode({ element, ...(plainElement ? { plain: plainElement } : {}) })
+  endPickMode({
+    element,
+    ...(plainElement ? { plain: plainElement } : {}),
+    ...(request.secret !== undefined ? { secret: request.secret } : {})
+  })
 }
 
 export function handleRecorderPickCancelled(senderId: number): void {

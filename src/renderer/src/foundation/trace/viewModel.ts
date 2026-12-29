@@ -37,9 +37,11 @@ export interface TraceViewStep {
   loadSnapshot?: () => Promise<LoadedSnapshot | null>
   children: TraceViewStep[]
   stepIndices: number[] // this step and its descendants, for filtering events
-  // For Technical details only: on a secret step, element.label and
-  // error.message may echo the secret, so never show raw in the main view.
+  // For Technical details only. On a secret step error.message may echo the
+  // secret, so it is shown nowhere (see hidesError).
   raw: RaiderTraceStep | null
+  /** The error may hold what is in a password field */
+  hidesError?: boolean
 }
 
 export interface TraceView {
@@ -151,6 +153,11 @@ export function fromRaiderTrace(
   const steps: TraceViewStep[] = []
   let lastFailed: TraceViewStep | null = null
 
+  const nameOf = ({ locator }: RaiderTraceStep): string => JSON.stringify(locator)
+  const secretFields = new Set(
+    index.steps.filter((step) => step.secret && step.locator).map(nameOf)
+  )
+
   for (const [i, raw] of index.steps.entries()) {
     // Task 2 validates the index; this stays safe on its own regardless. A
     // repeated index is dropped, and a parent counts only when it is an earlier
@@ -192,7 +199,8 @@ export function fromRaiderTrace(
           : undefined,
       children: [],
       stepIndices: [],
-      raw
+      raw,
+      hidesError: raw.secret || secretFields.has(nameOf(raw))
     }
     byId.set(id, step)
     byIndex.set(raw.index, step)

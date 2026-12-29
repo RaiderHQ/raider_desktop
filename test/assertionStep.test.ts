@@ -57,6 +57,14 @@ describe('buildAssertionStep', () => {
 })
 
 describe('pendingAssertionStep', () => {
+  it('keeps the note that a field is no password', () => {
+    const info = { pendingAssertion: 'valueEquals', text: 'a', plainField: true } as const
+    expect(pendingAssertionStep(info, 'a')).toMatchObject({ plainField: true })
+    expect(pendingAssertionStep({ ...info, plainField: undefined }, 'a')).not.toHaveProperty(
+      'plainField'
+    )
+  })
+
   const inRow = (inner: InnerLocator | null): ElementTarget => ({
     strategy: 'xpath',
     value: '//x',

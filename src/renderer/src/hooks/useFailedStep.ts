@@ -5,9 +5,14 @@ import useRecorderStore from '@foundation/Stores/recorderStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import type { RunView } from '@foundation/run/runModel'
 import { loadRaiderResults } from '@foundation/raiderResults'
-import type { TestResult } from '@foundation/Types/testResult'
+import type { FailureInfo, TestResult } from '@foundation/Types/testResult'
 import { describeStep, elementName } from '@shared/describeStep'
-import { failureReason, openingReason, type FailureReason } from '@shared/failureReason'
+import {
+  failureReason,
+  mayHoldSecret,
+  openingReason,
+  type FailureReason
+} from '@shared/failureReason'
 import type { Step } from '@shared/types/step'
 import type { Test } from '@shared/types/test'
 
@@ -19,6 +24,19 @@ export type FailedStepState =
   | { status: 'changedSinceRun'; result: TestResult }
 
 const NONE: FailedStepState = { status: 'none' }
+
+/** The failure as it may be shown: a password it could hold is left out. */
+export function shownFailure(
+  t: TFunction,
+  failure: FailureInfo,
+  state: FailedStepState,
+  steps: Step[]
+): FailureInfo {
+  const step = state.status === 'mapped' ? state.step : null
+  return mayHoldSecret(failure, step, steps)
+    ? { ...failure, message: t('failedStep.messageHidden') }
+    : failure
+}
 // The rows the test page shows a failed step for
 const FAILED = new Set(['failed', 'broken'])
 // A quarantined test still failed for real: its card names the step too
@@ -49,7 +67,8 @@ export async function resolveFailedStep(
   if (index === -1) return { status: 'changedSinceRun', result }
   const step = test.steps[index]
   const element = 'element' in step ? elementName(step.element) : ''
-  return { status: 'mapped', index, step, reason: failureReason(failure, step, element), result }
+  const reason = failureReason(failure, step, element, test.steps)
+  return { status: 'mapped', index, step, reason, result }
 }
 
 /** The test as main last saved it: it only changes when a save is broadcast */

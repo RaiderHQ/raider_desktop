@@ -40,7 +40,11 @@ export function showCheckMenu(
     item(label, () => post({ pendingAssertion: kind, element, text }))
 
   const content = field
-    ? [ask('valueIs', 'valueEquals')]
+    ? [
+        item('valueIs', () =>
+          post({ pendingAssertion: 'valueEquals', element, plainField: true, text })
+        )
+      ]
     : [ask('textIs', 'textEquals'), ask('textContains', 'textIncludes')]
   Menu.buildFromTemplate([
     { label: t('header'), enabled: false },

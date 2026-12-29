@@ -4,6 +4,8 @@ import type { RaiderTraceStep } from '@shared/types/raiderTrace'
 
 interface TechnicalDetailsProps {
   step: RaiderTraceStep
+  /** The error may hold what is in a password field */
+  hidesError?: boolean
 }
 
 const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
@@ -15,8 +17,8 @@ const Row: React.FC<{ label: string; children: React.ReactNode }> = ({ label, ch
 
 // The raw step, for whoever needs it. The panel mounts only when open, so none
 // of this is in the page until asked for. A secret step's value is never shown,
-// and its error message (which may echo the secret) only appears here.
-const TechnicalDetails: React.FC<TechnicalDetailsProps> = ({ step }) => {
+// nor is an error message that may echo it.
+const TechnicalDetails: React.FC<TechnicalDetailsProps> = ({ step, hidesError }) => {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const panelId = useId()
@@ -60,7 +62,7 @@ const TechnicalDetails: React.FC<TechnicalDetailsProps> = ({ step }) => {
             <Row label={t('traceViewer.technical.error')}>
               <span className="block">{error.className}</span>
               <pre className="text-xs bg-neutral-lt p-2 rounded border border-neutral-bdr overflow-x-auto whitespace-pre-wrap">
-                {error.message}
+                {hidesError ? t('traceViewer.technical.hidden') : error.message}
               </pre>
             </Row>
           )}

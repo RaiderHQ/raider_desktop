@@ -32,11 +32,12 @@ function findsExpected(info: PendingAssertion, expected: string): boolean {
  */
 export function pendingAssertionStep(info: PendingAssertion, expected: string): Step {
   const usePlain = info.plainElement && !findsExpected(info, expected)
-  return buildAssertionStep(
+  const step = buildAssertionStep(
     info.pendingAssertion,
     usePlain ? info.plainElement : info.element,
     expected
   )
+  return info.plainField ? ({ ...step, plainField: true } as Step) : step
 }
 
 const MODAL_TYPES: Partial<Record<AssertKind, string>> = {

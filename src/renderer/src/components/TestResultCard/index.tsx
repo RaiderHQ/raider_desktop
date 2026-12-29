@@ -26,7 +26,7 @@ import type { TraceStep } from '@foundation/Types/traceStep'
 import type { FailureInfo, TestResult } from '@foundation/Types/testResult'
 import type { TraceRef } from '@foundation/Types/testResult'
 import type { Test } from '@foundation/Types/test'
-import { failedStepLine, useFailedStepFor } from '../../hooks/useFailedStep'
+import { failedStepLine, shownFailure, useFailedStepFor } from '../../hooks/useFailedStep'
 import { fixInTestRoute } from '@foundation/recordedTestForFile'
 
 interface TestResultCardProps {
@@ -189,7 +189,9 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
           {showFailureDetails && failure ? (
             <FailureDetails
               collapsed={!!stepLine}
-              failure={failure}
+              failure={
+                recordedTest ? shownFailure(t, failure, failedStep, recordedTest.steps) : failure
+              }
               screenshot={screenshot}
               durationMs={durationMs}
               browser={browser}

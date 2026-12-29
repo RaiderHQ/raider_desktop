@@ -223,6 +223,19 @@ describe('fromRaiderTrace', () => {
     expect(await view(fixtureIndex(), read2).byId.get('step-2')!.loadSnapshot!()).toBeNull()
   })
 
+  it('hides the error of a check of a field that a secret step types in', () => {
+    const index = fixtureIndex()
+    const secret = step(index, 2)
+    const check = step(index, 3)
+    secret.locator = { strategy: 'id', selector: 'password', within: [] }
+    check.secret = false
+    check.locator = { ...secret.locator }
+    expect(view(index).byId.get('step-2')!.hidesError).toBe(true)
+    expect(view(index).byId.get('step-3')!.hidesError).toBe(true)
+    check.locator.selector = 'name'
+    expect(view(index).byId.get('step-3')!.hidesError).toBe(false)
+  })
+
   it('keeps the error message of a secret step in raw only, but names the field', () => {
     const index = fixtureIndex()
     const s = step(index, 2)

@@ -9,6 +9,8 @@ export interface PendingAssertion {
   element?: ElementTarget
   /** The element found without its text, when `element` reads it: for an expected text that differs */
   plainElement?: ElementTarget
+  /** For a value check: the field is no password */
+  plainField?: true
   text: string // prefill for the expected-text prompt
 }
 

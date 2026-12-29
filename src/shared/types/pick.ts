@@ -19,6 +19,8 @@ export interface PickCandidate {
   /** For the assertion menu; '' for a password field */
   elementValue?: string
   inputType?: string
+  /** Whether it is a password field */
+  secret?: boolean
   pageTitle?: string
   pageUrl?: string
 }
@@ -29,7 +31,8 @@ export interface PickCandidate {
  */
 export type PickResult =
   // plain: for a check that expects another text than the one `element` is found by
-  | { element: ElementTarget; plain?: ElementTarget }
+  // secret: whether it is a password field, when the page or the phone said
+  | { element: ElementTarget; plain?: ElementTarget; secret?: boolean }
   | { cancelled: true; reason?: 'navigated' | 'asserted' }
 
 /** After picking ends, clicks are neither passed to the page nor recorded for this long (a double-click) */
