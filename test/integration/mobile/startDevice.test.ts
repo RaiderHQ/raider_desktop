@@ -29,17 +29,18 @@ const options = (run: RunTool, more: Partial<StartDevice> = {}): StartDevice => 
 describe('a simulator', () => {
   const phone = { os: 'ios' as const, id: 'UDID-1', name: 'iPhone 17', version: '26.0' }
   const simctl =
-    (calls: string[][], booted: string, fail: string[] = []): RunTool =>
+    (calls: string[][], booted: string, fail: string[] = [], state = 'Booting'): RunTool =>
     async (file, args) => {
       calls.push([file, ...args])
       if (fail.includes(args[1])) throw new Error(args[1])
-      return args[1] === 'list' ? booted : ''
+      if (args[1] !== 'list') return ''
+      if (args.includes('booted')) return booted
+      return JSON.stringify({ devices: { ios: [{ udid: 'UDID-1', state }] } })
     }
 
   it('is started by its id, shown, and waited for', async () => {
     const calls: string[][] = []
-    // "Already booted" is an error too, so only bootstatus decides
-    expect(await startDevice(phone, options(simctl(calls, '{}', ['boot'])))).toBe('ready')
+    expect(await startDevice(phone, options(simctl(calls, '{}')))).toBe('ready')
     expect(calls).toEqual([
       ['/usr/bin/xcrun', 'simctl', 'list', 'devices', 'booted', '--json'],
       ['/usr/bin/xcrun', 'simctl', 'boot', 'UDID-1'],
@@ -47,6 +48,17 @@ describe('a simulator', () => {
       ['/usr/bin/xcrun', 'simctl', 'bootstatus', 'UDID-1']
     ])
     expect(steps).toEqual(['startingDevice', 'waitingForDevice'])
+  })
+
+  it('is waited for when someone else is just starting it', async () => {
+    expect(await startDevice(phone, options(simctl([], '{}', ['boot'])))).toBe('ready')
+  })
+
+  it('fails at once when it cannot start', async () => {
+    const calls: string[][] = []
+    const run = simctl(calls, '{}', ['boot'], 'Shutdown')
+    expect(await startDevice(phone, options(run))).toBe('deviceFailed')
+    expect(calls.map((call) => call[2])).toEqual(['list', 'boot', 'list'])
   })
 
   it('is left as it is when it runs already', async () => {
@@ -94,10 +106,13 @@ describe('an emulator', () => {
 
   it('is started by its id and waited for until Android is up', async () => {
     const state = { running: false, bootedAfter: 2 }
-    const launch = vi.fn(() => {
+    let end = (): void => {}
+    const launch = vi.fn((_file, _args, _env, onExit: () => void) => {
       state.running = true
+      end = onExit
     })
     expect(await startDevice(phone, options(adb(state), { launch }))).toBe('ready')
+    end()
     expect(launch).toHaveBeenCalledTimes(1)
     expect(launch.mock.calls[0].slice(0, 2)).toEqual([
       join(sdk, 'emulator', 'emulator'),
@@ -116,16 +131,50 @@ describe('an emulator', () => {
   it('says when the program ends, or takes too long', async () => {
     const run = adb({ running: false, bootedAfter: 0 })
     const launch: StartDevice['launch'] = (_file, _args, _env, onExit) => onExit()
-    expect(await startDevice(phone, options(run, { launch }))).toBe('deviceFailed')
-    expect(await startDevice(phone, options(run, { launch: vi.fn(), bootMs: 20 }))).toBe(
+    expect(await startDevice(phone, options(run, { launch, graceMs: 5 }))).toBe('deviceFailed')
+    let end = (): void => {}
+    const silent: StartDevice['launch'] = (_file, _args, _env, onExit) => (end = onExit)
+    expect(await startDevice(phone, options(run, { launch: silent, bootMs: 20 }))).toBe(
       'deviceTimeout'
     )
+    end()
+  })
+
+  it('that was cancelled while it started is waited for, not started again', async () => {
+    const state = { running: false, bootedAfter: 0 }
+    const controller = new AbortController()
+    let end = (): void => {}
+    const first: StartDevice['launch'] = (_file, _args, _env, onExit) => {
+      end = onExit
+      controller.abort()
+    }
+    await expect(
+      startDevice(phone, options(adb(state), { launch: first, signal: controller.signal }))
+    ).rejects.toThrow()
+    const second = vi.fn()
+    const pending = startDevice(phone, options(adb(state), { launch: second }))
+    setTimeout(() => (state.running = true), 20)
+    expect(await pending).toBe('ready')
+    expect(second).not.toHaveBeenCalled()
+    end()
+  })
+
+  it('that something else is starting is found after the second program ended', async () => {
+    const state = { running: false, bootedAfter: 0 }
+    const launch: StartDevice['launch'] = (_file, _args, _env, onExit) => {
+      onExit()
+      setTimeout(() => (state.running = true), 20)
+    }
+    expect(await startDevice(phone, options(adb(state), { launch, graceMs: 2000 }))).toBe('ready')
   })
 
   it('stops waiting when cancelled', async () => {
     const controller = new AbortController()
     const run = adb({ running: false, bootedAfter: 0 })
-    const launch = (): void => controller.abort()
+    const launch: StartDevice['launch'] = (_file, _args, _env, onExit) => {
+      controller.abort()
+      onExit()
+    }
     await expect(
       startDevice(phone, options(run, { launch, signal: controller.signal }))
     ).rejects.toThrow()

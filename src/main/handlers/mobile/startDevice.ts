@@ -14,28 +14,47 @@ export interface StartDevice {
   signal: AbortSignal
   onStep: (step: PrepareStep) => void
   bootMs?: number
+  /** How long to go on looking for an emulator after the program that starts it ended */
+  graceMs?: number
   pollMs?: number
   /** Starts the emulator program, which stays open; calls back when it ends */
   launch?: (file: string, args: string[], env: NodeJS.ProcessEnv, onExit: () => void) => void
 }
 
 const BOOT_MS = 5 * 60_000
+const GRACE_MS = 15_000
 
 const messageOf = (error: unknown): unknown => (error instanceof Error ? error.message : error)
 
+/** Whether a simulator runs or is starting, whoever started it */
+async function isBooting(udid: string, { run }: DeviceTools, signal: AbortSignal): Promise<boolean> {
+  const list = await run(systemProgram('xcrun'), ['simctl', 'list', 'devices', '--json'], { signal })
+  const { devices } = JSON.parse(list) as {
+    devices: Record<string, Array<{ udid?: string; state?: string }>>
+  }
+  const found = Object.values(devices)
+    .flat()
+    .find((simulator) => simulator.udid === udid)
+  return found?.state === 'Booting' || found?.state === 'Booted'
+}
+
 async function startSimulator(
   udid: string,
-  { tools: { run }, signal, onStep, bootMs = BOOT_MS }: StartDevice
+  { tools, signal, onStep, bootMs = BOOT_MS }: StartDevice
 ): Promise<DeviceStart> {
+  const { run } = tools
   const xcrun = systemProgram('xcrun')
   const booted = await run(xcrun, ['simctl', 'list', 'devices', 'booted', '--json'], { signal })
   if (!booted.includes(`"${udid}"`)) {
     onStep('startingDevice')
-    // Fails when it is just being started by someone else: bootstatus tells whether that works
-    await run(xcrun, ['simctl', 'boot', udid], { signal, timeoutMs: 60_000 }).catch((error) => {
+    try {
+      await run(xcrun, ['simctl', 'boot', udid], { signal, timeoutMs: 60_000 })
+    } catch (error) {
       signal.throwIfAborted()
       safeWarn('Starting the simulator failed:', messageOf(error))
-    })
+      // It fails too when someone else is just starting it; otherwise there is nothing to wait for
+      if (!(await isBooting(udid, tools, signal))) return 'deviceFailed'
+    }
     await run(systemProgram('open'), ['-a', 'Simulator', '--args', '-CurrentDeviceUDID', udid], {
       signal
     }).catch((error) => {
@@ -63,13 +82,25 @@ const launchEmulator: NonNullable<StartDevice['launch']> = (file, args, env, onE
   child.unref()
 }
 
+// The emulators this app started that haven't ended, by id. One that is only just starting isn't
+// in adb's list yet, and starting it again would only give a second program that ends at once.
+const launched = new Set<string>()
+
 /** The running emulators in `adb devices`; real phones have other names */
 export const emulatorSerials = (devices: string): string[] =>
   [...devices.matchAll(/^(emulator-\d+)\s/gm)].map((match) => match[1])
 
 async function startEmulator(
   avd: string,
-  { tools, signal, onStep, bootMs = BOOT_MS, pollMs = 2000, launch = launchEmulator }: StartDevice
+  {
+    tools,
+    signal,
+    onStep,
+    bootMs = BOOT_MS,
+    graceMs = GRACE_MS,
+    pollMs = 2000,
+    launch = launchEmulator
+  }: StartDevice
 ): Promise<DeviceStart> {
   const sdk = await findAndroidSdk(tools)
   if (!sdk?.adb || !sdk.emulator) return 'deviceFailed'
@@ -90,14 +121,17 @@ async function startEmulator(
     return null
   }
   let serial = await find()
-  let ended = false
-  if (!serial) {
+  // Set when the program ended: then only one that something else started can still appear
+  let giveUpAt = Infinity
+  if (!serial && !launched.has(avd)) {
     onStep('startingDevice')
+    launched.add(avd)
     // Closing it would otherwise save its whole memory, several GB, next to the emulator's files.
     // One saved before is still used, so only an emulator without one starts slower
     const args = ['-avd', avd, '-no-snapshot-save']
     launch(sdk.emulator, args, { ...tools.env, ANDROID_HOME: sdk.root }, () => {
-      ended = true
+      launched.delete(avd)
+      giveUpAt = Date.now() + graceMs
     })
   }
   onStep('waitingForDevice')
@@ -108,7 +142,7 @@ async function startEmulator(
       const booted = await adb('-s', serial, 'shell', 'getprop', 'sys.boot_completed')
       if (booted.trim() === '1') return 'ready'
     }
-    if (ended) return 'deviceFailed'
+    else if (Date.now() >= giveUpAt) return 'deviceFailed'
     await sleep(pollMs, undefined, { signal })
   }
   return 'deviceTimeout'
