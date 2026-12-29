@@ -2,6 +2,7 @@ import { webContents } from 'electron'
 import { appState } from '../appState'
 import { describeStepEnglish, englishText } from '../../../shared/describeStepEnglish'
 import { elementPhrase } from '../../../shared/describeStep'
+import { isContentCheck, mayShowFound } from '../../../shared/fieldSecrecy'
 import { isValidSecretName, secretNameOf, withSecretNames } from '../../../shared/secretSteps'
 import type { ElementTarget, Step } from '../../../shared/types/step'
 
@@ -275,18 +276,24 @@ function checkAssert(
 async function runAssert(
   wc: WebContents,
   step: Extract<Step, { kind: 'assert' }>,
-  timeoutMs: number
+  timeoutMs: number,
+  steps: Step[]
 ): Promise<string | null> {
   const isPage = step.check === 'titleEquals' || step.check === 'urlIncludes'
   const script = isPage || !step.element ? pageSnapshotJS : snapshotJS(step.element)
   // Assertions retry within the wait budget, like Selenium waits, so late-rendering UI passes
   const { ok, last, error } = await pollUntil(
-    async () => checkAssert(step, (await wc.executeJavaScript(script)) as ElementSnapshot),
+    async () => {
+      const snapshot = (await wc.executeJavaScript(script)) as ElementSnapshot
+      return { ...checkAssert(step, snapshot), found: snapshot.found }
+    },
     (r) => r.pass,
     timeoutMs
   )
   if (ok) return null
   if (!last) return withError('could not read the page', error)
+  if (isContentCheck(step) && last.found && !mayShowFound(step, steps, false))
+    return englishText('recorder.step.valueHidden', { expected: last.expected })
   return `expected ${last.expected}, got ${last.actual}`
 }
 
@@ -312,7 +319,12 @@ function runSecretType(
 }
 
 /** Returns an error message, or null on success, or 'skipped' for steps replay doesn't run. */
-async function runStep(wc: WebContents, step: Step, timeoutMs: number): Promise<string | null> {
+async function runStep(
+  wc: WebContents,
+  step: Step,
+  timeoutMs: number,
+  steps: Step[]
+): Promise<string | null> {
   switch (step.kind) {
     case 'navigate':
       await navigate(wc, step.url, timeoutMs)
@@ -329,7 +341,7 @@ async function runStep(wc: WebContents, step: Step, timeoutMs: number): Promise<
     case 'wait':
       return runWait(wc, step, timeoutMs)
     case 'assert':
-      return runAssert(wc, step, timeoutMs)
+      return runAssert(wc, step, timeoutMs, steps)
     default:
       // custom steps hold Ruby we can't run here, and switchFrame would need cross-frame
       // scripting, which is out of scope: both are skipped and reported
@@ -378,7 +390,7 @@ async function replayInWebview(
 
       let outcome: string | null
       try {
-        outcome = await runStep(wc, step, timeoutMs)
+        outcome = await runStep(wc, step, timeoutMs, steps)
       } catch (e: unknown) {
         return fail(e instanceof Error ? e.message : String(e))
       }

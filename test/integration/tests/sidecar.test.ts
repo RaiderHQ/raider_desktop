@@ -244,6 +244,28 @@ describe('sidecar store', () => {
   })
 })
 
+it('keeps the note that a field is no password, and drops a bad one alone', async () => {
+  const step = (plainField: unknown): Sidecar['steps'][number] =>
+    ({
+      id: 's1',
+      kind: 'assert',
+      check: 'valueEquals',
+      element: { strategy: 'id', value: 'name' },
+      expected: 'Ada',
+      plainField
+    }) as Sidecar['steps'][number]
+  for (const [stored, kept] of [
+    ['["id","name",null]', '["id","name",null]'],
+    [false, undefined],
+    [true, undefined],
+    [{ a: 1 }, undefined]
+  ]) {
+    await writeSidecar(project, sidecar('spec/a_spec.rb', { steps: [step(stored)] }))
+    const steps = (await readSidecar(project, 'spec/a_spec.rb'))!.steps
+    expect(steps).toEqual([step(kept)])
+  }
+})
+
 describe('sidecar tags', () => {
   it('round-trips tags', async () => {
     const s = sidecar('spec/a_spec.rb', { tags: ['api', 'smoke'] })

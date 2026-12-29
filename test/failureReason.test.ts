@@ -6,6 +6,7 @@ import {
   openingReason,
   type FailureReason
 } from '@shared/failureReason'
+import { fieldNote } from '@shared/fieldSecrecy'
 import { elementName } from '@shared/describeStep'
 import type { InnerLocator, Step } from '@shared/types/step'
 import en from '../src/renderer/src/assets/translations/en.json'
@@ -25,6 +26,7 @@ const assertText: Step = {
 }
 const nav: Step = { id: 'n', kind: 'navigate', url: 'https://shop.test' }
 
+const save = { strategy: 'css' as const, value: '#save' }
 const el = (s: Step): string => elementName('element' in s ? s.element : undefined)
 const reason = (exceptionClass: string | undefined, message: string, step: Step) =>
   failureReason({ exceptionClass, message }, step, el(step))
@@ -222,7 +224,7 @@ describe('the messages of ruby_raider 4.3.0', () => {
       element: field,
       expected: 'x'
     }
-    const plain: Step = { ...check, plainField: true }
+    const plain: Step = { ...check, plainField: fieldNote(field) }
     const typed: Step = { id: 't', kind: 'type', element: field, text: '', secret: true }
     const found = seen('have value "x"', ' "hunter2"')
     const old = 'expected: "x"\n     got: "hunter2"\n'
@@ -235,8 +237,10 @@ describe('the messages of ruby_raider 4.3.0', () => {
       expect(why(message, plain).actualValue).toBe('hunter2')
       // The test types a password there, whatever the check says
       expect(why(message, plain, [typed, plain])).toEqual(hidden)
-      const inSelector = { ...plain, element: { ...field, value: 'input[type="password"]' } }
-      expect(why(message, inSelector as Step)).toEqual(hidden)
+      const element = { ...field, value: 'input[type="password"]' }
+      expect(why(message, { ...plain, element, plainField: fieldNote(element) } as Step)).toEqual(
+        hidden
+      )
     })
 
     it('knows the field by its locator too, and hides a text check of it', () => {
@@ -253,10 +257,27 @@ describe('the messages of ruby_raider 4.3.0', () => {
       expect(why(seen('have text "x"', ' "hunter2"'), text).actualValue).toBe('hunter2')
     })
 
+    it('believes the note only for the way the field was found then', () => {
+      const locator = { by: 'label', text: 'Name' } as const
+      const element = { ...field, locator: { ...locator } }
+      const step = { ...check, element, plainField: fieldNote(element) } as Step
+      // As it comes back from the file
+      expect(why(found, JSON.parse(JSON.stringify(step)) as Step).actualValue).toBe('hunter2')
+      for (const other of [
+        { ...element, value: '#other' },
+        { ...element, locator: { ...locator, text: 'Password' } },
+        field
+      ]) {
+        expect(why(found, { ...step, element: other } as Step)).toEqual(hidden)
+      }
+      expect(why(found, { ...step, plainField: true } as unknown as Step)).toEqual(hidden)
+    })
+
     it('says nothing of the value in a test written in code', () => {
       const code = (message: string): FailureReason | null =>
         codeFailureReason({ exceptionClass: NOT_MET, message }, false)
-      expect(code(found)).toEqual(hidden)
+      // The raw message is on show there
+      expect(code(found)).toEqual({ key: `${R}codeValue`, params: { expected: '"x"' } })
       expect(code(old)).toBeNull()
       expect(code('expected "hunter2" to include "x"')).toBeNull()
     })
@@ -267,9 +288,15 @@ describe('the messages of ruby_raider 4.3.0', () => {
       for (const message of [found, old]) {
         expect(may(message, check, [typed, check])).toBe(true)
         expect(may(message, null, [typed, check])).toBe(true)
+        // Never on show when the reason says that Raider keeps it back
+        expect(may(message, check, [check])).toBe(true)
+        // The check may be gone, or about another field now
+        expect(may(message, null, [typed])).toBe(true)
         expect(may(message, plain, [plain])).toBe(false)
-        expect(may(message, null, [plain])).toBe(false)
       }
+      expect(may(found, null, [plain])).toBe(true)
+      expect(may(old, null, [plain])).toBe(false)
+      expect(may(seen('have value "x"', ' ""'), check, [check])).toBe(false)
       expect(may(seen('have value "x"', ': not found'), check, [typed, check])).toBe(false)
       expect(may(seen('have text "a"', ' "b"'), null, [typed, check])).toBe(false)
       expect(may('sent hunter2', typed, [typed], 'RuntimeError')).toBe(true)
@@ -280,7 +307,7 @@ describe('the messages of ruby_raider 4.3.0', () => {
   it.each(['exact text', 'text', 'value', 'title', 'url'])(
     'gives no reason when the %s should have been another',
     (what) => {
-      const step: Step = { ...assertText, plainField: true } as Step
+      const step: Step = { ...assertText, plainField: fieldNote(save) } as Step
       for (const last of [' "Error"', ' ""', ': not found']) {
         const message = `expected the block not to have ${what} "Error", last seen${last} after 10.0s`
         expect(reason(NOT_MET, message, step)).toEqual({
@@ -297,7 +324,7 @@ describe('the messages of ruby_raider 4.3.0', () => {
     ['have value "a"', ' "b"', 'b'],
     ['have title "a"', ' "b"', 'b']
   ])('reads the value of %s', (what, last, actualValue) => {
-    const step = { ...assertText, plainField: true } as Step
+    const step = { ...assertText, plainField: fieldNote(save) } as Step
     expect(reason(NOT_MET, seen(what, last), step).actualValue).toBe(actualValue)
   })
 
@@ -423,6 +450,7 @@ describe('en.json failedStep.reason', () => {
       'openNoAnswer',
       'openUnreachable',
       'valueHidden',
+      'codeValue',
       'didNotOpen',
       'codeNotFound',
       'phoneTimeout'

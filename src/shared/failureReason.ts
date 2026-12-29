@@ -1,5 +1,5 @@
 import { rowPhrase, THIS_ELEMENT } from './describeStep'
-import { isAboutSecret, isContentCheck, mayShowFound } from './fieldSecrecy'
+import { isAboutSecret, mayShowFound } from './fieldSecrecy'
 import { isSecretStep, isValidSecretName } from './secretSteps'
 import type { Step } from './types/step'
 
@@ -222,7 +222,9 @@ export function codeFailureReason(
     if (lastSeenReason(message) === 'notFound') return reason('codeNotFound')
     const shown = shownIn(message)
     // `expected: "a" got: "b"` doesn't say whether "b" was in a password field
-    return shown && expectation(message, mobile, (isValue) => !isValue)
+    const why = shown && expectation(message, mobile, (isValue) => !isValue)
+    // Its raw message is on show, so this can't say that Raider keeps it back
+    return why?.key === `${R}valueHidden` ? reason('codeValue', why.params) : why
   }
   if (mobile && exceptionClass.includes('SessionNotCreated')) {
     return openingReason({ exceptionClass, message })
@@ -237,7 +239,7 @@ const SAFE_CLASS =
 
 /**
  * Whether the raw message may hold what is in a password field. `step` is the one that failed,
- * null when that isn't known: then any check of the test on such a field could be it.
+ * null when that isn't known: the steps may have changed since, so no note about a field counts.
  */
 export function mayHoldSecret(
   { exceptionClass = '', message: full }: Failure,
@@ -246,11 +248,16 @@ export function mayHoldSecret(
 ): boolean {
   const message = full.replace(STILL_FAILING, '')
   if (SAFE_CLASS.test(exceptionClass) || lastSeenReason(message)) return false
-  if (step) return isAboutSecret(step, steps) && (isSecretStep(step) || isContentCheck(step))
   const shown = shownIn(message)
-  if (shown && !shown.isValue) return false
+  if (shown?.actual === 'nil' || shown?.actual === '""') return false
+  if (step) {
+    const isCheck = step.kind === 'assert' || step.kind === 'wait'
+    return isSecretStep(step) || (isCheck && !mayShowFound(step, steps, !!shown?.isValue))
+  }
+  if (shown) return shown.isValue
+  // `expected: "a" got: "b"` doesn't say what it is about
   return (
     exceptionClass.includes('ExpectationNotMetError') &&
-    steps.some((each) => isContentCheck(each) && isAboutSecret(each, steps))
+    steps.some((each) => isAboutSecret(each, steps))
   )
 }

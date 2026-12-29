@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import { fieldNote } from '@shared/fieldSecrecy'
 import type { ReactNode } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
@@ -997,8 +998,8 @@ describe('useTestRecording', () => {
 
     it.each([
       [false, true],
-      [undefined, undefined]
-    ])('a value check knows whether its new field is a password (%s)', async (secret, plainField) => {
+      [undefined, false]
+    ])('a value check knows whether its new field is a password (%s)', async (secret, noted) => {
       const rec = await mount()
       api.saveRecording.mockClear()
       const check = {
@@ -1007,7 +1008,7 @@ describe('useTestRecording', () => {
         check: 'valueEquals',
         expected: 'x',
         // About the field it had before
-        plainField: true
+        plainField: fieldNote(E)
       } as Test['steps'][number]
       const { outcome } = await pickUpTo(rec, 2, check)
       await act(async () => {
@@ -1016,7 +1017,9 @@ describe('useTestRecording', () => {
       })
       const saved = api.saveRecording.mock.calls[0][1] as Test
       expect(saved.steps[2]).toMatchObject({ element: E })
-      expect((saved.steps[2] as { plainField?: true }).plainField).toBe(plainField)
+      expect((saved.steps[2] as { plainField?: string }).plainField).toBe(
+        noted ? fieldNote(E) : undefined
+      )
     })
 
     it('a check of what a field holds never moves to a password field', async () => {

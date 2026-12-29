@@ -15,7 +15,7 @@ import { testKeyOf, toRouteParam } from '@foundation/testKey'
 import type { TestKey } from '@foundation/testKey'
 import { activeProjectPath } from '@foundation/activeProject'
 import type { Test } from '@foundation/Types/test'
-import { isContentCheck } from '@shared/fieldSecrecy'
+import { fieldNote, isContentCheck } from '@shared/fieldSecrecy'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 import type { PickResult } from '@shared/types/pick'
 import type { Step } from '@shared/types/step'
@@ -806,7 +806,9 @@ export function useTestRecording(): TestRecording {
         if (next.kind === 'assert') {
           // It was about the field before
           delete next.plainField
-          if (next.check === 'valueEquals' && secret === false) next.plainField = true
+          if (next.check === 'valueEquals' && secret === false) {
+            next.plainField = fieldNote(element)
+          }
         }
         // An element found by a text can't be checked for another one
         return plain &&

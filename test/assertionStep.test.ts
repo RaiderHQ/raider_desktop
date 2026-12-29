@@ -1,3 +1,4 @@
+import { fieldNote } from '@shared/fieldSecrecy'
 import {
   buildAssertionStep,
   pendingAssertionStep,
@@ -58,8 +59,9 @@ describe('buildAssertionStep', () => {
 
 describe('pendingAssertionStep', () => {
   it('keeps the note that a field is no password', () => {
-    const info = { pendingAssertion: 'valueEquals', text: 'a', plainField: true } as const
-    expect(pendingAssertionStep(info, 'a')).toMatchObject({ plainField: true })
+    const element = { strategy: 'css', value: '#a' } as const
+    const info = { pendingAssertion: 'valueEquals', element, text: 'a', plainField: true } as const
+    expect(pendingAssertionStep(info, 'a')).toMatchObject({ plainField: fieldNote(element) })
     expect(pendingAssertionStep({ ...info, plainField: undefined }, 'a')).not.toHaveProperty(
       'plainField'
     )

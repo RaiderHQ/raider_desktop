@@ -85,8 +85,8 @@ export type Step =
       check: AssertKind
       element?: ElementTarget
       expected?: string
-      /** For a value check: the recorder saw that the field is no password */
-      plainField?: true
+      /** For a value check whose field the recorder saw is no password: `fieldNote` of the element */
+      plainField?: string
     }
   | { id: string; kind: 'switchFrame'; element?: ElementTarget }
   | { id: string; kind: 'custom'; code: string }
@@ -262,7 +262,6 @@ export function isStep(value: unknown): value is Step {
       const check = value.check as AssertKind
       if (!isOptionalElement(value.element)) return false
       if (value.expected !== undefined && !isStr(value.expected)) return false
-      if (value.plainField !== undefined && value.plainField !== true) return false
       if (NEEDS_ELEMENT.includes(check) && value.element === undefined) return false
       if (NEEDS_EXPECTED.includes(check) && value.expected === undefined) return false
       return true
