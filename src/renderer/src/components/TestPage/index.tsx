@@ -777,7 +777,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
           {isOutputVisible && hasLegacyOutput && (
             <div className="h-48" data-testid="last-run">
               <StyledPanel>
-                <OutputPanel output={runOutput} />
+                <OutputPanel output={runOutput} steps={test?.steps} />
               </StyledPanel>
             </div>
           )}

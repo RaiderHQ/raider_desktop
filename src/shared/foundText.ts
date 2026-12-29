@@ -7,6 +7,7 @@ declare const shown: unique symbol
 
 export interface FoundText {
   readonly [found]: true
+  readonly length: number
 }
 
 export type ShownText = string & { readonly [shown]: true }

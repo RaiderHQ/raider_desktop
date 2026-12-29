@@ -275,3 +275,19 @@ function mayHoldSecret(failure: Failure, { step, steps, ...test }: FailedAt): bo
 /** The raw message of a failure, wherever it is shown; null when it could hold a password */
 export const shownMessage = (failure: Failure, at: FailedAt): ShownText | null =>
   mayHoldSecret(failure, at) ? null : mayBeShown(readFound(failure.message))
+
+const SEEN_VALUE = new RegExp(`(to have value ${QUOTED}, last seen )${QUOTED}`, 'g')
+const GOT = /^([ \t]*got: ).+$/gm
+const INCLUDED = new RegExp(`(expected )${QUOTED}(?= to include )`, 'g')
+
+/**
+ * What a run printed, with `hidden` for each value that could be a password. `steps` are those of
+ * its tests, as far as Raider knows them.
+ */
+export function shownLog(log: FoundText, steps: Step[], hidden: string): ShownText {
+  const inPlace = (_match: string, before: string): string => before + hidden
+  const text = readFound(log).replace(SEEN_VALUE, inPlace)
+  // Such a line doesn't say what it is about
+  const typesPassword = steps.some((step) => isAboutSecret(step, steps))
+  return mayBeShown(typesPassword ? text.replace(GOT, inPlace).replace(INCLUDED, inPlace) : text)
+}

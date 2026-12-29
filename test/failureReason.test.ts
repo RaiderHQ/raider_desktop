@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   codeFailureReason,
   failureReason,
+  shownLog,
   shownMessage,
   openingReason,
   type FailureReason
@@ -484,5 +485,45 @@ describe('an element found by its row', () => {
     expect(
       reason('Selenium::WebDriver::Error::StaleElementReferenceError', 'x', inRow(null))
     ).toEqual({ key: `${R}stale`, params: { element: 'The row with "Ada"' } })
+  })
+})
+
+describe('shownLog', () => {
+  const typed: Step = {
+    id: 't',
+    kind: 'type',
+    element: { strategy: 'css', value: '#password' },
+    text: '',
+    secret: true
+  }
+  const log = [
+    'Failures:',
+    '  expected the block to have value "x", last seen "hun\\"ter2" after 1.0s',
+    '  expected the block to have text "x", last seen "Hello" after 1.0s',
+    '  expected: "x"',
+    '       got: "hunter2"',
+    '  expected "hunter2" to include "x"'
+  ].join('\n')
+
+  it('has no value of a field, and keeps the rest', () => {
+    const shown = shownLog(log, [], '(hidden)')
+    expect(shown).toBe(log.replace('"hun\\"ter2"', '(hidden)'))
+  })
+
+  it('has no other value either when a test types a password', () => {
+    const shown = shownLog(log, [typed], '(hidden)')
+    expect(shown).not.toContain('hun')
+    expect(shown).toContain('"Hello"')
+    expect(shown).toContain('got: (hidden)')
+    expect(shown).toContain('expected (hidden) to include "x"')
+  })
+
+  it('takes no longer for output made to be slow', () => {
+    const started = Date.now()
+    shownLog('to have value "'.repeat(50_000), [typed], 'x')
+    shownLog(' '.repeat(100_000), [typed], 'x')
+    shownLog('\n'.repeat(200_000), [typed], 'x')
+    shownLog('expected "'.repeat(50_000), [typed], 'x')
+    expect(Date.now() - started).toBeLessThan(1500)
   })
 })

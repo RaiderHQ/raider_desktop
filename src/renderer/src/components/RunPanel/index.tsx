@@ -5,9 +5,10 @@ import { panelRoute, useRunStore } from '@foundation/Stores/runStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { useRecordedTests } from '../../hooks/useTestsList'
 import { loadRaiderResults } from '@foundation/raiderResults'
-import { fixInTestRoute, recordedTestForFile } from '@foundation/recordedTestForFile'
+import { fixInTestRoute, recordedTestForFile, stepsForFile } from '@foundation/recordedTestForFile'
 import { failedStepLine, resolveFailedStep } from '../../hooks/useFailedStep'
-import { codeFailureReason } from '@shared/failureReason'
+import type { Step } from '@shared/types/step'
+import { codeFailureReason, shownLog } from '@shared/failureReason'
 import MobileNotReady from '@components/MobileNotReady'
 import MobilePreparing from '@components/MobilePreparing'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
@@ -16,6 +17,7 @@ import Tooltip from '@components/Tooltip'
 import Icon from '@components/Icon'
 import {
   errorReason,
+  runOutput,
   progress,
   type RunTestView,
   type RunView,
@@ -225,6 +227,12 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
     return filter
   }
 
+  // They tell whether what was printed could be a password
+  const knownSteps = (): Step[] =>
+    [...new Set(Object.values(run.tests).map(({ file }) => file))].flatMap((file) =>
+      stepsForFile(recordedTests, file)
+    )
+
   const row = (test: RunTestView): React.ReactElement => {
     const stepLine = stepLines.get(test.id)
     const recorded = stepLine ? recordedTestForFile(recordedTests, test.file) : undefined
@@ -382,7 +390,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
       {/* Why a run could not run stays in view even when minimised */}
       {reason && (
         <p data-testid="run-error-reason" className="px-3 py-2 text-xs text-neutral-dk">
-          {reason}
+          {shownLog(reason, knownSteps(), t('run.hiddenValue'))}
         </p>
       )}
 
@@ -443,9 +451,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
             {/* Joining megabytes of output on every event is costly, so only while it's on show */}
             {detailsOpen && (
               <pre className="mt-2 p-2 rounded bg-black text-white text-xs overflow-auto whitespace-pre-wrap">
-                {run.output
-                  .map((o) => (o.worker !== undefined ? `[w${o.worker}] ${o.chunk}` : o.chunk))
-                  .join('')}
+                {shownLog(runOutput(run), knownSteps(), t('run.hiddenValue'))}
               </pre>
             )}
           </details>

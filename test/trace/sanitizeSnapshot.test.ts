@@ -187,9 +187,11 @@ describe('sanitizeSnapshot', () => {
       <input id="p2" type="PASSWORD" value="s3cret">
       <input id="p3" autocomplete="current-password" value="s3cret">
       <input id="p4" autocomplete="new-password" value="s3cret">
+      <input id="p5" name="user[password]" type="text" value="s3cret">
+      <input id="p6" aria-label="Your password" value="s3cret">
       <input id="ok" value="ok">`)
     const doc = expectClean(out)
-    for (const id of ['p1', 'p2', 'p3', 'p4'])
+    for (const id of ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'])
       expect(doc.getElementById(id)?.hasAttribute('value')).toBe(false)
     expect(doc.getElementById('ok')?.getAttribute('value')).toBe('ok')
     expect(out).not.toContain('s3cret')

@@ -1226,6 +1226,7 @@
     "otherProject": "A run is in progress in {{project}}.",
     "technicalDetails": "Technical details",
     "trimmed": "The start of this output was trimmed.",
+    "hiddenValue": "(hidden, because it could be a password)",
     "state": {
       "queued": "Queued",
       "started": "Running",

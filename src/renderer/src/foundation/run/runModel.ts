@@ -1,3 +1,4 @@
+import { foundText, type FoundText } from '@shared/foundText'
 import type {
   ActiveRun,
   ExampleStatus,
@@ -36,7 +37,7 @@ export interface RunView {
   tests: Record<string, RunTestView>
   /** First-seen id order */
   order: string[]
-  output: { stream: 'stdout' | 'stderr'; chunk: string; worker?: number }[]
+  output: { stream: 'stdout' | 'stderr'; chunk: FoundText; worker?: number }[]
   /** Total chars held in output */
   outputSize: number
   /** True once the oldest output was dropped to stay under OUTPUT_CAP */
@@ -97,7 +98,7 @@ export function reduceRun(
     case 'run:output': {
       const output = view.output.concat({
         stream: event.stream,
-        chunk: event.chunk,
+        chunk: foundText(event.chunk),
         ...(event.worker !== undefined ? { worker: event.worker } : {})
       })
       let outputSize = view.outputSize + event.chunk.length
@@ -165,20 +166,26 @@ export function viewFromActiveRun(active: ActiveRun): RunView | null {
 
 const REASON_MAX = 200
 
-const firstLine = (view: RunView, stream: 'stdout' | 'stderr'): string | null => {
+const firstLine = (view: RunView, stream: 'stdout' | 'stderr'): FoundText | null => {
   // Join first: a line can be split across chunks
   const text = view.output
     .filter((o) => o.stream === stream)
     .map((o) => o.chunk)
     .join('')
   const line = text.split(/\r?\n/).find((l) => l.trim() !== '')
-  return line === undefined ? null : line.trim().slice(0, REASON_MAX)
+  return line === undefined ? null : foundText(line.trim().slice(0, REASON_MAX))
 }
 
 /** Why a run couldn't run: the first non-blank stderr line, else the first stdout one. */
-export function errorReason(view: RunView): string | null {
+export function errorReason(view: RunView): FoundText | null {
   return firstLine(view, 'stderr') ?? firstLine(view, 'stdout')
 }
+
+/** All that the run printed, with the worker of each piece */
+export const runOutput = ({ output }: RunView): FoundText =>
+  foundText(
+    output.map((o) => (o.worker !== undefined ? `[w${o.worker}] ${o.chunk}` : o.chunk)).join('')
+  )
 
 export function progress(view: RunView): { done: number; total: number } {
   const done = Object.values(view.tests).filter((t) => isTerminal(t.state)).length
