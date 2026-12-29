@@ -61,6 +61,10 @@ export type MobileHint =
   | 'buttonInMiddle'
   | 'webView'
   | 'keyboard'
+  /** An iPhone leaves its keyboard out of pictures while a password is typed */
+  | 'keyboardHidden'
+  /** Chosen for a step, but it is no part of the app */
+  | 'keyboardPick'
   | 'noText'
   | 'notScrollable'
   /** Android's keyboard can't be closed, and the swipe would go across it */

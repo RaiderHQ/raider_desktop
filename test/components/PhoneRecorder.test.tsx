@@ -217,6 +217,15 @@ describe('PhoneRecorder', () => {
     expect(onRecordAgain).toHaveBeenCalled()
   })
 
+  it.each([
+    ['another element for a step', { recordingTarget: { kind: 'pick', testId: 't', stepId: 's' } }],
+    ['something to check', { assertPicking: true }]
+  ])('does not speak of taps while it is for choosing %s', (_what, state) => {
+    useRecorderStore.setState(state as object)
+    render(<PhoneRecorder {...props} />)
+    expect(screen.getByRole('status')).toHaveTextContent('phoneRecorder.hint.pick')
+  })
+
   it('says nothing of the last recording once it records again', async () => {
     actOnPhone.mockImplementation(async () => {
       useMobileStore.setState({ screen: null })

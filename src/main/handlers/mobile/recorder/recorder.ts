@@ -13,6 +13,7 @@ import type {
 } from '../../../../shared/types/mobileScreen'
 import { elementAt } from '../../../../shared/types/mobileScreen'
 import { containerQuery, scrollQuery } from '../../../../shared/mobileLocators'
+import { isSecretStep } from '../../../../shared/secretSteps'
 import { KnownSecrets, signsOf } from '../../../../shared/fieldSecrecy'
 import { foundText } from '../../../../shared/foundText'
 import type { AssertionMessage } from '../../../../shared/types/pendingAssertion'
@@ -39,6 +40,7 @@ import { replayOnPhone, type ReplayResult } from './replay'
 import {
   ancestors,
   controlOf,
+  isOnKeyboard,
   partOfCard,
   tapsAnother,
   type ScreenTree,
@@ -67,6 +69,8 @@ interface Recording {
   busy: boolean
   field: { target: ElementTarget; secret: boolean; signs: string[] } | null
   known: KnownSecrets
+  /** The last field that was used is one for a password, so an open keyboard is for that */
+  typesSecret: boolean
   pick: PhonePick | null
   /** False when only the picture could be read: the tree is empty then */
   readable: boolean
@@ -254,6 +258,7 @@ export async function startPhoneRecording(
       busy: false,
       field: null,
       known: new KnownSecrets(),
+      typesSecret: false,
       pick: null,
       readable: true,
       turned: false,
@@ -427,10 +432,21 @@ const SUBMIT_KEYS = [
   'continue'
 ]
 const isTypingKey = ({ key, tag, accessibilityId }: TreeNode): boolean =>
-  key && !(tag.endsWith('Button') && SUBMIT_KEYS.includes(accessibilityId.trim().toLowerCase()))
+  !(
+    key &&
+    tag.endsWith('Button') &&
+    SUBMIT_KEYS.includes(accessibilityId.trim().toLowerCase())
+  )
 
 const isInWebView = (node: TreeNode): boolean =>
   node.webView || [...ancestors(node)].some(({ webView }) => webView)
+
+/** Whether a keyboard is open that the picture doesn't show: only its tree has it */
+const hidesKeyboard = ({ tree, typesSecret }: Recording): boolean =>
+  tree.os === 'ios' &&
+  typesSecret &&
+  tree.nodes.some(({ secret, visible }) => secret && visible) &&
+  tree.nodes.some(({ keyboard, visible }) => keyboard && visible)
 
 async function tap(recording: Recording, x: number, y: number): Promise<MobileActionResult> {
   const { phone, tree, pick } = recording
@@ -438,11 +454,17 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const clicked = elementAt(tree.nodes, x, y, purpose)
   const control = clicked && purpose === 'check' ? controlOf(tree, clicked) : null
   const forState = pick === 'repickEnabled'
+  if (isOnKeyboard(tree, x, y)) {
+    if (pick) return { hint: 'keyboardPick' }
+    // Keys come and go with the phone's keyboard, and would be the letters of a password. What is
+    // behind it can't be tapped
+    if (!clicked || isTypingKey(clicked)) {
+      return { hint: hidesKeyboard(recording) ? 'keyboardHidden' : 'keyboard' }
+    }
+  }
   let node = forState ? control : clicked
   if (!node) return { hint: purpose === 'check' && !forState ? 'noText' : 'nothingHere' }
   if (isInWebView(node)) return { hint: 'webView' }
-  // Keys come and go with the phone's keyboard, and would be the letters of a password
-  if (isTypingKey(node)) return { hint: 'keyboard' }
   if (!pick && tapsAnother(tree, node)) {
     const isCard = phone.os === 'android' && node.tappable
     const part = isCard ? partOfCard(tree, node, x, y) : null
@@ -569,6 +591,7 @@ async function useField(
   const { phone, field } = recording
   if (!field) return { hint: 'changed' }
   const { target: element, secret, signs } = field
+  recording.typesSecret = secret
   const id = randomUUID()
   if (action.kind === 'tapField') {
     await phone.tap(await phone.find(element))
@@ -588,7 +611,7 @@ async function useField(
     )
   }
   await readScreen(recording)
-  return {}
+  return hidesKeyboard(recording) ? { hint: 'keyboardHidden' } : {}
 }
 
 function perform(recording: Recording, action: MobileAction): Promise<MobileActionResult> {
@@ -686,6 +709,8 @@ export async function replayStepsOnPhone(steps: unknown): Promise<ReplayResult> 
   recording.replay = new AbortController()
   const { signal } = recording.replay
   recording.known.addSteps(steps, process.env)
+  const lastTyped = steps.filter(({ kind }) => kind === 'type').at(-1)
+  recording.typesSecret = !!lastTyped && isSecretStep(lastTyped)
   try {
     const result = await replayOnPhone(recording.phone.until(signal), steps, {
       timeoutMs: appState.recorderSettings.explicitWait * 1000,

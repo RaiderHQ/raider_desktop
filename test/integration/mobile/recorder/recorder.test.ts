@@ -464,6 +464,58 @@ describe("the phone's keyboard", () => {
   })
 })
 
+describe("the phone's keyboard, when something else was meant", () => {
+  const typed = fixture('ios-login-typed')
+  // The bar with "Passwords", a letter, a gap at the edge, and Return
+  const PLACES: [number, number][] = [
+    [200, 550],
+    [60, 600],
+    [5, 660],
+    [348, 776]
+  ]
+  const start = async (): Promise<void> => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.show(typed)
+    await act({ kind: 'refresh' })
+  }
+
+  it.each(['repick', 'repickCheck', 'repickEnabled', 'assert'] as const)(
+    'is never chosen (%s)',
+    async (pick) => {
+      await start()
+      setPhonePick(pick)
+      for (const [x, y] of PLACES) expect(await tapAt(x, y)).toEqual({ hint: 'keyboardPick' })
+      expect(sent('recorder-picked')).toEqual([])
+      expect(mocks.menu).toEqual([])
+      // It goes on until something is
+      await tapAt(200, 280)
+      expect(sent('recorder-picked')).toHaveLength(1)
+    }
+  )
+
+  it('is not tapped for its suggestions', async () => {
+    await start()
+    for (const [x, y] of PLACES.slice(0, 3)) {
+      expect(await tapAt(x, y)).toEqual({ hint: 'keyboard' })
+    }
+    expect(steps()).toEqual([])
+  })
+
+  it('is said to be there when an iPhone leaves it out of the picture', async () => {
+    await start()
+    expect((await tapAt(200, 360)).field).toMatchObject({ secret: true })
+    expect(await act({ kind: 'type', text: 'x' })).toEqual({ hint: 'keyboardHidden' })
+    expect(await tapAt(200, 550)).toEqual({ hint: 'keyboardHidden' })
+    // Its return key closes it
+    expect(await tapAt(348, 776)).toEqual({})
+    // Another field's keyboard is in the picture
+    await tapAt(200, 280)
+    expect(await act({ kind: 'type', text: 'x' })).toEqual({})
+    expect(await tapAt(200, 550)).toEqual({ hint: 'keyboard' })
+  })
+})
+
 describe('a screen that is hard to read', () => {
   it('keeps the recording, shows the picture, and says so', async () => {
     await open('ios')
@@ -590,7 +642,6 @@ describe('a tap where nothing takes one', () => {
     ['ios', 'ios-login', 'below the form', 200, 740],
     ['ios', 'ios-login', 'beside the credentials', 30, 512],
     ['ios', 'ios-login', 'below the tabs', 100, 865],
-    ['ios', 'ios-login-typed', 'beside the keys', 11, 665],
     ['android', 'and-login', 'below the form', 20, 2000],
     ['android', 'and-login', 'beside the credentials', 80, 1360],
     ['android', 'and-login', 'below the tabs', 300, 2380],

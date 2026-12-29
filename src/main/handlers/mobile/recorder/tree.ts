@@ -23,6 +23,8 @@ export interface TreeNode extends ScreenElement {
   webView: boolean
   /** A key of the keyboard on the screen, which iOS has in its tree */
   key: boolean
+  /** Any part of that keyboard, also the bar with suggestions. An app's own bar on it is none. */
+  keyboard: boolean
 }
 
 export interface ScreenTree {
@@ -40,9 +42,14 @@ const IOS_BEHIND = ['Application', 'Window']
 // These lie on top of the content's edge and nobody means them
 const IOS_SCROLL_BAR = /^(?:Vertical|Horizontal) scroll bar/
 
+const IOS_SUGGESTIONS = 'SystemInputAssistantView'
+
 const isTrue = (value: string | undefined): boolean => value === 'true'
 
-type Shape = Omit<TreeNode, 'parent' | 'children' | 'tag' | 'attributes' | 'hasText' | 'rect'>
+type Shape = Omit<
+  TreeNode,
+  'parent' | 'children' | 'tag' | 'attributes' | 'hasText' | 'rect' | 'keyboard'
+>
 
 function iosShape(tag: string, a: Record<string, string>): Shape {
   const type = tag.replace(/^XCUIElementType/, '')
@@ -116,7 +123,13 @@ export function readTree(xml: string, os: MobileOs): ScreenTree {
       attributes: source.attributes,
       rect,
       visible: own.visible && rect.width > 0 && rect.height > 0,
-      hasText: own.text !== '' || own.field
+      hasText: own.text !== '' || own.field,
+      keyboard:
+        own.key ||
+        (os === 'ios' &&
+          (parent?.keyboard ||
+            source.tag === 'XCUIElementTypeKeyboard' ||
+            own.accessibilityId === IOS_SUGGESTIONS))
     }
     parent?.children.push(node)
     nodes.push(node)
@@ -135,6 +148,15 @@ export function readTree(xml: string, os: MobileOs): ScreenTree {
 export function* ancestors(node: TreeNode): Generator<TreeNode> {
   for (let at = node.parent; at; at = at.parent) yield at
 }
+
+/** Whether the phone's keyboard is at this point */
+export const isOnKeyboard = ({ nodes }: ScreenTree, x: number, y: number): boolean =>
+  elementAt(
+    nodes.filter(({ keyboard }) => keyboard),
+    x,
+    y,
+    'tap'
+  ) !== null
 
 /** On an iPhone words and pictures count as tappable, but leave a tap to what they are in */
 const isOnlyShown = ({ tag, attributes }: TreeNode): boolean =>
