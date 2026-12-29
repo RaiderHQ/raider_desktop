@@ -99,7 +99,9 @@ describe('a file that names another device', () => {
     expect(screen.queryByTestId('device-ios-other')).not.toBeInTheDocument()
   })
 
-  it('is not told otherwise, nor for another project', async () => {
+  it('is not told from what is known about another project', async () => {
+    // The answer about this one is still on its way
+    api.checkMobileReady.mockReturnValue(new Promise(() => {}))
     useMobileStore.setState({
       readiness: { projectPath: '/other', checks: [], otherDevice: true }
     })
