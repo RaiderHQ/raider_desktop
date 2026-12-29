@@ -1,0 +1,194 @@
+// Finds a way to ask for an element that finds exactly that one: by its ids, its words, or else
+// its place on the screen. Each is checked against the tree first and then on the phone itself,
+// since the test asks the phone.
+
+import type { MobileOs } from '@shared/types/mobile'
+import type { Rect } from '../../../../shared/types/mobileScreen'
+import type { ElementTarget, Locator } from '../../../../shared/types/step'
+import { mobileQuery, type MobileQuery } from '../../../../shared/mobileLocators'
+import { xpathLiteral } from '../../../../shared/locatorSelectors'
+import { ancestors, type ScreenTree, type TreeNode } from './tree'
+
+const MAX_WORDS = 200
+const MAX_NAME = 80
+const MAX_MATCHES = 6
+
+/** Ids that change between two starts or builds of the app: memory addresses, UUIDs and the like */
+export const looksGeneratedNative = (id: string): boolean =>
+  /0x[0-9a-f]{4,}/i.test(id) ||
+  /[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ||
+  /(?:^|[^0-9a-z])(?=[a-f]*[0-9])[0-9a-f]{12,}(?:$|[^0-9a-z])/i.test(id) ||
+  /\d{8,}/.test(id) ||
+  /^_Tt/.test(id) ||
+  /^:r[0-9a-z]*:$/.test(id)
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1
+
+export const sameRect = (a: Rect, b: Rect): boolean =>
+  near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height)
+
+/**
+ * The element with those right around and inside it that fill the same box, itself first. iOS
+ * shows a text with an id as two of them, and a tap or a look at either is the same.
+ */
+function sameBox(node: TreeNode): TreeNode[] {
+  const box = [node]
+  for (const parent of ancestors(node)) {
+    if (!sameRect(parent.rect, node.rect)) break
+    box.push(parent)
+  }
+  const addInner = (outer: TreeNode): void =>
+    outer.children
+      .filter((child) => sameRect(child.rect, node.rect))
+      .forEach((child) => {
+        box.push(child)
+        addInner(child)
+      })
+  addInner(node)
+  return box
+}
+
+/** The attribute a locator compares, as the tree has it */
+const compared = (os: MobileOs, by: Locator['by']): string =>
+  by === 'accessibilityId'
+    ? os === 'ios'
+      ? 'name'
+      : 'content-desc'
+    : by === 'resourceId'
+      ? 'resource-id'
+      : os === 'ios'
+        ? 'label'
+        : 'text'
+
+/** The elements in the tree that a locator finds, in the order the phone gives them */
+export function findInTree({ os, nodes }: ScreenTree, locator: Locator): TreeNode[] {
+  if (
+    locator.by !== 'accessibilityId' &&
+    locator.by !== 'resourceId' &&
+    locator.by !== 'mobileText'
+  )
+    return []
+  const attribute = compared(os, locator.by)
+  const wanted = locator.by === 'mobileText' ? locator.text : locator.value
+  const type = locator.by === 'mobileText' ? locator.type : undefined
+  return nodes.filter(
+    (node) =>
+      node.attributes[attribute] === wanted &&
+      (type === undefined || (node.attributes.class ?? node.tag) === type)
+  )
+}
+
+const usableId = (id: string): boolean =>
+  id !== '' && id.length <= MAX_WORDS && !looksGeneratedNative(id)
+
+/** Its own words, which can stand for it; a field's content can't, as it changes */
+function wordsOf(os: MobileOs, node: TreeNode): string {
+  const words = os === 'ios' ? node.attributes.label : node.field ? '' : node.attributes.text
+  return !node.secret && words && words.trim() !== '' && words.length <= MAX_WORDS ? words : ''
+}
+
+/** iOS gives an element without an id its words as one: those are asked for as words */
+const isOwnId = ({ attributes: a, accessibilityId: id }: TreeNode): boolean =>
+  id !== a.label && id !== a.value
+
+function idLocators(os: MobileOs, box: TreeNode[]): Locator[] {
+  const accessibility = box
+    .filter((node) => usableId(node.accessibilityId) && (os === 'android' || isOwnId(node)))
+    .map((node): Locator => ({ by: 'accessibilityId', value: node.accessibilityId }))
+  const resource = box
+    .filter((node) => usableId(node.resourceId))
+    .map((node): Locator => ({ by: 'resourceId', value: node.resourceId }))
+  return [...accessibility, ...resource]
+}
+
+function wordLocators(os: MobileOs, box: TreeNode[]): Locator[] {
+  const words = box.flatMap((node) => {
+    const text = wordsOf(os, node)
+    return text ? [{ text, type: node.attributes.class ?? node.tag }] : []
+  })
+  return [
+    ...words.map(({ text }): Locator => ({ by: 'mobileText', text })),
+    ...words.map(({ text, type }): Locator => ({ by: 'mobileText', text, type }))
+  ]
+}
+
+const TAG = /^[A-Za-z][\w.]*$/
+
+/** Its place among its parent's elements, from the nearest one that an id finds */
+export function placeXPath(tree: ScreenTree, node: TreeNode): string {
+  const { os } = tree
+  const step = ({ tag, parent }: TreeNode, self: TreeNode): string => {
+    const siblings = parent ? parent.children : tree.nodes.filter((n) => n.parent === null)
+    // A tag that couldn't stand in an XPath counts among all of them
+    const name = TAG.test(tag) ? tag : '*'
+    const alike = name === '*' ? siblings : siblings.filter((sibling) => sibling.tag === tag)
+    return `/${name}[${alike.indexOf(self) + 1}]`
+  }
+  let path = step(node, node)
+  for (const outer of ancestors(node)) {
+    const anchor = idLocators(os, [outer]).find((id) => findInTree(tree, id).length === 1)
+    if (anchor && 'value' in anchor) {
+      return `//*[@${compared(os, anchor.by)}=${xpathLiteral(anchor.value)}]${path}`
+    }
+    path = step(outer, outer) + path
+  }
+  return `/${path}`
+}
+
+/** What people would call it: its words, or those inside it */
+export function nameOf(node: TreeNode): string {
+  const inside = (outer: TreeNode): string[] =>
+    outer.children.flatMap((child) => (child.text && !child.field ? [child.text] : inside(child)))
+  const name = node.label || inside(node).join(' ')
+  return name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
+}
+
+export interface LivePhone {
+  /** The ids of the elements a query finds now, in the phone's order */
+  findAll(query: MobileQuery): Promise<string[]>
+  rect(element: string): Promise<Rect>
+}
+
+export interface Located {
+  target: ElementTarget
+  /** Appium's name for the element, for as long as the screen stays */
+  element: string
+}
+
+/**
+ * A target that finds this element and no other, on the phone too. Null when none does: then
+ * the screen isn't the one in the tree any more.
+ */
+export async function locate(
+  tree: ScreenTree,
+  node: TreeNode,
+  phone: LivePhone
+): Promise<Located | null> {
+  const { os } = tree
+  const box = sameBox(node)
+  const xpath = placeXPath(tree, node)
+  const name = nameOf(node)
+  const base: ElementTarget = {
+    strategy: 'xpath',
+    value: xpath,
+    os,
+    ...(name && { label: name }),
+    ...(!name && !node.field && { region: true })
+  }
+  const unique = [...idLocators(os, box), ...wordLocators(os, box)].filter((locator) => {
+    const found = findInTree(tree, locator)
+    return found.length > 0 && found.every((match) => box.includes(match))
+  })
+  const tried = new Set<string>()
+  for (const locator of [...unique, { by: 'xpath', value: xpath } as Locator]) {
+    const target: ElementTarget = { ...base, locator }
+    const query = mobileQuery(target)
+    if (!query || tried.has(query.value)) continue
+    tried.add(query.value)
+    const elements = await phone.findAll(query)
+    if (elements.length === 0 || elements.length > MAX_MATCHES) continue
+    const rects = await Promise.all(elements.map((element) => phone.rect(element)))
+    if (rects.every((rect) => sameRect(rect, node.rect))) return { target, element: elements[0] }
+  }
+  return null
+}
