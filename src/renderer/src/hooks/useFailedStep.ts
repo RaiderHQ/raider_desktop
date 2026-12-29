@@ -7,14 +7,15 @@ import type { RunView } from '@foundation/run/runModel'
 import { loadRaiderResults } from '@foundation/raiderResults'
 import type { TestResult } from '@foundation/Types/testResult'
 import { describeStep, elementName } from '@shared/describeStep'
-import { failureReason, type FailureReason } from '@shared/failureReason'
+import { failureReason, openingReason, type FailureReason } from '@shared/failureReason'
 import type { Step } from '@shared/types/step'
 import type { Test } from '@shared/types/test'
 
 export type FailedStepState =
   | { status: 'none' }
   | { status: 'mapped'; index: number; step: Step; reason: FailureReason; result: TestResult }
-  | { status: 'unmapped'; result: TestResult } // outsideSteps, noMap
+  // outsideSteps, noMap; the reason when the app never opened
+  | { status: 'unmapped'; result: TestResult; reason?: FailureReason }
   | { status: 'changedSinceRun'; result: TestResult }
 
 const NONE: FailedStepState = { status: 'none' }
@@ -39,6 +40,7 @@ export async function resolveFailedStep(
   })
   if ('none' in map) {
     if (map.none === 'changedSinceRun') return { status: 'changedSinceRun', result }
+    if (map.opening) return { status: 'unmapped', result, reason: openingReason(failure) }
     if (map.none === 'outsideSteps' || map.none === 'noMap') return { status: 'unmapped', result }
     return NONE
   }
@@ -174,7 +176,9 @@ export function failedStepLine(t: TFunction, state: FailedStepState): string | n
       return `${title}. ${t(state.reason.key, state.reason.params)}`
     }
     case 'unmapped':
-      return t('failedStep.unmapped')
+      return state.reason
+        ? `${t('failedStep.beforeFirst')}. ${t(state.reason.key, state.reason.params)}`
+        : t('failedStep.unmapped')
     case 'changedSinceRun':
       return t('failedStep.changedSinceRun')
     default:

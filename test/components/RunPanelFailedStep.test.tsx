@@ -131,12 +131,24 @@ describe('RunPanel failed recorded tests', () => {
     expect(screen.queryByText(/#btn-x/)).toBeNull()
   })
 
-  it('loads no results for a failed code test', async () => {
+  it('gives the plain reason of a failed code test, without Fix in test', async () => {
     useTestsListStore.setState({ tests: [] })
     setRun(makeRun())
     render(ui)
+    expect(await screen.findByTestId('run-failed-step-line')).toHaveTextContent(
+      en.failedStep.reason.codeNotFound
+    )
+    expect(api.mapFailedStep).not.toHaveBeenCalled()
+    expect(screen.queryByText('Fix in test')).toBeNull()
+  })
+
+  it('gives no reason for a failed code test when the message has none', async () => {
+    useTestsListStore.setState({ tests: [] })
+    load(resultsJson('2026-10-31T10:00:05.000Z').replace('NoSuchElementError', 'WebDriverError'))
+    setRun(makeRun())
+    render(ui)
+    await waitFor(() => expect(api.readFile).toHaveBeenCalled())
     await Promise.resolve()
-    expect(api.readDirectory).not.toHaveBeenCalled()
     expect(screen.queryByTestId('run-failed-step-line')).toBeNull()
   })
 

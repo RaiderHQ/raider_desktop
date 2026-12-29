@@ -9,4 +9,7 @@ export interface FailedStepQuery {
 
 export type NoStepReason = 'notRecorded' | 'edited' | 'changedSinceRun' | 'outsideSteps' | 'noMap'
 
-export type FailedStepMap = { stepId: string; index: number } | { none: NoStepReason }
+export type FailedStepMap =
+  | { stepId: string; index: number }
+  // opening: the app was still being opened on the phone
+  | { none: NoStepReason; opening?: true }

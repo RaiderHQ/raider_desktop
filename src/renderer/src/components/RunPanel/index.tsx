@@ -7,6 +7,7 @@ import { useRecordedTests } from '../../hooks/useTestsList'
 import { loadRaiderResults } from '@foundation/raiderResults'
 import { fixInTestRoute, recordedTestForFile } from '@foundation/recordedTestForFile'
 import { failedStepLine, resolveFailedStep } from '../../hooks/useFailedStep'
+import { codeFailureReason } from '@shared/failureReason'
 import MobileNotReady from '@components/MobileNotReady'
 import MobilePreparing from '@components/MobilePreparing'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
@@ -58,8 +59,15 @@ const formatElapsed = (ms: number): string => {
 const formatDuration = (ms: number): string =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
 
-/** The plain failed-step line for each failed recorded test of a finished run, by run test id. */
-function useFailedStepLines(run: RunView | null, projectPath: string | null): Map<string, string> {
+/**
+ * Why each failed test of a finished run failed, by run test id: the step of a recorded test,
+ * what the message says for one written in code.
+ */
+function useFailedStepLines(
+  run: RunView | null,
+  projectPath: string | null,
+  mobile: boolean
+): Map<string, string> {
   const { t } = useTranslation()
   const tests = useRecordedTests()
   const finishedAt = run?.finished?.finishedAt
@@ -72,18 +80,14 @@ function useFailedStepLines(run: RunView | null, projectPath: string | null): Ma
     lines: new Map()
   })
 
-  // Only the failed rows of recorded tests are worth reading the results for
   const failed =
     run && finishedAt
       ? run.order
           .map((id) => run.tests[id])
           .filter((x) => x.state === 'failed')
-          .flatMap((x) => {
-            const recorded = recordedTestForFile(tests, x.file)
-            return recorded ? [{ id: x.id, recorded }] : []
-          })
+          .map((x) => ({ id: x.id, recorded: recordedTestForFile(tests, x.file) }))
       : []
-  const failedKey = failed.map((f) => `${f.id}=${f.recorded.id}`).join('\n')
+  const failedKey = failed.map((f) => `${f.id}=${f.recorded?.id ?? ''}`).join('\n')
   const latest = useRef({ failed, t })
   latest.current = { failed, t }
 
@@ -106,6 +110,11 @@ function useFailedStepLines(run: RunView | null, projectPath: string | null): Ma
           const line = failedStepLine(
             translate,
             await resolveFailedStep(projectPath, recorded, row)
+          if (!recorded) {
+            const why = row.failure && codeFailureReason(row.failure, mobile)
+            if (why) next.set(id, translate(why.key, why.params))
+            continue
+          }
           )
           if (line) next.set(id, line)
         }
@@ -137,7 +146,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   const [filter, setFilter] = useState<Filter>('all')
   const [now, setNow] = useState(() => Date.now())
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const stepLines = useFailedStepLines(run, projectPath)
+  const stepLines = useFailedStepLines(run, projectPath, mobile)
   const recordedTests = useRecordedTests()
 
   const active = run !== null && run.finished === null
@@ -219,20 +228,20 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
         {test.durationMs !== undefined && (
           <span className="text-xs text-neutral-md">{formatDuration(test.durationMs)}</span>
         )}
-        {stepLine && recorded && (
-          <>
-            <span data-testid="run-failed-step-line" className="text-xs text-neutral-dk">
-              {stepLine}
-            </span>
-            <Tooltip content={t('tooltips.failedStep.fixInTest')} position="top">
-              <Link
-                to={fixInTestRoute(recorded.id)}
-                className="text-xs text-ruby hover:underline whitespace-nowrap"
-              >
-                {t('failedStep.fixInTest')}
-              </Link>
-            </Tooltip>
-          </>
+        {stepLine && (
+          <span data-testid="run-failed-step-line" className="text-xs text-neutral-dk">
+            {stepLine}
+          </span>
+        )}
+        {recorded && (
+          <Tooltip content={t('tooltips.failedStep.fixInTest')} position="top">
+            <Link
+              to={fixInTestRoute(recorded.id)}
+              className="text-xs text-ruby hover:underline whitespace-nowrap"
+            >
+              {t('failedStep.fixInTest')}
+            </Link>
+          </Tooltip>
         )}
       </li>
     )

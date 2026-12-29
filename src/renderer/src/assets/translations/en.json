@@ -1309,6 +1309,7 @@
     "whenFailed": "When it failed",
     "technicalDetails": "Technical details",
     "unmapped": "Couldn't tell which step failed",
+    "beforeFirst": "The test failed before its first step",
     "finding": "Finding the failed step…",
     "noRecordingPicture": "No picture from the recording for this step",
     "noRunPicture": "No picture from this run",
@@ -1320,6 +1321,7 @@
     "runAgain": "Run again",
     "fixed": "Fixed. Run again to check.",
     "pageShowed": "The page showed: {{actual}}",
+    "appShowed": "The app showed: {{actual}}",
     "useThis": "Use this",
     "value": "Value",
     "pickBanner": "Click the element step {{n}} should use. Press Esc to cancel.",
@@ -1342,7 +1344,17 @@
       "expected": "Expected {{expected}}, but the page showed {{actual}}.",
       "checkFailed": "The check on {{element}} didn't pass.",
       "cantOpen": "Couldn't open {{url}}.",
-      "generic": "This step didn't work."
+      "generic": "This step didn't work.",
+      "expectedApp": "Expected {{expected}}, but the app showed {{actual}}.",
+      "expectedNothing": "Expected {{expected}}, but there was no text.",
+      "stillVisible": "{{element}} was still showing.",
+      "notChecked": "Found {{element}}, but it wasn't switched on or selected.",
+      "secretMissing": "This test types a password from {{name}}, which isn't set on this computer. Set it, restart Raider, then run the test again.",
+      "openTimeout": "The app didn't open in time. The phone may be busy or still starting. Run the test again.",
+      "openNoAnswer": "The connection to the phone was lost while the app was opening. Run the test again.",
+      "didNotOpen": "The app didn't open, and Raider can't tell why. Technical details show what was reported.",
+      "codeNotFound": "Couldn't find something that this test looks for.",
+      "phoneTimeout": "The phone took too long to answer. Run the test again."
     }
   },
   "common": {

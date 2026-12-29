@@ -137,6 +137,16 @@ describe('failedStepLine', () => {
     )
   })
 
+  it('says that the app never opened', async () => {
+    mapFailedStep.mockResolvedValue({ none: 'outsideSteps', opening: true })
+    const slow = { ...failed, failure: { ...failed.failure!, exceptionClass: 'Net::ReadTimeout' } }
+    const state = await resolveFailedStep('/p', test, slow)
+    expect(state).toMatchObject({ status: 'unmapped', result: slow })
+    expect(failedStepLine(t, state)).toBe(
+      'failedStep.beforeFirst. failedStep.reason.openTimeout {}'
+    )
+  })
+
   it('gives the plain line for unmapped and changed, and null for none', () => {
     expect(failedStepLine(t, { status: 'unmapped', result: failed })).toBe('failedStep.unmapped')
     expect(failedStepLine(t, { status: 'changedSinceRun', result: failed })).toBe(

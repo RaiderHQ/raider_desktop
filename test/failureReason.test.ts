@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { failureReason } from '@shared/failureReason'
+import {
+  codeFailureReason,
+  failureReason,
+  openingReason,
+  type FailureReason
+} from '@shared/failureReason'
 import { elementName } from '@shared/describeStep'
 import type { InnerLocator, Step } from '@shared/types/step'
 import en from '../src/renderer/src/assets/translations/en.json'
@@ -189,6 +194,125 @@ describe('failureReason', () => {
   })
 })
 
+describe('the messages of ruby_raider 4.3.0', () => {
+  const NOT_MET = 'RSpec::Expectations::ExpectationNotMetError'
+  const price = { strategy: 'mobileText', value: '$8.88', label: 'Price', os: 'ios' as const }
+  const phoneCheck = (check: string): Step =>
+    ({ id: 'p', kind: 'assert', check, element: price, expected: '$8.88' }) as unknown as Step
+  const seen = (what: string, last: string): string =>
+    `expected the block to ${what}, last seen${last} after 10.07s`
+
+  it('says what the phone showed instead of the expected text', () => {
+    const message = seen('have exact text "$8.88"', ' "$9.99"')
+    expect(reason(NOT_MET, message, phoneCheck('textEquals'))).toEqual({
+      key: `${R}expectedApp`,
+      params: { expected: '"$8.88"', actual: '"$9.99"' },
+      actualValue: '$9.99'
+    })
+    expect(reason(NOT_MET, message, assertText).key).toBe(`${R}expected`)
+  })
+
+  it.each([
+    ['have text "a"', ' "b \\"c\\", last seen \\"d\\""', 'b "c", last seen "d"'],
+    ['have value "a"', ' "b"', 'b'],
+    ['have title "a"', ' "b"', 'b']
+  ])('reads the value of %s', (what, last, actualValue) => {
+    expect(reason(NOT_MET, seen(what, last), assertText).actualValue).toBe(actualValue)
+  })
+
+  it.each([' ""', ' nil'])('says there was no text for%s', (last) => {
+    expect(reason(NOT_MET, seen('have text "a"', last), phoneCheck('textIncludes'))).toEqual({
+      key: `${R}expectedNothing`,
+      params: { expected: '"a"' }
+    })
+  })
+
+  it.each([
+    ['have exact text "$15.99"', ': not found', 'notFound'],
+    ['be visible', ': not found', 'notFound'],
+    ['be visible', ' hidden', 'hidden'],
+    ['be enabled', ' disabled', 'disabled'],
+    ['be hidden', ' visible', 'stillVisible'],
+    ['be checked', ' unchecked', 'notChecked']
+  ])('expected to %s, last seen%s', (what, last, key) => {
+    expect(reason(NOT_MET, seen(what, last), phoneCheck('displayed')).key).toBe(`${R}${key}`)
+    const wait = { id: 'w', kind: 'wait', element: price, until: 'visible' } as unknown as Step
+    expect(reason(NOT_MET, seen(what, last), wait).key).toBe(`${R}${key}`)
+  })
+
+  it('is not fooled by a text that says "not found"', () => {
+    const message = seen('have text "a"', ' ", last seen: not found after 1s"')
+    expect(reason(NOT_MET, message, assertText).key).toBe(`${R}expected`)
+  })
+
+  it('knows a stale element, and an address after the time it waited', () => {
+    const stale = 'expected <a> to have text "a", but the element is stale; use the block form'
+    expect(reason(NOT_MET, stale, assertText).key).toBe(`${R}stale`)
+    const url = '(waited 10.02s) expected "https://a.test/x" to include "/cart"'
+    expect(reason(NOT_MET, url, assertText).params.expected).toBe('"/cart"')
+  })
+
+  it.each([
+    ['be visible', 'hidden'],
+    ['be enabled', 'disabled'],
+    ['be stable', 'stale'],
+    ['receive events; `<div>` covers it at (1, 2)', 'covered'],
+    ['be editable', 'unusable']
+  ])('an element that had to %s', (check, key) => {
+    const message = `waited 10s for \`<button>Save</button>\` to ${check}`
+    expect(reason('Raider::NotActionable', message, click).key).toBe(`${R}${key}`)
+  })
+
+  it('names the password variable that is missing', () => {
+    expect(reason('KeyError', 'key not found: "RAIDER_SECRET_1"', click)).toEqual({
+      key: `${R}secretMissing`,
+      params: { name: 'RAIDER_SECRET_1' }
+    })
+    expect(reason('KeyError', 'key not found: "HOME_PAGE"', click).key).toBe(`${R}generic`)
+  })
+
+  it.each([
+    ['Net::ReadTimeout', 'Net::ReadTimeout with #<TCPSocket:(closed)>', 'openTimeout'],
+    ['Errno::ECONNREFUSED', 'Failed to open TCP connection', 'openNoAnswer'],
+    ['EOFError', 'end of file reached', 'openNoAnswer'],
+    [
+      'Selenium::WebDriver::Error::SessionNotCreatedError',
+      'timed out after 60000ms',
+      'openTimeout'
+    ],
+    ['Selenium::WebDriver::Error::UnknownError', 'It broke', 'didNotOpen'],
+    [undefined, 'It broke', 'didNotOpen']
+  ])('an app that did not open: %s', (exceptionClass, message, key) => {
+    expect(openingReason({ exceptionClass, message })).toEqual({ key: `${R}${key}`, params: {} })
+  })
+
+  describe('of a test the user wrote in code', () => {
+    const code = (exceptionClass: string, message: string, mobile = true): FailureReason | null =>
+      codeFailureReason({ exceptionClass, message }, mobile)
+    it('says what the message says', () => {
+      expect(code(NOT_MET, seen('have text "Add to Cart"', ': not found'))?.key).toBe(
+        `${R}codeNotFound`
+      )
+      expect(code('Selenium::WebDriver::Error::NoSuchElementError', 'x')?.key).toBe(
+        `${R}codeNotFound`
+      )
+      const other = seen('have text "a"', ' "b"')
+      expect(code(NOT_MET, other)?.key).toBe(`${R}expectedApp`)
+      expect(code(NOT_MET, other, false)?.key).toBe(`${R}expected`)
+      expect(code('Net::ReadTimeout', 'x')?.key).toBe(`${R}phoneTimeout`)
+      expect(code('Selenium::WebDriver::Error::SessionNotCreatedError', 'x')?.key).toBe(
+        `${R}didNotOpen`
+      )
+      expect(code('KeyError', 'key not found: "RAIDER_SECRET_2"')?.key).toBe(`${R}secretMissing`)
+    })
+    it('says nothing when it does not know', () => {
+      expect(code('NoMethodError', 'undefined method x')).toBeNull()
+      expect(code(NOT_MET, 'expected true')).toBeNull()
+      expect(code('Net::ReadTimeout', 'x', false)).toBeNull()
+    })
+  })
+})
+
 describe('en.json failedStep.reason', () => {
   it('has every reason key', () => {
     const reasons = (en as unknown as { failedStep: { reason: Record<string, string> } }).failedStep
@@ -205,7 +329,17 @@ describe('en.json failedStep.reason', () => {
       'expected',
       'checkFailed',
       'cantOpen',
-      'generic'
+      'generic',
+      'expectedApp',
+      'expectedNothing',
+      'stillVisible',
+      'notChecked',
+      'secretMissing',
+      'openTimeout',
+      'openNoAnswer',
+      'didNotOpen',
+      'codeNotFound',
+      'phoneTimeout'
     ]) {
       expect(reasons[k], k).toBeTruthy()
     }

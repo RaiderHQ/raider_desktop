@@ -1,4 +1,5 @@
 import { rowPhrase, THIS_ELEMENT } from './describeStep'
+import { isValidSecretName } from './secretSteps'
 import type { Step } from './types/step'
 
 export interface FailureReason {
@@ -8,9 +9,14 @@ export interface FailureReason {
 }
 
 const R = 'failedStep.reason.'
-const STILL_FAILING = /^\(still failing after \d+(?:\.\d+)?s\)\n/
+const STILL_FAILING = /^\((?:still failing after|waited) \d+(?:\.\d+)?s\)\s/
 const QUOTED = '"(?:[^"\\\\]|\\\\.)*"'
 const INCLUDE_RE = new RegExp(`^expected (${QUOTED}) to include (${QUOTED})`)
+// What ruby_raider's checks say of the last thing they saw
+const LAST_SEEN = /, last seen(: not found| [a-z ]+) after \d+(?:\.\d+)?s$/
+const SHOWN_RE = new RegExp(
+  `to have (?:exact text|text|value|title|url) (${QUOTED}), last seen(?: (${QUOTED}|nil)|: not found) after `
+)
 const QUOTED_ONLY = new RegExp(`^${QUOTED}$`)
 const MAX_PRINTED = 80
 const NETWORK_RE = /ECONNREFUSED|Net::ReadTimeout|UnknownHost/
@@ -42,18 +48,55 @@ const unquote = (printed: string): string | undefined => {
 const shorten = (printed: string): string =>
   printed.length > MAX_PRINTED ? `${printed.slice(0, MAX_PRINTED - 1)}…` : printed
 
-const expectation = (message: string): FailureReason | null => {
+const LAST_SEEN_REASONS: Record<string, string> = {
+  ': not found': 'notFound',
+  ' hidden': 'hidden',
+  ' disabled': 'disabled',
+  ' visible': 'stillVisible',
+  ' unchecked': 'notChecked'
+}
+
+/** What a check of an element saw instead, when it wasn't another text */
+const lastSeenReason = (message: string): string | null => {
+  // The texts themselves could say anything
+  const shown = SHOWN_RE.exec(message)
+  if (shown) return shown[2] === undefined ? 'notFound' : null
+  if (message.includes(', but the element is stale')) return 'stale'
+  return LAST_SEEN_REASONS[LAST_SEEN.exec(message)?.[1] ?? ''] ?? null
+}
+
+/** Why an element couldn't be used, in the words of ruby_raider's NotActionable */
+const notActionable = (message: string): string => {
+  if (message.includes('` covers it at (')) return 'covered'
+  if (message.endsWith('` to be visible')) return 'hidden'
+  if (message.endsWith('` to be enabled')) return 'disabled'
+  if (message.endsWith('` to be stable')) return 'stale'
+  return 'unusable'
+}
+
+const missingSecret = (cls: string, message: string): FailureReason | null => {
+  const name = cls === 'KeyError' ? /^key not found: "(\w+)"/.exec(message)?.[1] : undefined
+  return name && isValidSecretName(name) ? reason('secretMissing', { name }) : null
+}
+
+const expectation = (message: string, app: boolean): FailureReason | null => {
+  const shown = SHOWN_RE.exec(message)
+  if (shown && (shown[2] === 'nil' || shown[2] === '""')) {
+    return reason('expectedNothing', { expected: shorten(shown[1]) })
+  }
   const include = INCLUDE_RE.exec(message)
   const got = /expected: (.+)\n\s*got: (.+)/.exec(message)
-  const printed = include
-    ? { expected: include[2].trim(), actual: include[1].trim() }
-    : got
-      ? { expected: got[1].trim(), actual: got[2].trim() }
-      : null
+  const printed = shown?.[2]
+    ? { expected: shown[1], actual: shown[2] }
+    : include
+      ? { expected: include[2].trim(), actual: include[1].trim() }
+      : got
+        ? { expected: got[1].trim(), actual: got[2].trim() }
+        : null
   // A matcher like be_truthy prints no quoted expected value; the check line says it better.
   if (!printed || !QUOTED_ONLY.test(printed.expected)) return null
   const actualValue = unquote(printed.actual)
-  const result = reason('expected', {
+  const result = reason(app ? 'expectedApp' : 'expected', {
     expected: shorten(printed.expected),
     actual: shorten(printed.actual)
   })
@@ -87,6 +130,11 @@ export function failureReason(
     return reason(why, why === 'stale' ? { element: staleName } : params)
   }
 
+  if (cls.includes('NotActionable')) {
+    const why = notActionable(message)
+    return reason(why, why === 'stale' ? { element: staleName } : params)
+  }
+
   if (cls.includes('TimeoutError') && ['click', 'type', 'pressKey', 'wait'].includes(step.kind))
     return reason('timedOut', params)
 
@@ -99,11 +147,54 @@ export function failureReason(
 
   if (cls.includes('StaleElementReference')) return reason('stale', { element: staleName })
 
-  if (cls.includes('ExpectationNotMetError') && step.kind === 'assert')
-    return expectation(message) ?? reason('checkFailed', params)
+  if (cls.includes('ExpectationNotMetError') && (step.kind === 'assert' || step.kind === 'wait')) {
+    const why = lastSeenReason(message)
+    if (why)
+      return reason(
+        why,
+        why === 'stale' || why === 'stillVisible' ? { element: staleName } : params
+      )
+    const onPhone = 'element' in step && !!step.element?.os
+    return expectation(message, onPhone) ?? reason('checkFailed', params)
+  }
+
+  const secret = missingSecret(cls, message)
+  if (secret) return secret
 
   if (step.kind === 'navigate' && (NETWORK_RE.test(cls) || NETWORK_RE.test(message)))
     return reason('cantOpen', { url: step.url })
 
   return reason('generic')
+}
+
+interface Failure {
+  exceptionClass?: string
+  message: string
+}
+
+/** Why a test on a phone failed before its first step: the app wasn't open yet. */
+export function openingReason({ exceptionClass = '', message }: Failure): FailureReason {
+  if (/Timeout/.test(exceptionClass) || /\btime(?:d )?out\b/i.test(message))
+    return reason('openTimeout')
+  if (/ECONNREFUSED|ECONNRESET|EOFError/.test(exceptionClass)) return reason('openNoAnswer')
+  return reason('didNotOpen')
+}
+
+/** The plain reason a test written in code failed; null when its message doesn't tell. */
+export function codeFailureReason(
+  { exceptionClass = '', message: full }: Failure,
+  mobile: boolean
+): FailureReason | null {
+  const message = full.replace(STILL_FAILING, '')
+  if (/NoSuchElementError|UnknownObjectException/.test(exceptionClass))
+    return reason('codeNotFound')
+  if (exceptionClass.includes('ExpectationNotMetError')) {
+    if (lastSeenReason(message) === 'notFound') return reason('codeNotFound')
+    return expectation(message, mobile)
+  }
+  if (mobile && exceptionClass.includes('SessionNotCreated')) {
+    return openingReason({ exceptionClass, message })
+  }
+  if (mobile && /^Net::(?:Read|Open)Timeout$/.test(exceptionClass)) return reason('phoneTimeout')
+  return missingSecret(exceptionClass, message)
 }

@@ -166,6 +166,21 @@ describe('FailedStepPanel', () => {
     expect(screen.getByTestId('technical-details')).toBeInTheDocument()
   })
 
+  it('says that the app never opened, and offers another run instead of recording', () => {
+    const onRunAgain = vi.fn()
+    renderPanel(
+      { status: 'unmapped', result, reason: { key: 'failedStep.reason.openTimeout', params: {} } },
+      null,
+      { onReRecord: vi.fn(), onRunAgain }
+    )
+    expect(screen.getByText(en.failedStep.beforeFirst)).toBeInTheDocument()
+    expect(screen.getByText(en.failedStep.reason.openTimeout)).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't tell which step failed")).toBeNull()
+    expect(screen.queryByRole('button', { name: en.failedStep.reRecord })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.failedStep.runAgain }))
+    expect(onRunAgain).toHaveBeenCalled()
+  })
+
   it('asks for a new run when the test changed since', () => {
     renderPanel({ status: 'changedSinceRun', result })
     expect(
