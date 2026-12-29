@@ -1,4 +1,4 @@
-import type { Locator, Strategy } from '../shared/types/step'
+import { isWeakLocator, type Locator, type Strategy } from '../shared/types/step'
 import { DEFAULT_TEST_ID_ATTRIBUTE } from '../shared/testIdAttribute'
 import {
   NAME_MAX,
@@ -17,6 +17,7 @@ import {
   xpathLiteral
 } from '../shared/locatorSelectors'
 import { DEFAULT_SELECTOR_PRIORITY } from '../shared/selectorPriority'
+import { withinRow, type InnerKind } from './rowLocator'
 
 // The string builders moved to shared (the legacy parser synthesises the same fallbacks);
 // re-exported so the preload and tests keep importing them from here
@@ -287,17 +288,41 @@ function byXPath(el: Element): Candidate {
   return { selector, strategy: 'xpath', locator: { by: 'xpath', value: selector } }
 }
 
+// The ways to find el inside its row, from the semantic names of the priority. A label has no
+// form of its own there: it names the field's role.
+function innerKinds(el: Element, priorities: string[], testIdAttribute: string): InnerKind[] {
+  const kinds: InnerKind[] = []
+  for (const priority of priorities) {
+    if (priority === 'id' || priority === 'css' || priority === 'xpath') continue
+    if (priority === 'role' || priority === 'label') {
+      if (!kinds.includes('role')) kinds.push('role')
+    } else if (priority === 'text') {
+      // As in byText: a region is not named by the text of the things inside it
+      if (!isRegion(el)) kinds.push('text')
+    } else kinds.push({ testId: priority === 'testId' ? testIdAttribute : priority })
+  }
+  return kinds
+}
+
 /**
  * The first candidate in priority order whose resolved Selenium form finds exactly this
- * element. Names other than the known ones are test-id attributes (e.g. data-cy).
+ * element. Names other than the known ones are test-id attributes (e.g. data-cy). With
+ * `rowLocators`, an element that would be found by its position is looked for in its table
+ * row or list item first, when the priority puts a semantic name above the position.
  */
 export function getPrioritizedSelector(
   el: Element,
   priorities: string[],
-  testIdAttribute: string = DEFAULT_TEST_ID_ATTRIBUTE
+  testIdAttribute: string = DEFAULT_TEST_ID_ATTRIBUTE,
+  rowLocators = false
 ): { selector: string; strategy: Strategy | ''; locator?: Locator } {
   if (!(el instanceof Element)) return { selector: '', strategy: '' }
-  for (const priority of priorities) {
+  const orRow = (pick: Candidate, above: string[]): Candidate => {
+    if (!rowLocators || !isWeakLocator(pick.locator)) return pick
+    const semantic = above.some((p) => p !== 'id' && p !== 'css' && p !== 'xpath')
+    return (semantic && withinRow(el, innerKinds(el, above, testIdAttribute))) || pick
+  }
+  for (const [i, priority] of priorities.entries()) {
     let pick: Candidate | null
     if (priority === 'role') pick = byRole(el)
     else if (priority === 'label') pick = byLabel(el)
@@ -307,7 +332,7 @@ export function getPrioritizedSelector(
     else if (priority === 'css') pick = byCss(el)
     else if (priority === 'xpath') pick = byXPath(el)
     else pick = byTestId(el, priority)
-    if (pick) return pick
+    if (pick) return orRow(pick, priorities.slice(0, i))
   }
-  return byCss(el) ?? byXPath(el)
+  return orRow(byCss(el) ?? byXPath(el), priorities)
 }

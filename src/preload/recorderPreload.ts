@@ -13,23 +13,30 @@ import { installPickMode } from './pickMode'
 // Events fired before the IPC call resolves use the defaults.
 let selectorPriorities: string[] = DEFAULT_PRIORITIES
 let testIdAttribute = DEFAULT_TEST_ID_ATTRIBUTE
+// Only once the project is known to run a ruby_raider that finds rows by their text
+let rowLocators = false
 
 ipcRenderer
   .invoke('get-selector-priority')
   .then((config: unknown) => {
     if (typeof config !== 'object' || config === null) return
-    const { selectorPriority, testIdAttribute: attribute } = config as Record<string, unknown>
+    const {
+      selectorPriority,
+      testIdAttribute: attribute,
+      rowLocators: rows
+    } = config as Record<string, unknown>
     if (Array.isArray(selectorPriority) && selectorPriority.length > 0) {
       selectorPriorities = selectorPriority.filter((p): p is string => typeof p === 'string')
     }
     if (typeof attribute === 'string' && attribute) testIdAttribute = attribute
+    rowLocators = rows === true
   })
   .catch(() => {
     // keep defaults
   })
 
 function getPrioritizedSelector(el: Element): ReturnType<typeof buildSelector> {
-  return buildSelector(el, selectorPriorities, testIdAttribute)
+  return buildSelector(el, selectorPriorities, testIdAttribute, rowLocators)
 }
 
 // Fallbacks for naming an element when it has no visible text (e.g. inputs)

@@ -4,6 +4,7 @@ import {
   rubyRaiderPin,
   rubyRaiderVersion,
   supportsLoginReuse,
+  supportsRowLocators,
   supportsRuntime,
   supportsSchedules
 } from '../../../src/main/handlers/logins/rubyRaiderVersion'
@@ -103,5 +104,20 @@ describe('supportsSchedules', () => {
     [null, false]
   ])('%s → %s', (version, expected) => {
     expect(supportsSchedules(version)).toBe(expected)
+  })
+})
+
+describe('supportsRowLocators', () => {
+  it.each([
+    ['4.3.0', true],
+    ['4.3', true],
+    ['4.10.0', true],
+    ['5.0.0', true],
+    ['4.2.9', false],
+    ['4.0', false],
+    ['3.15.0', false],
+    [null, false]
+  ])('%s → %s', (version, expected) => {
+    expect(supportsRowLocators(version)).toBe(expected)
   })
 })
