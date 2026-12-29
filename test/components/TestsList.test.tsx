@@ -177,6 +177,12 @@ describe('TestsList', () => {
     screen.getAllByTestId('row-status').forEach((s) => expect(s).toBeEmptyDOMElement())
   })
 
+  it('says which phone a test was recorded on, where main says so', () => {
+    setup({ rows: [{ ...rows[0], os: 'ios' }, rows[1], { ...rows[2], os: 'android' }] })
+    expect(screen.getAllByText('phoneRecorder.recordedOn.ios')).toHaveLength(1)
+    expect(screen.getAllByText('phoneRecorder.recordedOn.android')).toHaveLength(1)
+  })
+
   it('New test calls onNewTest', () => {
     const p = setup()
     fireEvent.click(screen.getByText('tests.newTest'))

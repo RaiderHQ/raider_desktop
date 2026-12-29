@@ -2,7 +2,22 @@ import { create } from 'zustand'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { useRunStore } from '@foundation/Stores/runStore'
 import type { MobileScreen } from '@shared/types/mobileScreen'
-import type { AppiumSetupError, MobileCheck, MobileEvent, PrepareStep } from '@shared/types/mobile'
+import type {
+  AppiumSetupError,
+  MobileCheck,
+  MobileEvent,
+  PrepareStep,
+  StartRecordingError
+} from '@shared/types/mobile'
+
+/** Why a recording didn't start: what is missing on this computer, or what went wrong */
+export type RecordingProblem = (
+  | { checks: MobileCheck[] }
+  | { error: Exclude<StartRecordingError, 'cancelled'> }
+) & {
+  /** Starts the same recording again; absent when it was only opened to pick an element */
+  retry?: () => void
+}
 
 interface MobileStore {
   /** The last answer about what the open project needs on this computer */
@@ -21,8 +36,8 @@ interface MobileStore {
   resumeSetup: () => void
   /** The phone's screen while recording */
   screen: MobileScreen | null
-  /** What was missing when a recording was asked for */
-  recordingNotReady: MobileCheck[] | null
+  /** Stays on the page of the test until the user closes it, tries again or leaves */
+  recordingProblem: RecordingProblem | null
   ingest: (event: MobileEvent) => void
 }
 
@@ -63,7 +78,10 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
       // The panel of a run that didn't start shows the same list
       const { notReady } = useRunStore.getState()
       if (checks && notReady) useRunStore.setState({ notReady: { ...notReady, checks } })
-      if (checks && get().recordingNotReady) set({ recordingNotReady: checks })
+      const problem = get().recordingProblem
+      if (checks && problem && 'checks' in problem) {
+        set({ recordingProblem: { ...problem, checks } })
+      }
     },
     isStale: (): boolean => asking === 0 && performance.now() - answeredAt > FRESH_MS,
     preparing: null,
@@ -84,7 +102,7 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
       if (!get().setup) set({ setup: { packages: 0 } })
     },
     screen: null,
-    recordingNotReady: null,
+    recordingProblem: null,
     ingest: (event): void => {
       switch (event.type) {
         case 'prepare':
@@ -114,7 +132,7 @@ useProjectStore.subscribe(
       readiness: null,
       setupError: null,
       screen: null,
-      recordingNotReady: null
+      recordingProblem: null
     })
 )
 

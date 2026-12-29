@@ -2,6 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import toast from 'react-hot-toast'
 import { useRunStore } from '@foundation/Stores/runStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
+import { useTestsListStore } from '@foundation/Stores/testsListStore'
+import type { TestRow } from '@foundation/testKey'
+import type { RunScope } from '@shared/types/runEvents'
 import { saveRunSettings } from '@foundation/run/runSettings'
 
 const project = vi.hoisted(() => ({
@@ -311,5 +314,52 @@ describe('runStore.startSchedule', () => {
     expect(await useRunStore.getState().startSchedule('nightly', scheduleOrigin)).toBe(outcome)
     expect(toast.error).toHaveBeenCalledWith(toastText)
     expect(useRunStore.getState().origin).toBeNull()
+  })
+})
+
+describe('tests that were recorded on the other kind of phone', () => {
+  const row = (name: string, os?: 'ios' | 'android', tags: string[] = []): TestRow => ({
+    name,
+    file: `spec/${name}_spec.rb`,
+    ownership: 'recorded',
+    tags,
+    ...(os && { os })
+  })
+  const getDeviceSettings = vi.fn()
+  beforeEach(() => {
+    Object.assign(window.api, { getDeviceSettings })
+    getDeviceSettings.mockReset().mockResolvedValue({ runOn: 'android' })
+    api.startRun.mockResolvedValue({ runId: 'r1' })
+    useRunStore.setState({ otherPhone: null })
+    useTestsListStore.setState({
+      rows: [row('one', 'ios', ['smoke']), row('two', 'ios'), row('three', 'android'), row('four')]
+    })
+  })
+  const file = (name: string): string => `spec/${name}_spec.rb`
+
+  it.each<[string, RunScope, number]>([
+    ['all', { kind: 'all' }, 2],
+    ['ticked', { kind: 'files', files: [file('one'), file('three')] }, 1],
+    ['one example', { kind: 'locations', locations: [`${file('two')}:12`] }, 1],
+    ['a tag', { kind: 'tags', tags: ['smoke'] }, 1]
+  ])('asks before running %s', async (_what, asked, count) => {
+    expect(await useRunStore.getState().start(asked, origin)).toBe('asked')
+    expect(api.startRun).not.toHaveBeenCalled()
+    const { otherPhone } = useRunStore.getState()
+    expect(otherPhone).toMatchObject({ recordedOn: 'ios', count })
+    otherPhone!.go()
+    await vi.waitFor(() => expect(api.startRun).toHaveBeenCalledTimes(1))
+    expect(api.startRun).toHaveBeenCalledWith(expect.objectContaining({ scope: asked }))
+    expect(useRunStore.getState().otherPhone).toBeNull()
+  })
+
+  it.each([
+    ['the tests fit', { kind: 'files', files: [file('three'), file('four')] }, {}],
+    ['no kind is chosen', { kind: 'all' }, { runOn: undefined }],
+    ['the settings cannot be read', { kind: 'all' }, { error: 'x' }]
+  ] as [string, RunScope, object][])('just runs when %s', async (_when, asked, settings) => {
+    getDeviceSettings.mockResolvedValue({ runOn: 'android', ...settings })
+    expect(await useRunStore.getState().start(asked, origin)).toBe('started')
+    expect(useRunStore.getState().otherPhone).toBeNull()
   })
 })

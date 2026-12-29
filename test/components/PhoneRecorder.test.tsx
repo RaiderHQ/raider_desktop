@@ -3,7 +3,10 @@ import '@testing-library/jest-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PhoneRecorder from '@components/PhoneRecorder'
 import useRecorderStore from '@foundation/Stores/recorderStore'
-import { useMobileStore } from '@foundation/Stores/mobileStore'
+import { useMobileStore, type RecordingProblem } from '@foundation/Stores/mobileStore'
+import { MemoryRouter } from 'react-router'
+import PhoneNotReady from '@components/PhoneRecorder/NotReady'
+import useProjectStore from '@foundation/Stores/projectStore'
 import type { MobileScreen, ScreenElement } from '@shared/types/mobileScreen'
 
 vi.mock('react-i18next', () => ({
@@ -45,7 +48,13 @@ beforeEach(() => {
   // jsdom has no pointer events; without this they arrive without a place
   vi.stubGlobal('PointerEvent', MouseEvent)
   actOnPhone.mockReset().mockResolvedValue({})
-  Object.assign(window, { api: { actOnPhone } })
+  Object.assign(window, {
+    api: {
+      actOnPhone,
+      setActiveProject: async () => ({ success: true }),
+      readDirectory: async () => []
+    }
+  })
   useMobileStore.setState({ screen: phone, preparing: null })
   useRecorderStore.setState({
     isRecording: true,
@@ -161,5 +170,39 @@ describe('PhoneRecorder', () => {
     useMobileStore.setState({ screen: null })
     render(<PhoneRecorder onCancel={vi.fn()} />)
     expect(screen.getByRole('alert')).toHaveTextContent('phoneRecorder.ended')
+  })
+})
+
+describe('why a recording did not start', () => {
+  const show = (recordingProblem: RecordingProblem): void => {
+    useProjectStore.setState({ projectPath: '/p' })
+    useRecorderStore.setState({ isRecording: false, recordingTarget: null })
+    useMobileStore.setState({ recordingProblem })
+    render(
+      <MemoryRouter>
+        <PhoneNotReady />
+      </MemoryRouter>
+    )
+  }
+  afterEach(() => useMobileStore.setState({ recordingProblem: null }))
+  const button = (name: string): HTMLElement | null => screen.queryByRole('button', { name })
+
+  it('stays, with a way to try again and to the settings', () => {
+    const retry = vi.fn()
+    show({ error: 'noPlatform', retry })
+    expect(screen.getByText('phoneRecorder.notStarted.noPlatform')).toBeInTheDocument()
+    expect(button('mobileRun.openDeviceSettings')).toBeInTheDocument()
+    fireEvent.click(button('mobileRun.tryAgain')!)
+    expect(retry).toHaveBeenCalledTimes(1)
+    act(() => useRecorderStore.setState({ recordingTarget: { kind: 'test' } }))
+    expect(button('mobileRun.tryAgain')).toBeDisabled()
+    fireEvent.click(button('common.close')!)
+    expect(screen.queryByTestId('phone-not-ready')).not.toBeInTheDocument()
+  })
+
+  it('offers only what helps', () => {
+    show({ error: 'running' })
+    expect(button('mobileRun.openDeviceSettings')).not.toBeInTheDocument()
+    expect(button('mobileRun.tryAgain')).not.toBeInTheDocument()
   })
 })

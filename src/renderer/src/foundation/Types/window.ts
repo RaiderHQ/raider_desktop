@@ -13,6 +13,7 @@ import type { PickPurpose, PickResult } from '@shared/types/pick'
 import type {
   MobileAction,
   MobileActionResult,
+  PhoneRecorded,
   StartRecordingResult
 } from '@shared/types/mobileScreen'
 import type { LegacyRunResult, PrepareTestRunResult } from '@shared/types/prepareRun'
@@ -292,6 +293,8 @@ export interface WindowApi extends RunApi {
    */
   startRecordingMain: (testOs?: MobileOs | null) => Promise<StartRecordingResult>
   /** Does on the phone what the user did on its picture; `revision` is the picture's */
+  /** What the action the phone is doing records; answers once it is recorded */
+  finishPhoneAction: () => Promise<PhoneRecorded[]>
   actOnPhone: (revision: number, action: MobileAction) => Promise<MobileActionResult>
   replayStepsAndRecord: (
     testName: string,

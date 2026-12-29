@@ -90,6 +90,7 @@ describe('IPC Contract', () => {
     'cancelMobilePrepare',
     'onMobileEvent',
     'actOnPhone',
+    'finishPhoneAction',
 
     // Test Execution
     'runCommand',

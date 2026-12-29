@@ -16,6 +16,7 @@ import type { PickPurpose, PickResult } from '@shared/types/pick'
 import type {
   MobileAction,
   MobileActionResult,
+  PhoneRecorded,
   StartRecordingResult
 } from '@shared/types/mobileScreen'
 import type { LegacyRunResult, PrepareTestRunResult } from '@shared/types/prepareRun'
@@ -342,6 +343,7 @@ const api = {
   // Recording Session Control
   startRecordingMain: async (testOs?: MobileOs | null): Promise<StartRecordingResult> =>
     ipcRenderer.invoke('start-recording-main', testOs),
+  finishPhoneAction: (): Promise<PhoneRecorded[]> => ipcRenderer.invoke('finish-phone-action'),
   actOnPhone: (revision: number, action: MobileAction): Promise<MobileActionResult> =>
     ipcRenderer.invoke('mobile-recording-action', revision, action),
   replayStepsAndRecord: async (

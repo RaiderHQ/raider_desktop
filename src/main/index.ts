@@ -54,12 +54,6 @@ import { runTestHandler } from './handlers/testing/runProjectTests'
 import getTests from './handlers/getTests'
 import { registerRunIpc } from './handlers/run/runIpc'
 import { registerMobile } from './handlers/mobile/registerMobile'
-import { isPhoneRecording } from './handlers/mobile/recorder/active'
-import {
-  cancelPhoneReplay,
-  replayStepsOnPhone,
-  stopPhoneRecording
-} from './handlers/mobile/recorder/recorder'
 import { registerSchedulesIpc } from './handlers/schedules/schedulesIpc'
 import { openTraceFromDialog, registerTraceIpc } from './handlers/trace/traceIpc'
 import { makeBaselineConfirm } from './handlers/results/baselineConfirm'
@@ -93,7 +87,7 @@ import registerRecorderWebContents from './handlers/recording/registerRecorderWe
 import loadUrlRequest from './handlers/loadUrlRequest'
 import startRecordingMain from './handlers/recording/startRecordingMain'
 import replayStepsAndRecord from './handlers/recording/replayStepsAndRecord'
-import replayInWebview, { cancelWebviewReplay } from './handlers/recording/replayInWebview'
+import { cancelReplay, replaySteps } from './handlers/recording/replay'
 import stopRecordingMain from './handlers/recording/stopRecordingMain'
 import saveRecording from './handlers/recording/saveRecording'
 import { installDocumentEdited } from './handlers/documentEdited'
@@ -193,7 +187,6 @@ function createWindow(): void {
   const closeOrQuit = (): void => (quitting ? app.quit() : newMainWindow.close())
 
   resetRecordingOnWindowLoss(newMainWindow, () => {
-    void stopPhoneRecording()
     appState.recording = false
     setRecordingMenuState(false)
   })
@@ -452,18 +445,8 @@ app.whenReady().then(() => {
     (event, testName: string, stepsToReplay: Step[], rubyCommand: string) =>
       replayStepsAndRecord(event, testName, stepsToReplay, rubyCommand)
   )
-  ipcMain.handle('cancel-replay', () => {
-    if (appState.activeReplayProcess && !appState.activeReplayProcess.killed) {
-      appState.activeReplayProcess.kill('SIGKILL')
-      appState.activeReplayProcess = null
-    }
-    cancelWebviewReplay()
-    cancelPhoneReplay()
-    return { success: true }
-  })
-  ipcMain.handle('replay-in-webview', (event, steps: Step[]) =>
-    isPhoneRecording() ? replayStepsOnPhone(steps) : replayInWebview(event, steps)
-  )
+  ipcMain.handle('cancel-replay', cancelReplay)
+  ipcMain.handle('replay-in-webview', replaySteps)
   ipcMain.handle('stop-recording-main', stopRecordingMain)
   ipcMain.on('recorder-event', (_event, data: RecorderEventData) => recorderEvent(data))
   ipcMain.handle('set-pick-mode', (event, on: unknown, purpose?: unknown) =>

@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'timers/promises'
 import { safeWarn } from '../../utils/safeLog'
 import { APPIUM_HOST, appiumPort, appiumStatus } from './appiumStatus'
 import { exited, killTree } from './childTree'
+import { isNotedRunning, START_ENV, startArgs } from './processNote'
 import { appiumEnv, type AppiumInstall, type DeviceTools } from './tools'
 
 const START_MS = 60_000
@@ -63,7 +64,13 @@ const stop = () => {
   if (stopping) return
   stopping = true
   try {
-    writeFileSync(note, String(process.pid))
+    let start = ''
+    try {
+      const args = ${JSON.stringify(startArgs(0)).replace('"0"', 'String(process.pid)')}
+      const env = { ...process.env, ...${JSON.stringify(START_ENV)} }
+      start = execFileSync('/bin/ps', args, { encoding: 'utf8', env, timeout: 5000 }).trim()
+    } catch {}
+    writeFileSync(note, [process.pid, start].filter(Boolean).join(' '))
   } catch {}
   remember()
   setTimeout(() => process.exit(1), STOP_MS)
@@ -121,20 +128,13 @@ export async function waitForOldServer(
   waitMs = STOP_MS
 ): Promise<void> {
   const note = join(folder, 'stopping')
-  const pid = Number(await readFile(note, 'utf-8').catch(() => ''))
-  if (!Number.isInteger(pid) || pid <= 0) return
+  const old = await readFile(note, 'utf-8').catch(() => '')
+  if (!old) return
   const deadline = Date.now() + waitMs
-  while (isAlive(pid) && Date.now() < deadline) await sleep(POLL_MS, undefined, { signal })
-  await rm(note, { force: true })
-}
-
-const isAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
+  while (Date.now() < deadline && (await isNotedRunning(old))) {
+    await sleep(POLL_MS, undefined, { signal })
   }
+  await rm(note, { force: true })
 }
 
 export interface StartAppium {

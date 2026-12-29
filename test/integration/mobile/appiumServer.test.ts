@@ -202,11 +202,18 @@ describe('startAppium', () => {
     const { pid } = await report()
     stopAppiumOnQuit()
     await vi.waitFor(async () =>
-      expect(await readFile(join(home, 'server', 'stopping'), 'utf-8')).toBe(String(pid))
+      expect(await readFile(join(home, 'server', 'stopping'), 'utf-8')).toMatch(
+        new RegExp(`^${pid} .+ 20\\d\\d$`)
+      )
     )
     await waitForOldServer(join(home, 'server'), new AbortController().signal)
     expect(alive(pid)).toBe(false)
-    // A number left behind by a crash is somebody else's by now: waited for once only
+    // A number left behind by a crash is somebody else's by now, which its start time shows
+    await writeFile(join(home, 'server', 'stopping'), `${process.pid} Thu Jan  1 10:00:00 2026`)
+    const before = Date.now()
+    await waitForOldServer(join(home, 'server'), new AbortController().signal, 5000)
+    expect(Date.now() - before).toBeLessThan(2000)
+    // Without one it is waited for once only
     await writeFile(join(home, 'server', 'stopping'), String(process.pid))
     await waitForOldServer(join(home, 'server'), new AbortController().signal, 300)
     await expect(readFile(join(home, 'server', 'stopping'))).rejects.toThrow()

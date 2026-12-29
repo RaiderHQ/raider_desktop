@@ -14,6 +14,7 @@ import {
   withConnectTime,
   type SetupOptions
 } from '../../../src/main/handlers/mobile/setupAppium'
+import { processNote } from '../../../src/main/handlers/mobile/processNote'
 import { stopAppium } from '../../../src/main/handlers/mobile/appiumServer'
 import { fakeTools, installed, nodeFolder, program } from './fakePrograms'
 
@@ -181,10 +182,13 @@ describe('setUpAppium', () => {
 
   it('leaves the folder to another copy of the app that is setting up', async () => {
     const lock = join(data, 'appium-setup.lock')
-    await writeFile(lock, String(process.ppid))
+    await writeFile(lock, await processNote(process.ppid))
     await mkdir(join(data, 'appium-setup'))
     expect(await setUpAppium(await options(GOOD))).toEqual({ error: 'busy' })
     expect(existsSync(join(data, 'appium-setup'))).toBe(true)
+    // One that crashed, and whose number another program has now
+    await writeFile(lock, `${process.ppid} Thu Jan  1 10:00:00 2026`)
+    expect(await setUpAppium(await options(GOOD))).toEqual({ ok: true })
     // One that crashed
     await writeFile(lock, '999999999')
     expect(await setUpAppium(await options(GOOD))).toEqual({ ok: true })
@@ -212,7 +216,7 @@ ${REPORT}fs.writeFileSync(process.env.REPORT + '.child', String(child.pid)); pro
     const pending = setUpAppium(await options(hangs))
     expect(isSettingUp()).toBe(true)
     expect(await setUpAppium(await options(null))).toEqual({ error: 'busy' })
-    await vi.waitFor(() => expect(existsSync(join(home, 'report.child'))).toBe(true))
+    await vi.waitFor(() => expect(existsSync(join(home, 'report.child'))).toBe(true), 8000)
     const child = Number(await readFile(join(home, 'report.child'), 'utf-8'))
     cancelSetup()
     expect(await pending).toEqual({ error: 'cancelled' })

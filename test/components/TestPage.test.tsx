@@ -1795,12 +1795,18 @@ describe('a test recorded on a phone', () => {
     })
   }
 
-  it('asks before it runs on the other kind of phone', async () => {
-    getDeviceSettings.mockResolvedValue({ platform: 'cross_platform', runOn: 'android' })
-    await pressRun()
+  it('blocks nothing twice: the question about another phone is on top of the page', async () => {
+    renderPage(phoneTest)
+    await act(async () => {})
+    act(() =>
+      useRunStore.setState({
+        otherPhone: { recordedOn: 'ios', count: 1, scope: { kind: 'all' }, go: vi.fn() }
+      })
+    )
+    act(() => void dispatchMenuCommand('run'))
     expect(spies.run).not.toHaveBeenCalled()
-    expect(screen.getByText('phoneRecorder.otherPhone.ios')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'mobileRun.runAnyway' }))
+    act(() => useRunStore.setState({ otherPhone: null }))
+    act(() => void dispatchMenuCommand('run'))
     expect(spies.run).toHaveBeenCalledTimes(1)
   })
 

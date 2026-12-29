@@ -36,8 +36,7 @@ import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import { MAX_TAG_LENGTH, MAX_TAGS, TAG_RE, normalizeTags } from '@shared/tags'
 import type { TestRow } from '@foundation/testKey'
 import type { TestResult } from '@foundation/Types/testResult'
-import type { MobileOs } from '@shared/types/mobile'
-import { testOs, type Step } from '@shared/types/step'
+import type { Step } from '@shared/types/step'
 import { activeProjectPath } from '@foundation/activeProject'
 import { onMenuCommand } from '@foundation/menuCommands'
 import { useRecorderOpen } from '../../hooks/useRecorderOpen'
@@ -305,24 +304,6 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
     action(target).catch((error: unknown) => console.error('Recording failed:', error))
   }
 
-  // A project for both kinds of phone: the test was recorded on the one that isn't chosen now
-  const [confirmingOtherPhone, setConfirmingOtherPhone] = useState<MobileOs | null>(null)
-  const run = async (): Promise<void> => {
-    const recordedOn = test && testOs(test.steps)
-    if (recordedOn && projectPath) {
-      try {
-        const settings = await window.api.getDeviceSettings(projectPath)
-        if (!('error' in settings) && settings.runOn && settings.runOn !== recordedOn) {
-          setConfirmingOtherPhone(recordedOn)
-          return
-        }
-      } catch (error) {
-        console.error('Reading the device settings failed:', error)
-      }
-    }
-    await recording.run()
-  }
-
   // The editor's back button comes back to this test
   const editCode = (): void => {
     if (!projectPath || !test?.file) return
@@ -335,13 +316,14 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
     })
   }
 
+  const askingOtherPhone = useRunStore((s) => s.otherPhone !== null)
   // The menu bar's Test › Record and Run act like the toolbar buttons, under the same rules
   // A confirmation on top of the page blocks the buttons; it must block the menu too
   const confirming =
     confirmingDelete ||
     confirmingStartOver ||
     reRecordingFrom !== null ||
-    confirmingOtherPhone !== null
+    askingOtherPhone
   // recordingTarget covers the moment between pressing Record and the recorder starting
   const starting = useRecorderStore((s) => s.recordingTarget !== null)
   const canRecord = !!test && !readOnly && !busy && !starting && !recordingDisabled && !confirming
@@ -350,7 +332,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
     () =>
       onMenuCommand((command) => {
         if (command === 'record' && canRecord) record()
-        if (command === 'run' && canRun) void run()
+        if (command === 'run' && canRun) void recording.run()
         // Stop & save is the Stop button; View file is the toolbar's, which the recording blocks
         if (command === 'stop' && recording.isRecording && !isReplaying) void recording.stop()
         if (command === 'open-file' && !busy && !starting && !confirming && !!test?.file) {
@@ -366,7 +348,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
       canRecord,
       canRun,
       record,
-      run,
+      recording.run,
       recording.isRecording,
       recording.stop,
       recording.saveDraft,
@@ -636,7 +618,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
               position="bottom"
             >
               <button
-                onClick={() => void run()}
+                onClick={() => void recording.run()}
                 disabled={busy || runBusy || isDraft}
                 title={isDraft ? t('run.saveToRun') : undefined}
                 className={`${toolbarButton} text-green-700 hover:bg-green-50`}
@@ -706,7 +688,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
               onEditValue={() => setEditingValue(true)}
               onReRecord={recordingDisabled ? undefined : setReRecordingFrom}
               fixed={fixed}
-              onRunAgain={() => void run()}
+              onRunAgain={() => void recording.run()}
             />
           )}
 
@@ -756,7 +738,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
           )}
 
           {ownRun && (
-            <RunPanel routeKey={location.pathname} onRunAgain={() => void run()} />
+            <RunPanel routeKey={location.pathname} onRunAgain={() => void recording.run()} />
           )}
 
           {isOutputVisible && hasLegacyOutput && (
@@ -794,19 +776,6 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
           })}
           onConfirm={() => reRecordFrom(reRecordingFrom)}
           onCancel={() => setReRecordingFrom(null)}
-        />
-      )}
-      {confirmingOtherPhone && (
-        <ConfirmationModal
-          title={t('phoneRecorder.otherPhone.title')}
-          message={t(`phoneRecorder.otherPhone.${confirmingOtherPhone}`)}
-          confirmLabel={t('mobileRun.runAnyway')}
-          cancelLabel={t('common.cancel')}
-          onConfirm={() => {
-            setConfirmingOtherPhone(null)
-            void recording.run()
-          }}
-          onCancel={() => setConfirmingOtherPhone(null)}
         />
       )}
       {confirmingDelete && test && (

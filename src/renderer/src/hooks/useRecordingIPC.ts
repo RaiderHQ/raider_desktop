@@ -6,7 +6,8 @@ import type { Test } from '@foundation/Types/test'
 import type { TraceStep } from '@foundation/Types/traceStep'
 import type { MobileEvent, MobileOs } from '@shared/types/mobile'
 import type { Step } from '@shared/types/step'
-import { nameSecretStep } from '@shared/secretSteps'
+import type { PhoneRecorded } from '@shared/types/mobileScreen'
+import { forgetRecorded, takeRecorded, withRecorded } from '@foundation/phoneRecorded'
 import { isPendingAssertion } from '@shared/types/pendingAssertion'
 import type { AssertionMessage, PendingAssertion } from '@shared/types/pendingAssertion'
 
@@ -38,14 +39,11 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
         .updateActiveTest((prev) =>
           prev && (recordedTestId === null || prev.id === recordedTestId) ? update(prev) : prev
         )
-    // A secret step is named here, once: later moves, inserts and deletes never renumber it
-    const appendStep = (step: Step): void => {
+    const add = (event: PhoneRecorded): void => {
       if (picking()) return
-      forRecordedTest((prev) => ({
-        ...prev,
-        steps: [...prev.steps, nameSecretStep(step, prev.steps)]
-      }))
+      forRecordedTest((prev) => ({ ...prev, steps: withRecorded(prev.steps, event) }))
     }
+    const appendStep = (step: Step): void => add({ type: 'step', step })
 
     const handleRecordingStarted = (loadedUrl: string, os?: MobileOs): void => {
       const {
@@ -65,6 +63,7 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       setIsRecording(true)
       recordedTestId = activeTest?.id ?? null
       traceSaved = false
+      forgetRecorded()
       if (activeTest) {
         if (breakpointIndex !== null) {
           // Keep the pre-breakpoint steps; new recorded steps will append after them
@@ -122,7 +121,8 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
     }
 
     const handleNewStep = (step: Step): void => {
-      appendStep(step)
+      // Stopping can have asked for it already
+      if (takeRecorded({ type: 'step', step })) appendStep(step)
     }
 
     const handleNewTraceStep = (traceStep: TraceStep): void => {
@@ -142,17 +142,8 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       }
     }
 
-    // Swipes that only brought an element into view become one step to it. When the user has
-    // deleted them, there is nothing to replace
     const handleMobileEvent = (event: MobileEvent): void => {
-      if (event.type !== 'scrolledTo' || picking()) return
-      const { swipes, step } = event
-      forRecordedTest((prev) => {
-        const at = prev.steps.findIndex(({ id }) => swipes.includes(id))
-        if (at === -1) return prev
-        const kept = prev.steps.filter(({ id }) => !swipes.includes(id))
-        return { ...prev, steps: [...kept.slice(0, at), step, ...kept.slice(at)] }
-      })
+      if (event.type === 'scrolledTo' && !picking() && takeRecorded(event)) add(event)
     }
 
     const mobileCleanup = window.api.onMobileEvent(handleMobileEvent)

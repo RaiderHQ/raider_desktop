@@ -1696,6 +1696,7 @@
       "noText": "There is nothing with words there. Click on a text or a field.",
       "notScrollable": "Nothing scrolls there. Start on a part that does.",
       "failed": "The phone couldn't do that. Try again.",
+      "unreadable": "Raider can't read this screen, so nothing on it can be tapped. Swipe, or press Refresh, to try again.",
       "ended": "The recording ended."
     },
     "notStarted": {
@@ -1705,15 +1706,23 @@
       "deviceTimeout": "The phone took too long to start. Try again when it is ready.",
       "running": "Tests are running. Record when they are done.",
       "otherPlatform": "These steps were recorded on another kind of phone. Choose that phone in the device settings, or start over.",
+      "noPlatform": "Choose whether to test on an iPhone or on Android in the device settings, then try again.",
       "noPhone": "This project's tests don't use a phone on this computer, so Raider can't record on it.",
       "sessionFailed": "Raider couldn't open the app on the phone. Check the app file in the device settings, then try again."
     },
+    "notStartedTitle": "The recording didn't start",
     "recordedOn": {
       "ios": "iPhone",
       "android": "Android"
     },
     "otherPhone": {
       "title": "Run on another kind of phone?",
+      "some": {
+        "ios_one": "{{count}} of these tests was recorded on an iPhone, and the project now runs on Android. It may not work there.",
+        "ios_other": "{{count}} of these tests were recorded on an iPhone, and the project now runs on Android. They may not work there.",
+        "android_one": "{{count}} of these tests was recorded on Android, and the project now runs on an iPhone. It may not work there.",
+        "android_other": "{{count}} of these tests were recorded on Android, and the project now runs on an iPhone. They may not work there."
+      },
       "ios": "This test was recorded on an iPhone, and the project now runs on Android. It may not work there.",
       "android": "This test was recorded on Android, and the project now runs on an iPhone. It may not work there."
     }

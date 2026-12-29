@@ -6,8 +6,10 @@ import Logo from '@components/Logo'
 import Tooltip from '@components/Tooltip'
 import RunIndicator from '@components/RunIndicator'
 import ConceptsModal from '@components/ConceptsModal'
+import OtherPhoneModal from '@components/OtherPhoneModal'
 import RecordingGuide, { openRecordingGuide } from '@components/RecordingGuide'
 import ShortcutsSheet from '@components/ShortcutsSheet'
+import { useRunStore } from '@foundation/Stores/runStore'
 import RubyInstallModal from '@components/RubyInstallModal'
 import RubyGemsInstallModal from '@components/RubyGemsInstallModal'
 import TraceViewerOverlay from '@components/TraceViewerOverlay'
@@ -32,6 +34,7 @@ const MainTemplate: React.FC = (): JSX.Element => {
   const [isRubyInstallModalOpen, setIsRubyInstallModalOpen] = useState(false)
   const [isGemsInstallModalOpen, setIsGemsInstallModalOpen] = useState(false)
   const [missingGems, setMissingGems] = useState<string[] | undefined>(undefined)
+  const askingOtherPhone = useRunStore((state) => state.otherPhone !== null)
   const [isConceptsModalOpen, setIsConceptsModalOpen] = useState(false)
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
@@ -96,6 +99,7 @@ const MainTemplate: React.FC = (): JSX.Element => {
     isRubyInstallModalOpen ||
     isGemsInstallModalOpen ||
     isConceptsModalOpen ||
+    askingOtherPhone ||
     isShortcutsOpen ||
     isGuideModalOpen
   // The install modals gate the app; the help overlays swap with each other instead
@@ -282,6 +286,7 @@ const MainTemplate: React.FC = (): JSX.Element => {
         <p className="text-neutral-md text-sm">{raiderVersion ? t('version', { version: raiderVersion }) : t('versionUnknown')}</p>
       </footer>
 
+      <OtherPhoneModal />
       {isConceptsModalOpen && (
         <ConceptsModal
           onClose={() => setIsConceptsModalOpen(false)}

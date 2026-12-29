@@ -14,6 +14,7 @@ import type {
   MobileOs
 } from '@shared/types/mobile'
 import { safeWarn } from '../../utils/safeLog'
+import { isNotedRunning, processNote } from './processNote'
 import { stopAppium } from './appiumServer'
 import { killTree, stopTree } from './childTree'
 import { appiumFolder, downloadFolder, setupLock, stagingFolder } from './folders'
@@ -198,27 +199,18 @@ async function isComplete(folder: string, packages: AppiumSetupInfo['packages'])
   return packages.every(({ version }, i) => versions[i] === version)
 }
 
-const isRunning = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
-
 /** False when another copy of the app is setting up Appium in the same folder */
 async function takeLock(path: string): Promise<boolean> {
   try {
     const { mtimeMs } = await stat(path)
-    const pid = Number(await readFile(path, 'utf-8'))
-    if (pid > 0 && isRunning(pid) && Date.now() - mtimeMs < LOCK_MS) return false
+    const note = await readFile(path, 'utf-8')
+    if (Date.now() - mtimeMs < LOCK_MS && (await isNotedRunning(note))) return false
     await rm(path, { force: true })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
   // Refused when the other copy was faster
-  return writeFile(path, String(process.pid), { flag: 'wx' }).then(
+  return writeFile(path, await processNote(process.pid), { flag: 'wx' }).then(
     () => true,
     (error: NodeJS.ErrnoException) => {
       if (error.code === 'EEXIST') return false

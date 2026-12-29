@@ -11,11 +11,13 @@ vi.mock('electron', () => ({
 
 import { BrowserWindow } from 'electron'
 import exportProject from '../../src/main/handlers/io/exportProject'
+import { PHONE_EXPORT_ERROR } from '../../src/main/handlers/io/exportTest'
 import { appState } from '../../src/main/handlers/appState'
 import { DEFAULT_RECORDER_SETTINGS } from '../../src/main/handlers/config/projectSettings'
 import { readExportHeader } from '../../src/main/codegen/exportHeader'
 import { readSidecar } from '../../src/main/handlers/tests/sidecar'
 import type { Step } from '../../src/shared/types/step'
+import type { ProjectLayout } from '../../src/shared/types/projectLayout'
 import type { Test } from '../../src/shared/types/test'
 
 const mockGetFocusedWindow = BrowserWindow.getFocusedWindow as ReturnType<typeof vi.fn>
@@ -40,6 +42,7 @@ beforeEach(async () => {
   mockGetFocusedWindow.mockReturnValue(fakeWindow)
   appState.tests = new Map()
   appState.projectPath = null
+  appState.layout = null
   appState.projectFramework = 'rspec'
   appState.projectAutomation = 'selenium'
   appState.recorderSettings = { ...DEFAULT_RECORDER_SETTINGS }
@@ -68,6 +71,13 @@ describe('exportProject handler', () => {
     const result = await exportProject()
     expect(result.success).toBe(false)
     expect(result.error).toContain('cancelled')
+  })
+
+  it('refuses the tests of a phone: the project it writes is for a website', async () => {
+    appState.layout = { automation: 'appium' } as ProjectLayout
+    expect(await exportProject()).toEqual({ success: false, error: PHONE_EXPORT_ERROR })
+    expect(mockDialog.showSaveDialog).not.toHaveBeenCalled()
+    expect(await exists(out)).toBe(false)
   })
 
   it('creates the project directory if it does not exist', async () => {

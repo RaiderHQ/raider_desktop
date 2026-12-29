@@ -19,10 +19,11 @@ import type { PendingAssertion } from '@shared/types/pendingAssertion'
 import type { PickResult } from '@shared/types/pick'
 import type { ElementTarget, Step } from '@shared/types/step'
 import { testOs } from '@shared/types/step'
-import type { StartRecordingResult } from '@shared/types/mobileScreen'
+import type { PhoneRecorded, StartRecordingResult } from '@shared/types/mobileScreen'
 import { canRePick } from '@shared/stepFixes'
 import { useTestsSync } from './useTestsSync'
 import { traceSavedOnStop, useRecordingIPC } from './useRecordingIPC'
+import { takeRecorded, takenSoFar, withRecorded } from '@foundation/phoneRecorded'
 
 export interface TestRecording {
   /** Record from the test's start URL, replacing its steps */
@@ -109,15 +110,15 @@ const isMobileProject = (): boolean =>
   useProjectStore.getState().layout?.automation === 'appium'
 
 /** Says why a recording didn't start */
-function sayWhyNotStarted(t: Translate, result: StartRecordingResult): void {
+function sayWhyNotStarted(t: Translate, result: StartRecordingResult, retry?: () => void): void {
   if (result.checks) {
-    useMobileStore.setState({ recordingNotReady: result.checks })
+    useMobileStore.setState({ recordingProblem: { checks: result.checks, retry } })
     return
   }
   // Cancelled: the user knows
   if (result.phoneError === 'cancelled') return
   if (result.phoneError) {
-    toast.error(t(`phoneRecorder.notStarted.${result.phoneError}`))
+    useMobileStore.setState({ recordingProblem: { error: result.phoneError, retry } })
     return
   }
   // No address at all, or one the recorder can't open
@@ -128,22 +129,25 @@ function sayWhyNotStarted(t: Translate, result: StartRecordingResult): void {
 
 /**
  * Opens what the test is about, a website or an app on a phone, for `target`. `kept` are the
- * steps that stay. False when it didn't start, or the user left meanwhile.
+ * steps that stay; `retry` is offered when a phone couldn't be opened. False when it didn't
+ * start, or the user left meanwhile.
  */
 async function openRecorder(
   t: Translate,
   test: Test,
   target: RecordingTarget,
-  kept: Step[]
+  kept: Step[],
+  retry?: () => void
 ): Promise<boolean> {
-  useMobileStore.setState({ recordingNotReady: null })
+  useMobileStore.setState({ recordingProblem: null })
   const mobile = isMobileProject()
   // An empty URL clears any earlier one, so main falls back to the project base URL
   if (!mobile) await window.api.loadUrlRequest(test.url ?? '')
   // The user may have left while this was starting: leaving already saved what there was
   if (leftDuringStart(target)) return false
+  // Null: a website's steps, which only a phone's project has to hear about
   const os = testOs(kept)
-  const result = await (kept.length > 0 && (mobile || os)
+  const result = await (os || (mobile && os === null)
     ? window.api.startRecordingMain(os)
     : window.api.startRecordingMain())
   if (leftDuringStart(target)) {
@@ -152,7 +156,7 @@ async function openRecorder(
   }
   if (!result.success) {
     store().setRecordingTarget(null)
-    sayWhyNotStarted(t, result)
+    sayWhyNotStarted(t, result, retry)
     return false
   }
   if (!mobile) {
@@ -429,12 +433,62 @@ async function saveDraftSteps(
   }
 }
 
+// The phone can take a few seconds for a tap or for typing
+const LAST_STEP_MS = 10_000
+// Closing the window waits for 3 seconds in all
+const LAST_STEP_ON_LEAVE_MS = 2000
+
+/** What the phone is just doing, once it is recorded; nothing when that takes too long */
+async function lastFromPhone(waitMs: number): Promise<PhoneRecorded[]> {
+  const late = new Promise<PhoneRecorded[]>((resolve) => setTimeout(() => resolve([]), waitMs))
+  try {
+    return await Promise.race([window.api.finishPhoneAction(), late])
+  } catch (error) {
+    console.error("Asking for the phone's last step failed:", error)
+    return []
+  }
+}
+
+/** Adds what hasn't been pushed yet to the open test, when it still is the recorded one */
+function addLate(testId: string, events: PhoneRecorded[]): void {
+  if (store().activeTest?.id !== testId) return
+  for (const event of events) {
+    if (!takeRecorded(event)) continue
+    store().updateActiveTest((live) => live && { ...live, steps: withRecorded(live.steps, event) })
+  }
+}
+
+const isRecordingPhone = (): boolean =>
+  isMobileProject() && store().isRecording && store().recordingTarget?.kind !== 'pick'
+
+/** Lets the phone finish the step it is doing. False when the user left meanwhile. */
+let isFinishing = false
+async function finishLastStep(): Promise<boolean> {
+  if (isFinishing) return false
+  const { recordingTarget: target, activeTest: test } = store()
+  isFinishing = true
+  try {
+    const events = await lastFromPhone(LAST_STEP_MS)
+    if (target && leftDuringStart(target)) return false
+    if (test) addLate(test.id, events)
+    return true
+  } finally {
+    isFinishing = false
+  }
+}
+
 /**
  * Ends the recording (and any replay) and saves it to its target. The test is read
- * from the store when called, so later events can't change what is saved.
+ * from the store when called, so later events can't change what is saved: only what a phone
+ * was still doing is added.
  */
 async function stopAndSave(t: Translate, options: StopOptions = {}): Promise<void> {
-  const { recordingTarget: target, activeTestSaved, activeTest: test, draftTest } = store()
+  if (!options.leaving && isRecordingPhone() && !(await finishLastStep())) return
+  const { recordingTarget: target, activeTestSaved, activeTest: open, draftTest } = store()
+  // Leaving can't keep the page waiting: another test may be open by the time the phone is done
+  const before = takenSoFar()
+  const last =
+    options.leaving && isRecordingPhone() ? lastFromPhone(LAST_STEP_ON_LEAVE_MS) : null
   if (store().isReplayingToBreakpoint) {
     Promise.resolve(window.api.cancelReplay()).catch((error: unknown) =>
       console.error('Cancelling the replay failed:', error)
@@ -447,8 +501,21 @@ async function stopAndSave(t: Translate, options: StopOptions = {}): Promise<voi
   store().setGuideOpen(false)
   // Right away, not on main's 'recording-stopped': steps still in flight must not land anywhere
   store().setIsRecording(false)
-  window.api.stopRecordingMain()
+  if (!last) window.api.stopRecordingMain()
   store().setRecordingTarget(null)
+  let test = open
+  if (last) {
+    const events = await last
+    // A recording started since then has ended this one
+    stopAbandonedRecording()
+    if (test) {
+      const steps = events
+        .filter(({ step }) => !before.has(step.id))
+        .reduce(withRecorded, test.steps)
+      test = { ...test, steps }
+      addLate(test.id, events)
+    }
+  }
   if (!target) return
   switch (target.kind) {
     case 'test': {
@@ -538,6 +605,9 @@ export function useTestRecording(): TestRecording {
     if (saved && store().unsavedExample?.testId === unsaved.testId) store().setUnsavedExample(null)
   }, [t, navigate])
 
+  // Why a recording didn't start is about the test that was open
+  useEffect(() => useMobileStore.setState({ recordingProblem: null }), [pathname])
+
   // Main holds a window close while recording (or while steps wait to be saved), so
   // they are saved first
   useEffect(() => {
@@ -611,7 +681,7 @@ export function useTestRecording(): TestRecording {
     const test = store().activeTest
     if (!test) return
     store().setRecordingTarget(target)
-    await openRecorder(t, test, target, [])
+    await openRecorder(t, test, target, [], () => void start({ ...target }))
   }, [])
 
   // Recording drops the steps after the point it goes on from; a cancelled replay keeps them
@@ -630,7 +700,12 @@ export function useTestRecording(): TestRecording {
       setIsReplayingToBreakpoint(true)
 
       // Start recording to show the embedded webview immediately
-      if (!(await openRecorder(t, test, target, stepsToReplay))) {
+      const retry = (): void => {
+        // The steps can have changed since
+        const at = store().activeTest?.steps.findIndex(({ id }) => id === test.steps[index]?.id)
+        if (at !== undefined && at >= 0) void recordFromHere(at, { ...target })
+      }
+      if (!(await openRecorder(t, test, target, stepsToReplay, retry))) {
         // Another recording, started after this one was left, has its own
         if (store().recordingTarget === null) {
           stepsBeforeReplay.current = null
