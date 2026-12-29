@@ -39,6 +39,8 @@ describe('text that was found', () => {
     expect(inspect(structuredClone({ found }), { showHidden: true })).not.toContain('hunter2')
   })
 
+  it('is marked as hidden in a log', () => expect(inspect({ found })).toBe('{ found: (hidden) }'))
+
   it('has a length, and is what it was to the checks', () => {
     expect(found).toHaveLength(7)
     expect(readFound(found)).toBe('hunter2')

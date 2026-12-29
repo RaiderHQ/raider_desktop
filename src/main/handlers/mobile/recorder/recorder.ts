@@ -145,8 +145,7 @@ async function readScreen(recording: Recording): Promise<void> {
   recording.turned = turned
   recording.revision++
   recording.field = null
-  for (const node of tree.nodes)
-    if (node.secret) recording.known.addField([fieldSigns(tree, node)])
+  for (const node of tree.nodes) if (node.secret) recording.known.addField([fieldSigns(tree, node)])
   sendEvent({
     type: 'screen',
     screen: {

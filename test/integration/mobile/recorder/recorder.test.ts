@@ -1363,7 +1363,8 @@ describe('checks', () => {
       ['no name', (xml: string) => xml.replace(/password-input|Password input/g, '')],
       [
         'no name of its own',
-        (xml: string) => xml.replace('label="Password input"', '').replace(/username-/g, 'password-')
+        (xml: string) =>
+          xml.replace('label="Password input"', '').replace(/username-/g, 'password-')
       ]
     ])('records what is typed into another field in its place, with %s', async (_what, change) => {
       await open('ios')

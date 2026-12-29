@@ -250,12 +250,20 @@ describe('errorReason', () => {
 
   it('hides a value before the line is cut', () => {
     const long = `expected ${'x'.repeat(100)} to have value "${'y'.repeat(20)}", last seen "`
-    const v = withOutput([{ stream: 'stderr', chunk: foundText(`${long}hunter2${'z'.repeat(200)}" after 1.0s`) }])
+    const v = withOutput([
+      { stream: 'stderr', chunk: foundText(`${long}hunter2${'z'.repeat(200)}" after 1.0s`) }
+    ])
     expect(errorReason(v, showing)).toBe(`${long.slice(0, -1)}(hidden) after 1.0s`)
   })
 
   it('hides it before the name of the worker comes in front', () => {
-    const typed = { id: 't', kind: 'type', element: { strategy: 'css', value: '#p' }, text: '', secret: true } as const
+    const typed = {
+      id: 't',
+      kind: 'type',
+      element: { strategy: 'css', value: '#p' },
+      text: '',
+      secret: true
+    } as const
     const v = withOutput([
       { stream: 'stdout', chunk: foundText('     got: "hunter2"\n'), worker: 1 },
       { stream: 'stdout', chunk: foundText('done') }
@@ -265,7 +273,10 @@ describe('errorReason', () => {
 
   it('is null without output and caps long lines', () => {
     expect(errorReason(withOutput([]), showing)).toBeNull()
-    const reason = errorReason(withOutput([{ stream: 'stderr', chunk: foundText('e'.repeat(500)) }]), showing)
+    const reason = errorReason(
+      withOutput([{ stream: 'stderr', chunk: foundText('e'.repeat(500)) }]),
+      showing
+    )
     expect(reason).toHaveLength(200)
   })
 })

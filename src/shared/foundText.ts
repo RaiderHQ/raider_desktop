@@ -29,7 +29,7 @@ export class FoundText {
     return HIDDEN
   }
 
-  /** What console.log writes in Node, which would show the text otherwise */
+  /** What console.log writes in Node, which has its own way to print objects */
   [Symbol.for('nodejs.util.inspect.custom')](): string {
     return HIDDEN
   }
