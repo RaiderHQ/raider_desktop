@@ -121,8 +121,12 @@ async function startEmulator(
   }
   const find = async (): Promise<string | null> => {
     for (const serial of emulatorSerials(await adb('devices'))) {
-      const name = (await adb('-s', serial, 'emu', 'avd', 'name')).split(/\r?\n/)[0].trim()
-      if (name === avd) return serial
+      const told = await adb('-s', serial, 'emu', 'avd', 'name')
+      // Its console says nothing when ~/.emulator_console_auth_token is empty or not readable
+      const name = told.trim()
+        ? told
+        : await adb('-s', serial, 'shell', 'getprop', 'ro.boot.qemu.avd_name')
+      if (name.split(/\r?\n/)[0].trim() === avd) return serial
     }
     return null
   }

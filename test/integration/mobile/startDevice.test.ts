@@ -128,6 +128,18 @@ describe('an emulator', () => {
     expect(launch).not.toHaveBeenCalled()
   })
 
+  it('is recognised when its console does not say its name', async () => {
+    const launch = vi.fn()
+    const run: RunTool = async (_file, args) => {
+      if (args[0] === 'devices') return 'List of devices attached\nemulator-5554\tdevice\n'
+      // What adb does when the console's token file is empty: nothing, and no error
+      if (args[2] === 'emu') return ''
+      return args[4] === 'ro.boot.qemu.avd_name' ? 'Raider_C\n' : '1\n'
+    }
+    expect(await startDevice(phone, options(run, { launch, bootMs: 50 }))).toBe('ready')
+    expect(launch).not.toHaveBeenCalled()
+  })
+
   it('says when the program ends, or takes too long', async () => {
     const run = adb({ running: false, bootedAfter: 0 })
     const launch: StartDevice['launch'] = (_file, _args, _env, onExit) => onExit()
