@@ -1,6 +1,7 @@
 // Reads raider_reporter's local output (raider-results/) into the shape the
 // project dashboard already renders. Local only: no network access.
 
+import { plainTestName } from '@shared/testName'
 import { TRACE_CONTENT_TYPE } from '@shared/types/raiderTrace'
 import type { ComparisonStatus, ScreenshotComparison, TestResult } from './Types/testResult'
 import type { TraceRef } from './Types/testResult'
@@ -147,7 +148,7 @@ const toRow = (
   finishedAt?: string
 ): TestResult => {
   const row: TestResult = {
-    name: typeof result.full_name === 'string' ? result.full_name : '',
+    name: typeof result.full_name === 'string' ? plainTestName(result.full_name) : '',
     status: mapStatus(typeof result.status === 'string' ? result.status : undefined)
   }
   const failure = isObject(result.failure) ? result.failure : undefined

@@ -74,6 +74,11 @@ describe('loadRaiderResults', () => {
     expect(rows![1].statusDetails?.message).toBe('boom')
   })
 
+  it('says the name of a recorded test once', async () => {
+    const api = makeApi({ 'run.json': run([r('Check the price Check the price', 'passed')]) })
+    expect((await loadRaiderResults('/proj', api))![0].name).toBe('Check the price')
+  })
+
   it('keeps identifier, file_path and line_number', async () => {
     const api = makeApi({
       'run.json': run([

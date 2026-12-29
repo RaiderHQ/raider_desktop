@@ -1,3 +1,4 @@
+import { plainTestName } from '../testName'
 import {
   TRACE_ENTRY_NAME,
   type RaiderTraceConsole,
@@ -271,7 +272,7 @@ export function parseTraceIndex(
     const index: RaiderTraceIndex = {
       version: 1,
       test: {
-        fullName: str(test.full_name) ?? '',
+        fullName: plainTestName(str(test.full_name) ?? ''),
         status: str(test.status) ?? '',
         error: errorInfo(test.error)
       },
