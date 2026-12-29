@@ -135,6 +135,8 @@ describe('startAppium', () => {
       '127.0.0.1',
       '--port',
       String(port),
+      '--log-level',
+      'warn',
       '--config',
       join(home, 'server', 'config.json')
     ])

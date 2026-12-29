@@ -180,6 +180,8 @@ async function start({
     await writeFile(config, '{}\n', { mode: 0o600 })
     signal.throwIfAborted()
     const server = [install.main, 'server', '--address', APPIUM_HOST, '--port', `${appiumPort()}`]
+    // By default it writes every request, and with it what the tests type
+    server.push('--log-level', 'warn')
     const child = spawn(node, ['--require', guard, ...server, '--config', config], {
       cwd: folder,
       env,
