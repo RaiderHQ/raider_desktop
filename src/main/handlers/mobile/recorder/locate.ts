@@ -8,10 +8,14 @@ import type { ElementTarget, Locator } from '../../../../shared/types/step'
 import { mobileQuery, type MobileQuery } from '../../../../shared/mobileLocators'
 import { xpathLiteral } from '../../../../shared/locatorSelectors'
 import { ancestors, type ScreenTree, type TreeNode } from './tree'
+import { WebDriverError } from './webdriver'
 
 const MAX_WORDS = 200
 const MAX_NAME = 80
 const MAX_MATCHES = 6
+// An app can put thousands of elements in one box
+const MAX_BOX = 100
+const MAX_TRIES = 12
 
 /** Ids that change between two starts or builds of the app: memory addresses, UUIDs and the like */
 export const looksGeneratedNative = (id: string): boolean =>
@@ -45,7 +49,7 @@ function sameBox(node: TreeNode): TreeNode[] {
         addInner(child)
       })
   addInner(node)
-  return box
+  return box.slice(0, MAX_BOX)
 }
 
 /** The attribute a locator compares, as the tree has it */
@@ -91,6 +95,7 @@ function wordsOf(os: MobileOs, node: TreeNode): string {
 const isOwnId = ({ attributes: a, accessibilityId: id }: TreeNode): boolean =>
   id !== a.label && id !== a.value
 
+/** On Android the app's own id first: what screen readers say there can change, as in "2 items" */
 function idLocators(os: MobileOs, box: TreeNode[]): Locator[] {
   const accessibility = box
     .filter((node) => usableId(node.accessibilityId) && (os === 'android' || isOwnId(node)))
@@ -98,7 +103,7 @@ function idLocators(os: MobileOs, box: TreeNode[]): Locator[] {
   const resource = box
     .filter((node) => usableId(node.resourceId))
     .map((node): Locator => ({ by: 'resourceId', value: node.resourceId }))
-  return [...accessibility, ...resource]
+  return [...resource, ...accessibility]
 }
 
 function wordLocators(os: MobileOs, box: TreeNode[]): Locator[] {
@@ -110,6 +115,26 @@ function wordLocators(os: MobileOs, box: TreeNode[]): Locator[] {
     ...words.map(({ text }): Locator => ({ by: 'mobileText', text })),
     ...words.map(({ text, type }): Locator => ({ by: 'mobileText', text, type }))
   ]
+}
+
+/**
+ * The one text inside an Android view that reacts to taps: a tap on it is a tap on the view.
+ * Null when there are more, or when something else would take the tap.
+ */
+function onlyTextIn(os: MobileOs, node: TreeNode): TreeNode | null {
+  if (os !== 'android' || !node.tappable || node.scrollable || node.field) return null
+  const found: TreeNode[] = []
+  const look = (outer: TreeNode): void => {
+    for (const child of outer.children) {
+      if (found.length > 1) return
+      if (wordsOf(os, child)) found.push(child)
+      look(child)
+    }
+  }
+  look(node)
+  const [text] = found
+  if (found.length !== 1 || !text.visible || text.tappable) return null
+  return [...ancestors(text)].find(({ tappable }) => tappable) === node ? text : null
 }
 
 const TAG = /^[A-Za-z][\w.]*$/
@@ -143,6 +168,8 @@ export function nameOf(node: TreeNode): string {
   return name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
 }
 
+const NO_ANSWER = ['invalid session id', 'timeout']
+
 export interface LivePhone {
   /** The ids of the elements a query finds now, in the phone's order */
   findAll(query: MobileQuery): Promise<string[]>
@@ -175,20 +202,38 @@ export async function locate(
     ...(name && { label: name }),
     ...(!name && !node.field && { region: true })
   }
-  const unique = [...idLocators(os, box), ...wordLocators(os, box)].filter((locator) => {
-    const found = findInTree(tree, locator)
-    return found.length > 0 && found.every((match) => box.includes(match))
-  })
   const tried = new Set<string>()
-  for (const locator of [...unique, { by: 'xpath', value: xpath } as Locator]) {
-    const target: ElementTarget = { ...base, locator }
+  /** Appium's name for the element in `rect`, when the locator finds that and nothing else */
+  const prove = async (target: ElementTarget, rect: Rect): Promise<string | null> => {
     const query = mobileQuery(target)
-    if (!query || tried.has(query.value)) continue
+    if (!query || tried.has(query.value)) return null
     tried.add(query.value)
-    const elements = await phone.findAll(query)
-    if (elements.length === 0 || elements.length > MAX_MATCHES) continue
-    const rects = await Promise.all(elements.map((element) => phone.rect(element)))
-    if (rects.every((rect) => sameRect(rect, node.rect))) return { target, element: elements[0] }
+    try {
+      const elements = await phone.findAll(query)
+      if (elements.length === 0 || elements.length > MAX_MATCHES) return null
+      const rects = await Promise.all(elements.map((element) => phone.rect(element)))
+      return rects.every((found) => sameRect(found, rect)) ? elements[0] : null
+    } catch (error) {
+      // The driver may not take this one; without an answer at all, no other will do better
+      if (error instanceof WebDriverError && !NO_ANSWER.includes(error.code)) return null
+      throw error
+    }
   }
-  return null
+
+  const text = onlyTextIn(os, node)
+  const ways = [
+    ...[...idLocators(os, box), ...wordLocators(os, box)].map((locator) => ({ locator, box })),
+    ...(text ? wordLocators(os, [text]).map((locator) => ({ locator, box: [text] })) : [])
+  ]
+  for (const { locator, box: wanted } of ways) {
+    if (tried.size >= MAX_TRIES) break
+    const found = findInTree(tree, locator)
+    if (found.length === 0 || !found.every((match) => wanted.includes(match))) continue
+    const target: ElementTarget = { ...base, locator }
+    const element = await prove(target, wanted[0].rect)
+    if (element) return { target, element }
+  }
+  const target: ElementTarget = { ...base, locator: { by: 'xpath', value: xpath } }
+  const element = await prove(target, node.rect)
+  return element ? { target, element } : null
 }

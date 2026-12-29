@@ -38,10 +38,12 @@ const uiSelector = (method: 'text' | 'resourceId', text: string): MobileQuery =>
   value: `new UiSelector().${method}(${doubleQuoted(text)})`
 })
 
-const byAttribute = (attribute: string, text: string, tag = '*'): MobileQuery => ({
-  using: 'xpath',
-  value: `//${tag}[@${attribute}=${xpathLiteral(text)}]`
-})
+const byAttribute = (attribute: string, text: string, type = '*'): MobileQuery => {
+  const words = `@${attribute}=${xpathLiteral(text)}`
+  // The driver's tree writes a class inside another without its $, which no XPath name can have
+  const value = type.includes('$') ? `//*[@class="${type}" and ${words}]` : `//${type}[${words}]`
+  return { using: 'xpath', value }
+}
 
 // An element type as the trees have them; anything else would be part of the query
 const TYPE = /^[A-Za-z][\w.$]*$/

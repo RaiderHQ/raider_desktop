@@ -3,8 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Locator } from '../../../../src/shared/types/step'
 import { elementAt } from '../../../../src/shared/types/mobileScreen'
 import { mobileQuery } from '../../../../src/shared/mobileLocators'
-import { locate, looksGeneratedNative } from '../../../../src/main/handlers/mobile/recorder/locate'
+import {
+  locate,
+  looksGeneratedNative,
+  sameRect,
+  type LivePhone
+} from '../../../../src/main/handlers/mobile/recorder/locate'
 import { Phone } from '../../../../src/main/handlers/mobile/recorder/phone'
+import { readTree, type TreeNode } from '../../../../src/main/handlers/mobile/recorder/tree'
+import { WebDriverError } from '../../../../src/main/handlers/mobile/recorder/webdriver'
 import { DEMO, fixture, startFakeAppium, type FakeAppium } from '../../../helpers/fakeAppium'
 
 let fake: FakeAppium
@@ -72,8 +79,10 @@ describe('on iOS', () => {
 })
 
 describe('on Android', () => {
-  it('goes by what screen readers say, then by the id, then by the words', async () => {
+  it('goes by the id, then by what screen readers say, then by the words', async () => {
     await start('android')
+    expect(await locatorAt(500, 730)).toEqual({ by: 'resourceId', value: 'username-input' })
+    fake.show(fixture('and-login').replace('resource-id="username-input"', 'resource-id=""'))
     expect(await locatorAt(500, 730)).toEqual({ by: 'accessibilityId', value: 'Username input' })
     expect(await locatorAt(200, 1520, 'check')).toEqual({
       by: 'resourceId',
@@ -150,5 +159,153 @@ describe('what is typed', () => {
     expect(typing[0].sensitive).toBe(true)
     await phone.close()
     expect(fake.sessions).toBe(0)
+  })
+})
+
+describe('against a phone that answers as told', () => {
+  const view = (attributes: string, inside = '', tag = 'android.view.View'): string =>
+    `<${tag} class="${tag}" bounds="[0,0][100,50]" ${attributes}>${inside}</${tag}>`
+  const screenOf = (...views: string[]): string =>
+    `<hierarchy width="1000" height="2000">${view('', views.join(''))}</hierarchy>`
+
+  const locateIn = async (
+    xml: string,
+    pick: (node: TreeNode) => boolean,
+    answers: Partial<LivePhone> = {}
+  ): Promise<{ locator?: Locator | null; asked: string[] }> => {
+    const tree = readTree(xml, 'android')
+    const node = tree.nodes.find(pick)!
+    const asked: string[] = []
+    const located = await locate(tree, node, {
+      findAll: async (query) => {
+        asked.push(query.value)
+        return answers.findAll ? answers.findAll(query) : ['e']
+      },
+      rect: answers.rect ?? (async () => node.rect)
+    })
+    return { locator: located && located.target.locator, asked }
+  }
+  const save = view('resource-id="save" content-desc="Save it" text="Save"')
+  const isSave = (node: TreeNode): boolean => node.resourceId === 'save'
+
+  it('goes on to the next way when the phone refuses one', async () => {
+    const { locator } = await locateIn(screenOf(save), isSave, {
+      findAll: async ({ using }) => {
+        if (using === '-android uiautomator') throw new WebDriverError('invalid selector', 'no')
+        return ['e']
+      }
+    })
+    expect(locator).toEqual({ by: 'accessibilityId', value: 'Save it' })
+  })
+
+  it.each([
+    new WebDriverError('invalid session id', ''),
+    new WebDriverError('timeout', ''),
+    Object.assign(new Error('refused'), { code: 'ECONNREFUSED' })
+  ])('stops at once when the phone is gone: %s', async (error) => {
+    const findAll = vi.fn(async () => {
+      throw error
+    })
+    await expect(locateIn(screenOf(save), isSave, { findAll })).rejects.toBe(error)
+    expect(findAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not take an element that is in another place', async () => {
+    const { locator } = await locateIn(screenOf(save), isSave, {
+      rect: async () => ({ x: 0, y: 4, width: 100, height: 50 })
+    })
+    expect(locator).toBeNull()
+  })
+
+  it('does not take a way that finds many, however alike they are', async () => {
+    const { locator } = await locateIn(screenOf(save), isSave, {
+      findAll: async ({ using }) =>
+        using === '-android uiautomator' ? Array.from({ length: 7 }, (_, i) => `${i}`) : ['e']
+    })
+    expect(locator).toMatchObject({ by: 'accessibilityId' })
+  })
+
+  it('skips ids that change', async () => {
+    const xml = screenOf(view('resource-id="view-1735430400" text="Pay"'))
+    const { locator } = await locateIn(xml, ({ text }) => text === 'Pay')
+    expect(locator).toEqual({ by: 'mobileText', text: 'Pay' })
+  })
+
+  it("never goes by a field's content", async () => {
+    const xml = screenOf(view('text="typed before"', '', 'android.widget.EditText'))
+    const { locator, asked } = await locateIn(xml, ({ field }) => field)
+    expect(locator).toMatchObject({ by: 'xpath' })
+    expect(asked.join()).not.toContain('typed before')
+  })
+
+  it('never goes by the content of a password field, whatever kind it is', async () => {
+    const xml = screenOf(view('text="hunter2" password="true"'))
+    const { asked } = await locateIn(xml, ({ secret }) => secret)
+    expect(asked.join()).not.toContain('hunter2')
+  })
+
+  it('writes a type XPath can read when the class is one inside another', async () => {
+    const tab = (more: string): string =>
+      `<a.B.Tab class="a.B$Tab" text="Two&#10;lines" bounds="${more}"/>`
+    const label = view('text="Two&#10;lines"').replace('[0,0][100,50]', '[0,90][100,140]')
+    const { asked } = await locateIn(
+      screenOf(tab('[0,300][50,340]'), label),
+      ({ tag }) => tag === 'a.B.Tab'
+    )
+    expect(asked[0]).toBe('//*[@class="a.B$Tab" and @text="Two\nlines"]')
+  })
+
+  describe('a view that reacts to taps and has no name', () => {
+    const text = (words: string, bounds: string): string =>
+      `<android.widget.TextView class="android.widget.TextView" text="${words}" bounds="${bounds}"/>`
+    const card = (...inside: string[]): string => view('clickable="true"', inside.join(''))
+    const isCard = ({ tappable }: TreeNode): boolean => tappable
+    const inner = { x: 10, y: 10, width: 30, height: 10 }
+
+    it('goes by the one text in it', async () => {
+      const { locator } = await locateIn(screenOf(card(text('Pay', '[10,10][40,20]'))), isCard, {
+        rect: async () => inner
+      })
+      expect(locator).toEqual({ by: 'mobileText', text: 'Pay' })
+    })
+
+    it.each([
+      ['there are two', card(text('Pay', '[10,10][40,20]'), text('Now', '[10,30][40,40]'))],
+      [
+        'the text is elsewhere too',
+        card(text('Pay', '[10,10][40,20]')) + text('Pay', '[0,900][9,950]')
+      ],
+      [
+        'a smaller view in it takes the tap',
+        card(card(text('Pay', '[10,10][40,20]')).replace('[0,0][100,50]', '[5,5][45,25]'))
+      ],
+      ['it is a list', view('clickable="true" scrollable="true"', text('Pay', '[10,10][40,20]'))]
+    ])('goes by its place when %s', async (_why, xml) => {
+      const { locator } = await locateIn(screenOf(xml), isCard)
+      expect(locator).toMatchObject({ by: 'xpath' })
+    })
+  })
+
+  it('asks the phone a few times only, however many elements fill one box', async () => {
+    const many = Array.from({ length: 4000 }, (_, i) => view(`resource-id="r${i}" text="t${i}"`))
+    const { locator, asked } = await locateIn(
+      screenOf(...many),
+      ({ parent }) => parent === null,
+      {
+        findAll: async ({ using }) => (using === 'xpath' ? ['e'] : [])
+      }
+    )
+    expect(asked.length).toBeLessThanOrEqual(13)
+    expect(locator).toMatchObject({ by: 'xpath' })
+  })
+})
+
+describe('sameRect', () => {
+  const rect = { x: 10, y: 20, width: 30, height: 40 }
+  it('allows for rounding, and looks at all four sides', () => {
+    expect(sameRect(rect, { x: 11, y: 19, width: 31, height: 39 })).toBe(true)
+    for (const side of ['x', 'y', 'width', 'height'] as const) {
+      expect(sameRect(rect, { ...rect, [side]: rect[side] + 2 })).toBe(false)
+    }
   })
 })
