@@ -5,13 +5,15 @@ interface StepPictureProps {
   label: string
   /** The picture file; undefined while it's still being looked up, null when there is none */
   path: string | null | undefined
+  /** Which picture it is, when a later one can have the same path: a run writes over the last */
+  version?: string
   /** Said in place of a missing picture */
   missing: string
   testId?: string
 }
 
 /** One labelled picture of the page, or a line saying there isn't one. */
-const StepPicture: React.FC<StepPictureProps> = ({ label, path, missing, testId }) => {
+const StepPicture: React.FC<StepPictureProps> = ({ label, path, version, missing, testId }) => {
   const [src, setSrc] = useState<string | null | undefined>(undefined)
 
   useEffect(() => {
@@ -30,7 +32,7 @@ const StepPicture: React.FC<StepPictureProps> = ({ label, path, missing, testId 
     return (): void => {
       active = false
     }
-  }, [path])
+  }, [path, version])
 
   return (
     <figure data-testid={testId} className="min-w-0 flex-1">

@@ -85,6 +85,7 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
       testId="picture-failed"
       label={t('failedStep.whenFailed')}
       path={result.screenshot ?? null}
+      version={result.finishedAt}
       missing={t('failedStep.noRunPicture')}
     />
   )

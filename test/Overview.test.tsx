@@ -5,7 +5,7 @@ import '@testing-library/jest-dom'
 import useTitleStore from '@foundation/Stores/titleStore'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
-import { Link, MemoryRouter } from 'react-router'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import toast from 'react-hot-toast'
@@ -1582,6 +1582,27 @@ describe('Overview live runs', (): void => {
         dispatchMenuCommand('save')
       })
       expect(mockApi.editFile).toHaveBeenCalledTimes(1)
+    })
+
+    it('a link to the test that was open last leaves the Dashboard, each time', async () => {
+      const route = '/overview/tests/id:t1'
+      await act(async () => {
+        render(
+          <MemoryRouter initialEntries={[route]}>
+            <Routes>
+              <Route path="/overview/tests/:testKey" element={<Overview />} />
+            </Routes>
+            <Link to={route}>fix-in-test</Link>
+          </MemoryRouter>
+        )
+      })
+      const tab = (name: string): HTMLElement => screen.getByText(`overview.tabs.${name}`)
+      for (let i = 0; i < 2; i++) {
+        await act(async () => void fireEvent.click(tab('dashboard')))
+        expect(tab('dashboard').className).toContain('border-ruby')
+        await act(async () => void fireEvent.click(screen.getByText('fix-in-test')))
+        expect(tab('tests').className).toContain('border-ruby')
+      }
     })
 
     describe('the new test route (menu New test)', () => {
