@@ -153,32 +153,35 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
     pointer && !busy ? elementAt(screen.elements, pointer.x, pointer.y, purpose) : null
 
   return (
-    <div data-testid="phone-recorder" className="h-full flex flex-col gap-2 p-3">
-      <div className="flex items-center gap-2 min-h-[1.75rem]">
-        {screen.os === 'android' && (
+    <div data-testid="phone-recorder" className="h-full flex gap-3 p-3">
+      {/* Beside the picture, so that it keeps its size when there is a field to type into */}
+      <div className="w-44 shrink-0 flex flex-col gap-2">
+        <div className="flex gap-2">
+          {screen.os === 'android' && (
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={busy || purpose === 'check'}
+              onClick={() => void act({ kind: 'back' })}
+            >
+              {t('phoneRecorder.back')}
+            </button>
+          )}
           <button
             type="button"
             className={buttonClass}
-            disabled={busy || purpose === 'check'}
-            onClick={() => void act({ kind: 'back' })}
+            disabled={busy}
+            onClick={() => void act({ kind: 'refresh' })}
           >
-            {t('phoneRecorder.back')}
+            {t('phoneRecorder.refresh')}
           </button>
-        )}
-        <button
-          type="button"
-          className={buttonClass}
-          disabled={busy}
-          onClick={() => void act({ kind: 'refresh' })}
-        >
-          {t('phoneRecorder.refresh')}
-        </button>
-        <p role="status" className="flex-1 text-xs text-neutral-dk">
+        </div>
+        <p role="status" className="text-xs text-neutral-dk">
           {busy ? t('phoneRecorder.busy') : t(`phoneRecorder.hint.${hint ?? 'none'}`)}
         </p>
+        {field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />}
       </div>
-      {field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />}
-      <div className="flex-1 min-h-0 flex justify-center">
+      <div className="flex-1 min-w-0 min-h-0 flex justify-center">
         <div
           data-testid="phone-screen"
           aria-busy={busy}

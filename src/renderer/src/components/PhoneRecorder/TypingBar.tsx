@@ -21,24 +21,26 @@ const TypingBar: React.FC<TypingBarProps> = ({ field, busy, onAction }) => {
   return (
     <form
       data-testid="phone-typing"
-      className="flex flex-col gap-1"
+      className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault()
         if (text !== '') onAction({ kind: 'type', text })
       }}
     >
-      <div className="flex items-center gap-2">
-        <input
-          autoFocus
-          type={field.secret ? 'password' : 'text'}
-          autoComplete="off"
-          value={text}
-          disabled={busy}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={label}
-          aria-label={label}
-          className="flex-1 min-w-0 px-3 py-1 border border-neutral-bdr rounded text-sm focus:ring-ruby focus:border-ruby transition-colors"
-        />
+      <label className="text-xs text-neutral-dk break-words" htmlFor="phone-typing-text">
+        {label}
+      </label>
+      <input
+        id="phone-typing-text"
+        autoFocus
+        type={field.secret ? 'password' : 'text'}
+        autoComplete="off"
+        value={text}
+        disabled={busy}
+        onChange={(e) => setText(e.target.value)}
+        className="w-full px-3 py-1 border border-neutral-bdr rounded text-sm focus:ring-ruby focus:border-ruby transition-colors"
+      />
+      <div className="flex flex-wrap gap-2">
         <button type="submit" className={buttonClass} disabled={busy || text === ''}>
           {t('phoneRecorder.type')}
         </button>
