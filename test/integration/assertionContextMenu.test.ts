@@ -52,6 +52,23 @@ describe('showAssertionContextMenu', () => {
     template = []
   })
 
+  it('carries the pick without rows for a text check only', () => {
+    const plain = { selector: 'td', strategy: 'css', locator: undefined }
+    showAssertionContextMenu(null, {
+      selector: '//td',
+      strategy: 'xpath',
+      plain,
+      elementText: 'Pending'
+    })
+    const send = (label: string): unknown => {
+      template.find((i) => i.label === label)!.click!({} as never, undefined, {} as never)
+      return mockSend.mock.calls.pop()![1]
+    }
+    const plainElement = { strategy: 'css', value: 'td', label: 'Pending' }
+    expect(send(t('textIs'))).toMatchObject({ plainElement })
+    expect(send(t('visible'))).not.toHaveProperty('plainElement')
+  })
+
   it("keeps a well-formed locator on the assertion step's element", () => {
     expect(choose(t('visible'), ROLE_LOCATOR)).toMatchObject({
       kind: 'assert',

@@ -1,4 +1,6 @@
 import type { AssertKind, ElementTarget, Step } from '@shared/types/step'
+import { agreesWith, findsByOwnText } from '@shared/stepFixes'
+import type { PendingAssertion } from '@shared/types/pendingAssertion'
 
 // Page-level checks read the browser, not an element
 const PAGE_CHECKS: AssertKind[] = ['titleEquals', 'urlIncludes']
@@ -16,6 +18,25 @@ export function buildAssertionStep(
     ...(element && !PAGE_CHECKS.includes(kind) ? { element } : {}),
     ...(expected !== undefined ? { expected } : {})
   }
+}
+
+/** Whether a row locator can find the element once it shows the expected text. */
+function findsExpected(info: PendingAssertion, expected: string): boolean {
+  const { element, pendingAssertion: check, text } = info
+  return !element || agreesWith(check, expected, text) || findsByOwnText(element, check, expected)
+}
+
+/**
+ * The step of an assertion once its expected text is known. An element found by its own text
+ * can't be checked for another one, so that check finds it the way it would be without rows.
+ */
+export function pendingAssertionStep(info: PendingAssertion, expected: string): Step {
+  const usePlain = info.plainElement && !findsExpected(info, expected)
+  return buildAssertionStep(
+    info.pendingAssertion,
+    usePlain ? info.plainElement : info.element,
+    expected
+  )
 }
 
 const MODAL_TYPES: Partial<Record<AssertKind, string>> = {

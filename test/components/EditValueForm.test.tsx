@@ -50,6 +50,22 @@ describe('EditValueForm', () => {
     expect(screen.queryByRole('button', { name: 'failedStep.useThis' })).not.toBeInTheDocument()
   })
 
+  it('offers a new pick when the element is found by the text being replaced', () => {
+    const step: Step = {
+      ...assertText,
+      element: { ...el, locator: { by: 'text', text: 'Hi' } }
+    }
+    const onSave = vi.fn()
+    const onRePick = vi.fn()
+    render(<EditValueForm step={step} onSave={onSave} onRePick={onRePick} onCancel={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'failedStep.rePick' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Bye' } })
+    expect(screen.queryByRole('button', { name: 'failedStep.save' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'failedStep.rePick' }))
+    expect(onRePick).toHaveBeenCalledWith({ ...step, expected: 'Bye' })
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it('cancels', () => {
     const onCancel = vi.fn()
     render(<EditValueForm step={assertText} onSave={vi.fn()} onCancel={onCancel} />)

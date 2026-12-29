@@ -241,6 +241,35 @@ describe('pick mode in main', () => {
     expect(request.locator).toEqual({ by: 'role', role: 'button', name: 'n'.repeat(500) })
   })
 
+  it('keeps a row locator, rebuilt from known keys', async () => {
+    await pickOn()
+    const container = { role: 'row', text: 'Ada' }
+    const inner = { by: 'role', role: 'button', name: 'Remove' }
+    handleRecorderPicked(7, {
+      strategy: 'xpath',
+      selector: '//x',
+      locator: {
+        by: 'within',
+        container: { ...container, extra: 1 },
+        inner: { ...inner, inner: { by: 'x' } }
+      }
+    })
+    expect(picked()).toEqual([
+      [
+        'recorder-picked',
+        {
+          element: { strategy: 'xpath', value: '//x', locator: { by: 'within', container, inner } }
+        }
+      ]
+    ])
+  })
+
+  it('hands the row itself, and a check on it, to the menu', () => {
+    const locator = { by: 'within', container: { role: 'listitem', text: 'Milk' }, inner: null }
+    handleShowAssertionContextMenu(7, { strategy: 'xpath', selector: '//x', locator })
+    expect((showMenu.mock.calls[0][1] as { locator: unknown }).locator).toEqual(locator)
+  })
+
   describe('a right-click in the recorder', () => {
     it('is ignored while picking', async () => {
       await pickOn()
@@ -277,6 +306,38 @@ describe('pick mode in main', () => {
     expect(await handleSetPickMode(1, true, 'delete')).toEqual({ success: false })
     expect(await handleSetPickMode(1, true, { x: 1 })).toEqual({ success: false })
     expect(state.pickMode).toBe(false)
+  })
+
+  it('tells the guest that a pick is for a check, also when it has to go on', async () => {
+    await pickOn(() => handleSetPickMode(1, true, 'assert'))
+    expect(guestSend).toHaveBeenLastCalledWith('recorder-pick-mode', true, 'assert')
+    guestSend.mockClear()
+    handleRecorderPicked(7, { strategy: 'css', selector: '' })
+    expect(guestSend).toHaveBeenLastCalledWith('recorder-pick-mode', true, 'assert')
+  })
+
+  it('a pick for a repick brings the pick that does without the text', async () => {
+    await pickOn(() => handleSetPickMode(1, true, 'repick'))
+    const plain = {
+      strategy: 'css',
+      selector: 'p',
+      locator: { by: 'css', value: 'p', positional: false, x: 1 }
+    }
+    handleRecorderPicked(7, { strategy: 'xpath', selector: '//p', innerText: 'Hi', plain })
+    expect(picked()).toEqual([
+      [
+        'recorder-picked',
+        {
+          element: { strategy: 'xpath', value: '//p', label: 'Hi' },
+          plain: {
+            strategy: 'css',
+            value: 'p',
+            label: 'Hi',
+            locator: { by: 'css', value: 'p', positional: false }
+          }
+        }
+      ]
+    ])
   })
 
   it('a pick for a repick still forwards the element', async () => {

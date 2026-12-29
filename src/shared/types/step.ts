@@ -1,7 +1,20 @@
 import type { MobileOs } from './mobile'
 import type { MobileDirection } from './mobileScreen'
+import { isInnerRole } from '../locatorSelectors'
 
 export type Strategy = 'id' | 'css' | 'xpath'
+
+/** The table row or list item a step looks inside, known by a text it shows. */
+export interface RowContainer {
+  role: 'row' | 'listitem'
+  text: string
+}
+
+/** How an element is found inside its row; a role without a name is the only one of that role. */
+export type InnerLocator =
+  | { by: 'role'; role: string; name?: string }
+  | { by: 'testId'; attribute: string; value: string }
+  | { by: 'text'; text: string }
 
 /** A semantic way to find an element, richer than the strategy/value pair. */
 export type Locator =
@@ -26,6 +39,8 @@ export type Locator =
   | { by: 'resourceId'; value: string }
   /** The exact words shown; `type` is the element's type, when the words alone aren't enough */
   | { by: 'mobileText'; text: string; type?: string }
+  // inner null: the row or list item itself
+  | { by: 'within'; container: RowContainer; inner: InnerLocator | null }
 
 export interface ElementTarget {
   strategy: Strategy
@@ -135,6 +150,24 @@ const isNonEmpty = (v: unknown): v is string => isStr(v) && v !== ''
 
 const NAME_SOURCES = ['content', 'aria-label', 'other']
 
+export const ROW_TEXT_MAX = 80
+
+// The text is kept as the picker writes it: one line, single spaces, nothing around it
+const isRowContainer = (v: unknown): v is RowContainer =>
+  isObj(v) &&
+  (v.role === 'row' || v.role === 'listitem') &&
+  isNonEmpty(v.text) &&
+  v.text.length <= ROW_TEXT_MAX &&
+  v.text === v.text.replace(/\s+/g, ' ').trim()
+
+function isInnerLocator(v: unknown): v is InnerLocator {
+  if (!isObj(v)) return false
+  if (v.by === 'role') {
+    return isStr(v.role) && isInnerRole(v.role) && (v.name === undefined || isNonEmpty(v.name))
+  }
+  return (v.by === 'testId' || v.by === 'text') && isLocator(v)
+}
+
 export function isLocator(v: unknown): v is Locator {
   if (!isObj(v)) return false
   switch (v.by) {
@@ -159,6 +192,8 @@ export function isLocator(v: unknown): v is Locator {
       return isNonEmpty(v.text) && (v.type === undefined || isNonEmpty(v.type))
     case 'css':
       return isNonEmpty(v.value) && typeof v.positional === 'boolean'
+    case 'within':
+      return isRowContainer(v.container) && (v.inner === null || isInnerLocator(v.inner))
     default:
       return false
   }

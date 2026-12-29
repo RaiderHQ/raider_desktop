@@ -652,6 +652,8 @@
       "place": "Found by its place on the screen",
       "css": "Found by CSS",
       "xpath": "Found by XPath",
+      "rowText": "Found by row text · \"{{text}}\"",
+      "listItemText": "Found by list item text · \"{{text}}\"",
       "cssOlder": "Found by CSS (older recording)",
       "xpathOlder": "Found by XPath (older recording)",
       "weak": "This step finds the element by its position in the page, which can break when the page changes. Re-record the step to pick a steadier one.",
@@ -768,6 +770,31 @@
       "pageUrl": "Page URL",
       "timestamp": "Timestamp",
       "command": "Command"
+    },
+    "withinRow": {
+      "namedRow": "\"{{element}}\" in the row with \"{{text}}\"",
+      "namedListItem": "\"{{element}}\" in the list item with \"{{text}}\"",
+      "onlyRow": "the {{element}} in the row with \"{{text}}\"",
+      "onlyListItem": "the {{element}} in the list item with \"{{text}}\"",
+      "itselfRow": "the row with \"{{text}}\"",
+      "itselfListItem": "the list item with \"{{text}}\"",
+      "step": {
+        "waitForElementDisplayed": "Wait for {{element}} to be displayed",
+        "waitForElementEnabled": "Wait for {{element}} to be enabled",
+        "clickElement": "Click {{element}}",
+        "pressKey": "Press the {{key}} key on {{element}}",
+        "typeText": "Type \"{{text}}\" into {{element}}",
+        "typeSecret": "Type secret (from {{name}}) into {{element}}",
+        "switchToFrame": "Switch to frame {{element}}",
+        "assertElementDisplayed": "Assert that {{element}} is displayed",
+        "assertElementNotDisplayed": "Assert that {{element}} is NOT displayed",
+        "assertElementEnabled": "Assert that {{element}} is enabled",
+        "assertElementChecked": "Assert that {{element}} is checked",
+        "assertElementTextEquals": "Assert that {{element}} has text equal to \"{{text}}\"",
+        "assertElementTextIncludes": "Assert that {{element}} has text including \"{{text}}\"",
+        "assertElementValue": "Assert that {{element}} has value \"{{text}}\"",
+        "waitForElementDisappear": "Wait for {{element}} to disappear"
+      }
     },
     "commandParser": {
       "visit": "Visit {{url}}",

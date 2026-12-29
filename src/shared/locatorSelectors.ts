@@ -2,6 +2,9 @@
 // (preload) resolves them against the page, and the legacy parser (main) synthesises the
 // same fallback when it reads a 4.0 line back. No DOM access here, so both can import it.
 
+import type { InnerLocator, RowContainer } from './types/step'
+import { TEST_ID_ATTRIBUTE_NAME } from './testIdAttribute'
+
 // Input types typed into as text; a missing type is a text field.
 export const TEXT_INPUT_TYPES = ['text', 'email', 'password', 'search', 'tel', 'url', 'number']
 
@@ -144,4 +147,73 @@ export function textXPath(text: string): string {
 /** Attribute selector for a test id, e.g. [data-testid="x"]. */
 export function testIdCss(attribute: string, value: string): string {
   return `[${attribute}="${cssEscape(value)}"]`
+}
+
+// What counts as each role inside a row, as the runtime's role engine has it (a number or
+// search field is not a textbox there), and whether its content names it.
+const INNER_ROLES: Record<string, { kinds: string[]; byContent: boolean }> = {
+  button: { kinds: ['button', BUTTON_INPUT, IMAGE_INPUT], byContent: true },
+  link: { kinds: ['a[@href]'], byContent: true },
+  heading: { kinds: [HEADING], byContent: true },
+  textbox: {
+    kinds: [
+      'textarea',
+      "input[not(@type) or @type='text' or @type='email' or @type='password' or @type='tel' or @type='url']"
+    ],
+    byContent: false
+  },
+  searchbox: { kinds: ["input[@type='search']"], byContent: false },
+  spinbutton: { kinds: ["input[@type='number']"], byContent: false },
+  checkbox: { kinds: ["input[@type='checkbox']"], byContent: false },
+  radio: { kinds: ["input[@type='radio']"], byContent: false },
+  combobox: { kinds: ['select'], byContent: false }
+}
+
+/** True for the roles a row step can look for inside its row. */
+export const isInnerRole = (role: string): boolean => Object.hasOwn(INNER_ROLES, role)
+
+// row is the XPath of the row, without the leading //
+function innerRoleXPath(row: string, role: string, name: string | undefined): string {
+  const { kinds, byContent } = INNER_ROLES[role]
+  const native = kinds.map((kind) => `self::${kind}`).join(' or ')
+  const isRole = `(@role='${role}' or not(@role) and (${native}))`
+  if (name === undefined) return `//${row}//*[${isRole}]`
+  const n = xpathLiteral(name)
+  const named = byContent
+    ? `normalize-space()=${n} or @value=${n} or @alt=${n} or .//*[@alt=${n} or @aria-label=${n}]`
+    : `ancestor::label[normalize-space()=${n}] or @placeholder=${n}`
+  const inside = `//${row}//*[${isRole} and (${named} or @aria-label=${n} or @title=${n})]`
+  if (byContent) return inside
+  // From the label to its field, as in labelXPath: the other way round reads every label again
+  // for each field
+  return `${inside} | id(//label[normalize-space()=${n}]/@for)[${isRole} and ancestor::${row}]`
+}
+
+function innerXPath(row: string, inner: InnerLocator): string | null {
+  switch (inner.by) {
+    case 'role':
+      return isInnerRole(inner.role) ? innerRoleXPath(row, inner.role, inner.name) : null
+    case 'testId':
+      return TEST_ID_ATTRIBUTE_NAME.test(inner.attribute)
+        ? `//${row}//*[@${inner.attribute}=${xpathLiteral(inner.value)}]`
+        : null
+    case 'text':
+      return `//${row}${textXPath(inner.text)}`
+  }
+}
+
+/**
+ * The fallback of a row step: the element inside the row or list item holding this text, never
+ * by position. Spaces are left out of the comparison, because the shown text has them between
+ * blocks (<div>Ada</div><div>Lovelace</div>) where the document has none. Null for a role or
+ * attribute it can't spell.
+ */
+export function withinXPath(container: RowContainer, inner: InnerLocator | null): string | null {
+  const text = xpathLiteral(container.text.replace(/\s+/g, ''))
+  const holds = /\s/.test(container.text)
+    ? `contains(translate(normalize-space(), ' \u00a0', ''), ${text})`
+    : `contains(., ${text})`
+  const tag = container.role === 'row' ? 'tr' : 'li'
+  const row = `*[(self::${tag}[not(@role)] or @role='${container.role}') and ${holds}]`
+  return inner === null ? `//${row}` : innerXPath(row, inner)
 }

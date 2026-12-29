@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { failureReason } from '@shared/failureReason'
 import { elementName } from '@shared/describeStep'
-import type { Step } from '@shared/types/step'
+import type { InnerLocator, Step } from '@shared/types/step'
 import en from '../src/renderer/src/assets/translations/en.json'
 
 const click: Step = {
@@ -209,5 +209,33 @@ describe('en.json failedStep.reason', () => {
     ]) {
       expect(reasons[k], k).toBeTruthy()
     }
+  })
+})
+
+describe('an element found by its row', () => {
+  const inRow = (inner: InnerLocator | null, label?: string): Step => ({
+    id: 'r',
+    kind: 'click',
+    element: {
+      strategy: 'xpath',
+      value: '//x',
+      ...(label ? { label } : {}),
+      locator: { by: 'within', container: { role: 'row', text: 'Ada' }, inner }
+    }
+  })
+  const missing = 'Selenium::WebDriver::Error::NoSuchElementError'
+
+  it('is named with its row', () => {
+    const step = inRow({ by: 'role', role: 'button', name: 'Remove' }, 'Remove')
+    expect(reason(missing, 'x', step)).toEqual({
+      key: `${R}notFound`,
+      params: { element: '"Remove" in the row with "Ada"' }
+    })
+  })
+
+  it('starts the sentence with a capital', () => {
+    expect(
+      reason('Selenium::WebDriver::Error::StaleElementReferenceError', 'x', inRow(null))
+    ).toEqual({ key: `${R}stale`, params: { element: 'The row with "Ada"' } })
   })
 })

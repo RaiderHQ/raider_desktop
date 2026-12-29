@@ -592,6 +592,12 @@ describe('a test of the other kind', () => {
     expect(await saveRecordedTestInProject(store, phoneTest)).toEqual(refused)
     const mobile = { ...store, layout: { ...store.layout, automation: 'appium' as const } }
     expect(await saveRecordedTestInProject(mobile, checkout())).toEqual(refused)
+    // Nor one found by its row, which an older ruby_raider would get as plain XPath
+    const locator = { by: 'within', container: { role: 'row', text: 'Ada' }, inner: null } as const
+    const element = { strategy: 'xpath', value: '//tr', locator } as const
+    const rows: Test = { ...checkout('t-rows'), steps: [{ id: 'r', kind: 'click', element }] }
+    expect(await saveRecordedTestInProject(mobile, rows)).toEqual(refused)
+    expect(await saveRecordedTestInProject(store, rows)).toMatchObject({ success: true })
     expect(await saveRecordedTestInProject(mobile, phoneTest)).toMatchObject({ success: true })
   })
 })

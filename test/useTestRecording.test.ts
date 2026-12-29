@@ -911,11 +911,12 @@ describe('useTestRecording', () => {
     /** Starts re-picking step `index`, up to the point the user is asked to click */
     const pickUpTo = async (
       rec: ReturnType<typeof useTestRecording>,
-      index: number
+      index: number,
+      corrected?: Test['steps'][number]
     ): Promise<{ outcome: Promise<unknown> }> => {
       let outcome: Promise<unknown> = Promise.resolve()
       act(() => {
-        outcome = rec.rePick(index)
+        outcome = rec.rePick(index, corrected)
       })
       // A failure is checked by the test, not reported as unhandled while timers run
       outcome.catch(() => {})
@@ -950,6 +951,46 @@ describe('useTestRecording', () => {
       expect(s.recordingUrl).toBeNull()
       expect(api.setPickMode).toHaveBeenLastCalledWith(false)
       expect(api.stopRecordingMain).toHaveBeenCalled()
+    })
+
+    it('takes a corrected value along with the new element', async () => {
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const corrected = { ...picks.steps[2], id: 'c', note: 'new' } as Test['steps'][number]
+      const { outcome } = await pickUpTo(rec, 2, corrected)
+      await act(async () => {
+        picked?.({ element: E })
+        await outcome
+      })
+      const saved = api.saveRecording.mock.calls[0][1] as Test
+      expect(saved.steps[2]).toEqual({ ...corrected, element: E })
+    })
+
+    it.each([
+      ['Pending', 'the text'],
+      ['Done', 'the position']
+    ])('a text check that expects %s is found by %s', async (expected, by) => {
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const corrected = {
+        id: 'c',
+        kind: 'assert',
+        check: 'textEquals',
+        expected
+      } as Test['steps'][number]
+      const locator = { by: 'text', text: 'Pending' } as const
+      const element: ElementTarget = { strategy: 'xpath', value: '//p', locator }
+      const plain: ElementTarget = { strategy: 'css', value: 'p' }
+      const { outcome } = await pickUpTo(rec, 2, corrected)
+      await act(async () => {
+        picked?.({ element, plain })
+        await outcome
+      })
+      const saved = api.saveRecording.mock.calls[0][1] as Test
+      expect(saved.steps[2]).toEqual({
+        ...corrected,
+        element: by === 'the text' ? element : plain
+      })
     })
 
     it('says which step the replay could not get past, and never picks', async () => {
@@ -1204,6 +1245,38 @@ describe('recording on a phone', () => {
       preloadPath: '',
       phoneError
     })
+  it('takes a corrected text along when its element is picked again', async () => {
+    const at = (text: string): ElementTarget => ({
+      strategy: 'xpath',
+      value: '//x',
+      os: 'ios',
+      locator: { by: 'mobileText', text }
+    })
+    const check = { id: 'c', kind: 'assert', check: 'textEquals' } as const
+    const steps: Test['steps'] = [
+      phoneSteps[0],
+      { ...check, expected: 'Pending', element: at('Pending') }
+    ]
+    useRecorderStore.setState({
+      activeTest: { ...test1, steps },
+      activeTestSaved: true
+    })
+    const rec = await mount()
+    let outcome: Promise<unknown> = Promise.resolve()
+    act(() => {
+      outcome = rec.rePick(1, { ...check, expected: 'Done', element: at('Pending') })
+    })
+    await act(() => vi.waitFor(() => expect(picked).toBeTruthy(), 3000))
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith('ios')
+    await act(async () => {
+      picked?.({ element: at('Done') })
+      await outcome
+    })
+    await expect(outcome).resolves.toEqual({ kind: 'picked' })
+    const saved = api.saveRecording.mock.lastCall![1] as Test
+    expect(saved.steps[1]).toEqual({ ...check, expected: 'Done', element: at('Done') })
+  })
+
   const problem = (): RecordingProblem | null => useMobileStore.getState().recordingProblem
 
   it('keeps the reason on the page, and can try again', async () => {

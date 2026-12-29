@@ -7,6 +7,8 @@ import type { AssertKind, ElementTarget, Step } from './step'
 export interface PendingAssertion {
   pendingAssertion: AssertKind
   element?: ElementTarget
+  /** The element found without its text, when `element` reads it: for an expected text that differs */
+  plainElement?: ElementTarget
   text: string // prefill for the expected-text prompt
 }
 

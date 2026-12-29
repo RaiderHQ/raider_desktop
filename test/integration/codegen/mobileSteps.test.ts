@@ -6,7 +6,9 @@ import { renderStep } from '../../../src/main/codegen/steps'
 import { generateProjectSpecFile } from '../../../src/main/codegen/testFile'
 import { containerQuery, mobileQuery, scrollQuery } from '../../../src/shared/mobileLocators'
 import { describeStepEnglish } from '../../../src/shared/describeStepEnglish'
+import { foundBy } from '../../../src/shared/describeStep'
 import {
+  isLocator,
   isStep,
   stepsFitProject,
   stepsFitTogether,
@@ -206,6 +208,50 @@ describe('steps of one test', () => {
     expect(stepsFitProject([tap('ios')], 'selenium')).toBe(false)
     expect(stepsFitProject([web], 'appium')).toBe(false)
     expect(stepsFitProject([custom], 'appium')).toBe(true)
+  })
+
+  describe('found by their row', () => {
+    const row: Locator = {
+      by: 'within',
+      container: { role: 'row', text: 'Ada' },
+      inner: { by: 'role', role: 'button', name: 'Remove' }
+    }
+    const inRow: Step = {
+      id: 'r',
+      kind: 'click',
+      element: { strategy: 'xpath', value: '//tr', locator: row }
+    }
+
+    it('are for a website only', () => {
+      expect(isStep(inRow)).toBe(true)
+      expect(testOs([inRow])).toBeNull()
+      expect(stepsFitProject([inRow], 'selenium')).toBe(true)
+      expect(stepsFitProject([inRow], 'appium')).toBe(false)
+      expect(stepsFitTogether([inRow, tap('android')])).toBe(false)
+      for (const os of ['ios', 'android'] as const) {
+        expect(isStep({ ...inRow, element: on(os, row) })).toBe(false)
+        expect(mobileQuery(on(os, row))).toBeNull()
+        expect(() => ruby({ kind: 'click', element: on(os, row) })).toThrow('requires a locator')
+      }
+    })
+
+    it('hold no locator of a phone', () => {
+      const inner = { by: 'mobileText', text: 'Remove' }
+      expect(isStep({ ...inRow, element: { ...on('ios', row), os: undefined } })).toBe(true)
+      expect(isLocator({ ...row, inner })).toBe(false)
+      expect(isLocator({ ...row, inner: { by: 'accessibilityId', value: 'x' } })).toBe(false)
+    })
+
+    it('are written and described next to those of a phone, each in its own way', () => {
+      expect(ruby(inRow)).toBe(
+        "driver.find_element(by_role('row', has_text: 'Ada')).find_element(by_role('button', name: 'Remove', exact: true)).click"
+      )
+      expect(describeStepEnglish(inRow)).toBe('Click "Remove" in the row with "Ada"')
+      const words = on('ios', { by: 'mobileText', text: 'Remove' })
+      expect(describeStepEnglish({ id: 't', kind: 'click', element: words })).toBe('Tap "Remove"')
+      expect(foundBy(inRow.element)?.key).toBe('recorder.foundBy.rowText')
+      expect(foundBy(words)?.key).toBe('recorder.foundBy.text')
+    })
   })
 
   it('are refused when something in them is off', () => {

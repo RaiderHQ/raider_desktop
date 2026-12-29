@@ -8,6 +8,8 @@ import {
 import { safeError } from '../../utils/safeLog'
 import { englishText } from '../../../shared/describeStepEnglish'
 import { isStep, stepsFitProject } from '../../../shared/types/step'
+import { supportsRowLocators } from '../logins/rubyRaiderVersion'
+import { withoutRowLocators } from './rowLocators'
 import { normalizeTags } from '../../../shared/tags'
 import type { ProjectLayout } from '../../../shared/types/projectLayout'
 import type { Sidecar } from '../../../shared/types/projectTest'
@@ -116,11 +118,14 @@ export async function saveRecordedTestInProject(
   if (!stepsFitProject(input.steps, store.layout.automation)) {
     return { success: false, error: englishText('recorder.wrongKind') }
   }
-  const test: Test = { id: input.id, name: input.name, url: input.url ?? '', steps: input.steps }
-
   // Where a known test's file is, so the save reads that one sidecar instead of scanning them
   // all. Unknown (undefined) still scans: null would mean "no sidecar" and create a second file
-  const previous = store.tests.get(test.id)
+  const previous = store.tests.get(input.id)
+  // A test new to the project (imported, pasted) may come from one with a later ruby_raider.
+  // One already here keeps its locators, whatever the version is now
+  const keepRows = previous || supportsRowLocators(store.layout.rubyRaiderVersion ?? null)
+  const steps = keepRows ? input.steps : withoutRowLocators(input.steps)
+  const test: Test = { id: input.id, name: input.name, url: input.url ?? '', steps }
 
   let sidecar: Sidecar
   try {

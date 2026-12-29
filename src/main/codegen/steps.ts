@@ -1,8 +1,9 @@
-import type { ElementTarget, Locator, Step } from '../../shared/types/step'
+import type { ElementTarget, InnerLocator, Locator, Step } from '../../shared/types/step'
 import { containerQuery, mobileQuery, QUERY_KEYS, scrollQuery } from '../../shared/mobileLocators'
 import { rubyString } from './ruby'
 import { isValidSecretName } from '../../shared/secretSteps'
 import { englishText } from '../../shared/describeStepEnglish'
+import { testIdCss } from '../../shared/locatorSelectors'
 
 // Ruby for recorded steps on the ruby_raider 4.0 runtime: plain Selenium calls
 // (find_element, click, send_keys, clear) whose waiting and actionability the
@@ -44,6 +45,8 @@ export { DEFAULT_TEST_ID_ATTRIBUTE }
  * one. `testIdAttribute` is the project's `test_id_attribute`: the runtime resolves `test_id:`
  * through that key only, so a test id recorded under any other attribute (the recorder accepts
  * every unknown name in the selector priority as one) keeps its CSS form.
+ * A row step takes two finds, so it has no single argument: `findElement` writes it, and here
+ * it is its XPath fallback.
  */
 export function locatorArg(el: ElementTarget, testIdAttribute = DEFAULT_TEST_ID_ATTRIBUTE): string {
   if (el.os) {
@@ -73,7 +76,38 @@ export function locatorArg(el: ElementTarget, testIdAttribute = DEFAULT_TEST_ID_
     case 'resourceId':
     case 'mobileText':
       throw new Error(`Invalid step: '${semantic.by}' is for a phone`)
+    case 'within':
+      return `${el.strategy}: ${rubyString(el.value)}`
   }
+}
+
+function innerArg(inner: InnerLocator, testIdAttribute: string): string {
+  switch (inner.by) {
+    case 'role':
+      return inner.name === undefined
+        ? `by_role(${rubyString(inner.role)})`
+        : `by_role(${rubyString(inner.role)}, name: ${rubyString(inner.name)}, exact: true)`
+    case 'testId':
+      return inner.attribute === testIdAttribute
+        ? `test_id: ${rubyString(inner.value)}`
+        : `css: ${rubyString(testIdCss(inner.attribute, inner.value))}`
+    case 'text':
+      return `text: ${exact(inner.text)}`
+  }
+}
+
+/** The whole expression that finds an element: one find, or the row and then what is in it. */
+function findElement(driver: string, el: ElementTarget, testIdAttribute: string): string {
+  // On a phone there are no rows: locatorArg refuses one
+  if (el.os || el.locator?.by !== 'within') {
+    return `${driver}.find_element(${locatorArg(el, testIdAttribute)})`
+  }
+  const { container, inner } = el.locator
+  const row = `by_role(${rubyString(container.role)}, has_text: ${rubyString(container.text)})`
+  return [row, ...(inner ? [innerArg(inner, testIdAttribute)] : [])].reduce(
+    (found, arg) => `${found}.find_element(${arg})`,
+    driver
+  )
 }
 
 /**
@@ -107,7 +141,7 @@ function renderAssert(
   if (kind === 'titleEquals') return `expect(${driver}).to have_title(${expected()})`
   // have_url compares the whole URL, so a part of it goes through the retrying block form
   if (kind === 'urlIncludes') return `expect { ${driver}.current_url }.to include(${expected()})`
-  const find = `${driver}.find_element(${locatorArg(need(step.element, 'an element', kind), testIdAttribute)})`
+  const find = findElement(driver, need(step.element, 'an element', kind), testIdAttribute)
   switch (kind) {
     case 'displayed':
       return check(find, 'be_visible')
@@ -164,8 +198,7 @@ const WAIT_MATCHERS = { visible: 'be_visible', hidden: 'be_hidden', enabled: 'be
 export function renderStep(step: Step, opts: RenderOptions = {}): string {
   const driver = opts.receiver === 'helper' ? 'driver' : '@driver'
   const testIdAttribute = opts.testIdAttribute ?? DEFAULT_TEST_ID_ATTRIBUTE
-  const find = (el: ElementTarget): string =>
-    `${driver}.find_element(${locatorArg(el, testIdAttribute)})`
+  const find = (el: ElementTarget): string => findElement(driver, el, testIdAttribute)
   switch (step.kind) {
     case 'navigate':
       return `${driver}.navigate.to(${rubyString(step.url)})`
