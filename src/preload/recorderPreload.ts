@@ -4,13 +4,15 @@ import {
   DEFAULT_PRIORITIES,
   DEFAULT_TEST_ID_ATTRIBUTE,
   getPrioritizedSelector,
-  isRegion
+  isRegion,
+  type SelectorPick
 } from './selectorStrategy'
 import { fieldValue } from './secretField'
 import { assertionFields } from './assertionFields'
 import { installPickMode } from './pickMode'
 import { installFieldPicks } from './fieldPicks'
 import { pressed } from './buttonOfIcon'
+import { isToggle, toggleOf, toggleToClick } from './toggles'
 
 // Events fired before the IPC call resolves use the defaults.
 let selectorPriorities: string[] = DEFAULT_PRIORITIES
@@ -69,13 +71,28 @@ ipcRenderer.on('recorder-pick-mode', (_event, on: unknown, purpose: unknown) => 
   pickMode.setPicking(on === true)
 })
 
+// The checkbox or radio button whose label was just clicked: the browser clicks it too, at once
+let clickedByLabel: Element | null = null
+
 document.addEventListener(
   'click',
   (event) => {
     const clicked = event.target as Element
     if (clicked.tagName === 'HTML') return
+    // Two steps would toggle it twice
+    if (clicked === clickedByLabel) {
+      clickedByLabel = null
+      return
+    }
+    const toggle = toggleOf(clicked)
+    if (toggle) {
+      clickedByLabel = toggle
+      setTimeout(() => (clickedByLabel = null))
+    }
 
-    const { el: target, pick } = pressed(clicked, (el) => fieldPicks.clickOn(el))
+    const clickOn = (el: Element): SelectorPick => fieldPicks.clickOn(el)
+    const { el: target, pick } =
+      (toggle && toggleToClick(clicked, toggle, clickOn)) ?? pressed(clicked, clickOn)
     const { selector, strategy, locator } = pick
     const rect = target.getBoundingClientRect()
     ipcRenderer.send('recorder-event', {
@@ -102,6 +119,8 @@ document.addEventListener(
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
       const { selector, strategy, locator } = fieldPicks.pickFor(target)
       fieldPicks.recorded(target)
+      // Its click is a step already, and there is nothing to type
+      if (isToggle(target)) return
       const rect = target.getBoundingClientRect()
       ipcRenderer.send('recorder-event', {
         action: 'type',

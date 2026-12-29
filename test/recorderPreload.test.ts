@@ -334,6 +334,78 @@ describe('a check on a cell found by its own text', () => {
   })
 })
 
+describe('a checkbox or radio button', () => {
+  /** What was recorded, one line for each step. */
+  const steps = (): string[] =>
+    sent
+      .filter(([channel]) => channel === 'recorder-event')
+      .map(([, event]) => {
+        const { key, values } = describeStep(recorderEventToStep(event as RecorderEventData)!)
+        return englishText(key, values)
+      })
+  const press = (selector: string): void => q<HTMLElement>(selector).click()
+
+  it.each(['checkbox', 'radio'])('is one click for a %s', (type) => {
+    document.body.innerHTML = `<input type="${type}" aria-label="News">`
+    press('input')
+    expect(q('input').checked).toBe(true)
+    expect(steps()).toEqual(['Click "News"'])
+  })
+
+  it.each([
+    ['around it', '<label>News <input type="checkbox"></label>'],
+    ['elsewhere', '<label for="n">News</label><input id="n" type="checkbox">']
+  ])('is one click for a click on its label %s', (_where, html) => {
+    document.body.innerHTML = html
+    press('label')
+    expect(q('input').checked).toBe(true)
+    expect(steps()).toEqual(['Click "News"'])
+    expect(lastElement()?.locator).toMatchObject({ by: 'text', text: 'News' })
+  })
+
+  it('is each click when the box follows its label at once', async () => {
+    document.body.innerHTML = '<label for="n">News</label><input id="n" type="checkbox">'
+    press('label')
+    await new Promise((resolve) => setTimeout(resolve))
+    press('input')
+    expect(steps()).toHaveLength(2)
+  })
+
+  it('is recorded after a label whose click the page stopped', async () => {
+    document.body.innerHTML = '<label for="n">News</label><input id="n" type="checkbox">'
+    q('label').addEventListener('click', (event) => event.preventDefault())
+    press('label')
+    await new Promise((resolve) => setTimeout(resolve))
+    press('input')
+    expect(steps()).toHaveLength(2)
+  })
+
+  describe('with a label found by its position', () => {
+    const html = '<label><input type="checkbox" aria-label="News"><b></b></label><b></b>'
+
+    it('is clicked itself when it can be', () => {
+      document.body.innerHTML = html
+      q('input').getBoundingClientRect = (): DOMRect => new DOMRect(0, 0, 13, 13)
+      press('b')
+      expect(steps()).toEqual(['Click "News"'])
+      expect(lastElement()?.locator).toMatchObject({ by: 'role', role: 'checkbox' })
+    })
+
+    it('is clicked by its label when it is hidden behind a drawn one', () => {
+      document.body.innerHTML = html
+      press('b')
+      expect(steps()).toHaveLength(1)
+      expect(lastElement()?.locator).toMatchObject(positional)
+    })
+  })
+
+  it('leaves the other fields as they were', () => {
+    document.body.innerHTML = '<label>Size <input type="range" aria-label="Size"></label>'
+    fire(q('input'), 'change')
+    expect(steps()).toEqual(['Type "50" into "Size"'])
+  })
+})
+
 describe('an icon in a button or link', () => {
   const inAda = (inner: object): object => ({
     by: 'within',
