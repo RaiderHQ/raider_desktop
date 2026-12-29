@@ -10,15 +10,17 @@ const HIDDEN = '(hidden)'
 
 declare const shown: unique symbol
 
-export class FoundText {
-  readonly #text: string
+// Kept beside the object, out of reach of all that prints objects. A #private field would do the
+// same, but Electronegativity, the security scan in CI, then skips the whole main process.
+const texts = new WeakMap<FoundText, string>()
 
+export class FoundText {
   constructor(text: string) {
-    this.#text = text
+    texts.set(this, text)
   }
 
   get length(): number {
-    return this.#text.length
+    return FoundText.read(this).length
   }
 
   toString(): string {
@@ -36,7 +38,7 @@ export class FoundText {
 
   /** Called by readFound only */
   static read(found: FoundText): string {
-    return found.#text
+    return texts.get(found) ?? ''
   }
 }
 
