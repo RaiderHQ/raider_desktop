@@ -203,6 +203,15 @@ describe('RunPanel', () => {
     expect(onRunAgain).toHaveBeenCalled()
   })
 
+  it('Run again waits while another start is on its way', () => {
+    setRun(makeRun({ finished: finished('failed') }, [test1('a1', 'failed')]))
+    act(() => useRunStore.setState({ isStarting: true }))
+    render(<RunPanel routeKey="/tests" onRunAgain={vi.fn()} onRerunFailed={vi.fn()} />)
+    expect(screen.getByTestId('run-again')).toBeDisabled()
+    expect(screen.getByTestId('run-rerun-failed')).toBeDisabled()
+    act(() => useRunStore.setState({ isStarting: false }))
+  })
+
   it('shows failed with Re-run failed', () => {
     const onRerunFailed = vi.fn()
     setRun(makeRun({ finished: finished('failed') }, [test1('a1', 'failed')]))

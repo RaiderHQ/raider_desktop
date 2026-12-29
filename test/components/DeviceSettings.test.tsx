@@ -286,6 +286,22 @@ describe('DeviceSettings, cross-platform', () => {
     expect(api.checkMobileReady).toHaveBeenCalledTimes(2)
   })
 
+  it('shows no choice when the project names no platform, and saves the first one', async () => {
+    api.getDeviceSettings.mockResolvedValue({
+      platform: 'cross_platform',
+      runOn: null,
+      ios: iosFields,
+      android: androidFields
+    })
+    await renderSection()
+    expect(screen.getByText('Choose which phone to run the tests on.')).toBeInTheDocument()
+    const iphone = screen.getByRole('radio', { name: 'iPhone (iOS)' })
+    expect(iphone).toHaveAttribute('aria-checked', 'false')
+    await act(async () => void fireEvent.click(iphone))
+    expect(api.saveDeviceSettings).toHaveBeenCalledWith(PROJECT, { runOn: 'ios' })
+    expect(iphone).toHaveAttribute('aria-checked', 'true')
+  })
+
   it('puts Run on back when the save fails', async () => {
     api.saveDeviceSettings.mockResolvedValue({ error: 'nope' })
     await renderSection()
@@ -347,6 +363,19 @@ describe('DeviceSettings, app file', () => {
     await renderSection()
     expect(screen.getByText('Choose the app file to test before running.')).toBeInTheDocument()
     expect(screen.getByText("Raider can't find this file.")).toBeInTheDocument()
+  })
+
+  it('describes the field by both its problem and its tooltip', async () => {
+    api.checkMobileReady.mockResolvedValue(noApp('RaiderTestApp.app'))
+    await renderSection()
+    const input = screen.getByLabelText('App file')
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'Tab' })
+      input.focus()
+    })
+    expect(input).toHaveAccessibleDescription(
+      `Raider can't find this file. ${screen.getByRole('tooltip').textContent}`
+    )
   })
 
   it('asks for the app file when none is set, without flagging an empty field', async () => {
@@ -543,7 +572,7 @@ describe('DeviceSettings, devices on this computer', () => {
     expect(screen.getByLabelText('Device')).toHaveDisplayValue('iPhone 15 · 17.0')
   })
 
-  it('keeps the saved version for a device whose version is not known', async () => {
+  it('clears the version for a device whose version is not known, and asks for it', async () => {
     api.listMobileDevices.mockResolvedValue([{ ...seventeen, version: '' }])
     await renderSection()
     await act(async () => {
@@ -551,8 +580,21 @@ describe('DeviceSettings, devices on this computer', () => {
     })
     expect(api.saveDeviceSettings).toHaveBeenCalledWith(PROJECT, {
       block: 'top',
-      edit: { deviceName: 'iPhone 17' }
+      edit: { deviceName: 'iPhone 17', platformVersion: '' }
     })
+    expect(screen.getByLabelText('Device')).toHaveDisplayValue('iPhone 17')
+    expect(screen.getByLabelText('OS version')).toHaveAccessibleDescription(
+      "Enter this device's OS version."
+    )
+  })
+
+  it('keeps what is being typed when the list arrives', async () => {
+    let arrive!: (devices: unknown[]) => void
+    api.listMobileDevices.mockReturnValue(new Promise((resolve) => (arrive = resolve)))
+    await renderSection()
+    fireEvent.change(screen.getByLabelText('Device name'), { target: { value: 'My ph' } })
+    await act(async () => arrive([saved]))
+    expect(screen.getByLabelText('Device name')).toHaveValue('My ph')
   })
 
   it('still lets a name be typed', async () => {

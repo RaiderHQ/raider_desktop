@@ -1637,6 +1637,8 @@
     },
     "deviceName": "Device name",
     "osVersion": "OS version",
+    "enterVersion": "Enter this device's OS version.",
+    "chooseRunOn": "Choose which phone to run the tests on.",
     "appFile": "App file",
     "choose": "Choose…",
     "fileMissing": "Raider can't find this file.",

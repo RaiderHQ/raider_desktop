@@ -4,7 +4,8 @@ import Tooltip from '@components/Tooltip'
 interface SegmentedControlProps<T extends string> {
   label: string
   options: Array<{ value: T; label: string }>
-  value: T
+  /** Null when nothing is chosen yet */
+  value: T | null
   onChange: (value: T) => void
   testId?: string
   /** Plain-language help, shown on hover and focus of the group */
@@ -66,7 +67,7 @@ function SegmentedControl<T extends string>({
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                tabIndex={selected ? 0 : -1}
+                tabIndex={selected || (value === null && index === 0) ? 0 : -1}
                 onClick={() => onChange(option.value)}
                 onKeyDown={(e) => handleKeyDown(e, index)}
                 className={`px-4 py-2 text-sm rounded transition-colors focus:outline-none focus:ring-2 focus:ring-ruby ${

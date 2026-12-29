@@ -181,6 +181,18 @@ describe('runStore.start, mobile', () => {
     expect(useRunStore.getState().notReady).toBeNull()
   })
 
+  it('ignores a second start while the first is on its way', async () => {
+    let answer!: (value: unknown) => void
+    api.startRun.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const first = useRunStore.getState().start(scope, origin)
+    await vi.waitFor(() => expect(api.startRun).toHaveBeenCalled())
+    expect(await useRunStore.getState().start(scope, origin)).toBe('busy')
+    expect(useRunStore.getState().isStarting).toBe(true)
+    expect(api.startRun).toHaveBeenCalledTimes(1)
+    answer({ runId: 'r1' })
+    expect(await first).toBe('started')
+  })
+
   it('is starting until main has answered', async () => {
     let answer!: (value: unknown) => void
     api.startRun.mockReturnValue(new Promise((resolve) => (answer = resolve)))

@@ -60,6 +60,7 @@ const TestsList: React.FC<TestsListProps> = ({
   const layout = useProjectStore((s) => s.layout)
   const projectPath = useProjectStore((s) => s.projectPath)
   // Only a run of this project says anything about its files
+  const starting = useRunStore((s) => s.isStarting)
   const run = useRunStore((s) => (s.run && s.run.projectPath === projectPath ? s.run : null))
   const clipboard = useTestClipboardStore((s) => s.item)
   // The whole list, not just the rows a tag filter shows: the selection may be filtered out
@@ -371,7 +372,7 @@ const TestsList: React.FC<TestsListProps> = ({
           <Tooltip content={t('tooltips.testsList.runTicked')} position="top">
             <button
               className={`${rowButton} disabled:opacity-50 disabled:cursor-not-allowed`}
-              disabled={listedTicked.length === 0}
+              disabled={starting || listedTicked.length === 0}
               onClick={runTicked}
             >
               {t('tests.runTicked')}

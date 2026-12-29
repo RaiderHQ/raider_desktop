@@ -31,8 +31,12 @@ interface TextFieldProps {
   className: string
   testId: string
   inputRef?: React.Ref<HTMLInputElement>
+  /** Someone started to type */
+  onEdit?: () => void
   /** Id of the text that says what is wrong with the value */
   errorId?: string
+  /** Set by the Tooltip around it while that shows */
+  'aria-describedby'?: string
 }
 
 /** Saves on Enter and on leaving the field; an emptied field goes back to the saved value. */
@@ -43,7 +47,9 @@ const TextField: React.FC<TextFieldProps> = ({
   className,
   testId,
   inputRef,
-  errorId
+  onEdit,
+  errorId,
+  'aria-describedby': describedBy
 }) => {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
@@ -69,13 +75,16 @@ const TextField: React.FC<TextFieldProps> = ({
       ref={inputRef}
       value={draft}
       spellCheck={false}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        onEdit?.()
+      }}
       onBlur={() => void commit()}
       onKeyDown={(e) => {
         if (e.key === 'Enter') void commit()
       }}
       aria-invalid={errorId ? true : undefined}
-      aria-describedby={errorId}
+      aria-describedby={[errorId, describedBy].filter(Boolean).join(' ') || undefined}
       className={className}
       data-testid={testId}
     />
@@ -117,18 +126,18 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
   }, [os])
 
   const listed = devices?.find(
-    ({ name, version }) => name === fields.deviceName && version === fields.platformVersion
+    ({ name, version }) =>
+      name === fields.deviceName && (version === '' || version === fields.platformVersion)
   )
   const showName = typing || !listed
+  // An emulator whose version the computer doesn't tell
+  const versionMissing = fields.deviceName !== '' && fields.platformVersion === ''
 
   const pickDevice = (choice: string): void => {
     const device = devices?.find((entry) => entry.id === choice)
     setTyping(!device)
     if (!device) return
-    void onSave({
-      deviceName: device.name,
-      ...(device.version ? { platformVersion: device.version } : {})
-    })
+    void onSave({ deviceName: device.name, platformVersion: device.version })
   }
 
   const chooseApp = async (): Promise<void> => {
@@ -189,6 +198,8 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
               id={`${id}-name`}
               value={fields.deviceName}
               onSave={(deviceName) => onSave({ deviceName })}
+              // The device list can arrive now, and must not take the field away
+              onEdit={() => setTyping(true)}
               className={`${inputClass} w-48`}
               testId={`device-${os}-name`}
             />
@@ -205,9 +216,15 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
             value={fields.platformVersion}
             onSave={(platformVersion) => onSave({ platformVersion })}
             className={`${inputClass} w-20`}
+            errorId={versionMissing ? `${id}-version-missing` : undefined}
             testId={`device-${os}-version`}
           />
         </Tooltip>
+        {versionMissing && (
+          <span id={`${id}-version-missing`} className="text-xs text-status-err max-w-[12rem]">
+            {t('device.enterVersion')}
+          </span>
+        )}
       </div>
       <div className="flex flex-col gap-1 flex-1 min-w-[16rem]">
         <label htmlFor={`${id}-app`} className={labelClass}>

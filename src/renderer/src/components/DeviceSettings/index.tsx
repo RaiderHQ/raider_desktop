@@ -87,7 +87,7 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
 
   const saveRunOn = async (runOn: MobileOs): Promise<void> => {
     const previous = settings?.runOn
-    if (!previous || previous === runOn) return
+    if (previous === undefined || previous === runOn) return
     setSettings((now) => now && { ...now, runOn })
     if (await save({ runOn })) void check()
     else setSettings((now) => now && { ...now, runOn: previous })
@@ -123,6 +123,9 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
           onChange={(runOn) => void saveRunOn(runOn)}
           testId="device-run-on"
         />
+      )}
+      {settings?.runOn === null && (
+        <p className="text-sm text-status-err">{t('device.chooseRunOn')}</p>
       )}
       {settings &&
         (['ios', 'android'] as const).map((os) => {

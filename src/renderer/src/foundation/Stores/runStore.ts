@@ -113,6 +113,8 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
       fields: RunFields
     ) => Promise<StartRunResult | (GemCliError & { name?: string })>
   ): Promise<StartOutcome> => {
+    // Main would refuse a second one, and its answer would end the first one's waiting
+    if (get().isStarting) return 'busy'
     const rubyCommand = useRubyStore.getState().rubyCommand
     const { projectPath } = useProjectStore.getState()
     if (!rubyCommand || !projectPath) {

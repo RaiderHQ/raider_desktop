@@ -126,6 +126,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   const run = useRunStore((s) => s.run)
   const origin = useRunStore((s) => s.origin)
   const notReady = useRunStore((s) => s.notReady)
+  const starting = useRunStore((s) => s.isStarting)
   const startingFrom = useRunStore((s) => s.startingFrom)
   const preparing = useMobileStore((s) => s.preparing !== null)
   const mobile = useProjectStore((s) => s.layout?.automation === 'appium')
@@ -279,7 +280,12 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
         )}
         {finished && onRunAgain && (
           <Tooltip content={t('tooltips.runPanel.runAgain')} position="bottom">
-            <button data-testid="run-again" className={buttonClass} onClick={onRunAgain}>
+            <button
+              data-testid="run-again"
+              className={buttonClass}
+              disabled={starting}
+              onClick={onRunAgain}
+            >
               {t('run.runAgain')}
             </button>
           </Tooltip>
@@ -290,6 +296,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
               data-testid="run-rerun-failed"
               className={buttonClass}
               title={t('run.rerunSerial')}
+              disabled={starting}
               onClick={onRerunFailed}
             >
               {t('run.rerunFailed')}
