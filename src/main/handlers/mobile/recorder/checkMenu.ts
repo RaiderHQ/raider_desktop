@@ -12,14 +12,16 @@ export interface CheckedElement {
   target: ElementTarget
   /** What is on or off there; null when nothing is, so there is nothing to check */
   control: ElementTarget | null
-  /** What the test will read as its text now; null when it could be a password */
+  /** What the test will read as its text now; null when it could be a password, or another's */
   text: ShownText | null
   field: boolean
+  /** The test could find what is around it or in it, whose text is another one */
+  notItself?: boolean
 }
 
 /** The checks for an element of the phone's screen: the website's menu without the page's own */
 export function showCheckMenu(
-  { target: element, control, text, field }: CheckedElement,
+  { target: element, control, text, field, notItself = false }: CheckedElement,
   post: (message: AssertionMessage) => void
 ): void {
   const window = appState.mainWindow
@@ -64,6 +66,8 @@ export function showCheckMenu(
     ...(control ? [check('enabled', 'enabled', control)] : []),
     { type: 'separator' },
     // A password is never read, so it can't be checked either
-    ...(text === null ? [{ label: t('couldBePassword'), enabled: false }] : content(text))
+    ...(text === null
+      ? [{ label: t(notItself ? 'notItself' : 'couldBePassword'), enabled: false }]
+      : content(text))
   ]).popup({ window })
 }

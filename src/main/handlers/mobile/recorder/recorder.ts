@@ -9,9 +9,18 @@ import type {
   MobileAction,
   MobileActionResult,
   MobileHint,
-  PhoneRecorded
+  PhoneRecorded,
+  UsePurpose
 } from '../../../../shared/types/mobileScreen'
 import { elementAt } from '../../../../shared/types/mobileScreen'
+import {
+  canUse,
+  type InspectAnswer,
+  type InspectWhich,
+  type ProofAnswer,
+  type RawAttribute,
+  type TreeRow
+} from '../../../../shared/types/inspect'
 import { containerQuery, scrollQuery } from '../../../../shared/mobileLocators'
 import { isSecretStep } from '../../../../shared/secretSteps'
 import { KnownSecrets } from '../../../../shared/fieldSecrecy'
@@ -31,16 +40,37 @@ import {
   readSettingsFile
 } from '../deviceFiles'
 import { cancelPrepare, ensureReady, type PrepareResult } from '../ensureReady'
+import { rubyToFind } from '../../../codegen/steps'
 import { setPhoneRecording } from './active'
 import { passedOptions, recordingCapabilities } from './capabilities'
-import { showCheckMenu } from './checkMenu'
+import { showCheckMenu, type CheckedElement } from './checkMenu'
 import { deviceRuns } from '../deviceRuns'
-import { fieldSigns, findInTree, locate, nameOf, signsOnScreen } from './locate'
+import {
+  describeElement,
+  elementAround,
+  elementsAt,
+  findsOnPhone,
+  rawAttributes,
+  search,
+  searchTexts,
+  treeRows
+} from './inspect'
+import {
+  fieldSigns,
+  findAgain,
+  findInTree,
+  locate,
+  nameOf,
+  prove,
+  signsOnScreen,
+  type Candidate
+} from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
+import { secrecyOf, type Secrecy } from './secrecy'
 import {
-  ancestors,
   controlOf,
+  isInWebView,
   isOnKeyboard,
   partOfCard,
   tapsAnother,
@@ -58,6 +88,16 @@ interface Swiped {
   /** Android's scroll command takes this list when it isn't told which */
   isFirstList: boolean
   closesKeyboard: boolean
+}
+
+/** The element that Inspect shows. It belongs to one screen. */
+interface Selected {
+  revision: number
+  node: TreeNode
+  /** What the window calls an option by its number */
+  candidates: Candidate[]
+  /** Ends asking the phone about them */
+  asking: AbortController
 }
 
 interface Recording {
@@ -85,6 +125,9 @@ interface Recording {
   /** What the running action has recorded, or the last one did */
   action: { said: PhoneRecorded[]; recorded: Promise<void>; end: () => void } | null
   replay: AbortController | null
+  selected: Selected | null
+  /** What may be shown of this screen, once Inspect asks; made again when more is known */
+  secrecy: { of: Secrecy; revision: number; size: number; searched?: string[] } | null
 }
 
 export type StartResult =
@@ -267,7 +310,9 @@ export async function startPhoneRecording(
       beforeSwipes: null,
       closedKeyboard: false,
       action: null,
-      replay: null
+      replay: null,
+      selected: null,
+      secrecy: null
     }
     current = recording
     await readScreen(recording)
@@ -300,6 +345,7 @@ export async function stopPhoneRecording(timeoutMs?: number): Promise<void> {
   setPhoneRecording(false)
   if (!recording) return
   recording.replay?.abort()
+  recording.selected?.asking.abort()
   endPick(recording, { cancelled: true })
   sendEvent({ type: 'screen', screen: null })
   await closePhone(recording.phone, timeoutMs)
@@ -324,10 +370,20 @@ export function stopPhoneOnQuit(done: () => void): boolean {
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value)
 
+/** The number of something in a list */
+const isNumberOf = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0
+
+const isUsePurpose = (value: unknown): value is UsePurpose =>
+  value === 'tap' || value === 'check' || value === 'repick' || value === 'copy'
+
 /** The renderer's action, checked; null when it isn't one */
 export function actionFrom(value: unknown): MobileAction | null {
   if (typeof value !== 'object' || value === null) return null
-  const { kind, x, y, fromX, fromY, toX, toY, text } = value as Record<string, unknown>
+  const { kind, x, y, fromX, fromY, toX, toY, text, element, option, purpose } = value as Record<
+    string,
+    unknown
+  >
   switch (kind) {
     case 'tap':
       return isNumber(x) && isNumber(y) ? { kind, x, y } : null
@@ -342,6 +398,10 @@ export function actionFrom(value: unknown): MobileAction | null {
     case 'back':
     case 'refresh':
       return { kind }
+    case 'use':
+      return isNumberOf(element) && isNumberOf(option) && isUsePurpose(purpose)
+        ? { kind, element, option, purpose }
+        : null
     default:
       return null
   }
@@ -358,6 +418,7 @@ export function setPhonePick(pick: PhonePick | null): boolean {
   if (!current) return false
   current.pick = pick
   current.field = null
+  select(current, null)
   return true
 }
 
@@ -435,9 +496,6 @@ const SUBMIT_KEYS = [
 const isTypingKey = ({ key, tag, accessibilityId }: TreeNode): boolean =>
   !(key && tag.endsWith('Button') && SUBMIT_KEYS.includes(accessibilityId.trim().toLowerCase()))
 
-const isInWebView = (node: TreeNode): boolean =>
-  node.webView || [...ancestors(node)].some(({ webView }) => webView)
-
 /** Whether a keyboard is open that the picture doesn't show: only its tree has it */
 const hidesKeyboard = ({ tree, typesSecret }: Recording): boolean =>
   tree.os === 'ios' &&
@@ -474,30 +532,17 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     return { hint: 'changed' }
   }
   const { target, element } = located
-  const { field } = node
-  // One that shows its password now is no password field to the phone
-  const signs = field ? signsOnScreen(tree, node, target) : []
-  // Its placeholder can change along with that, but not what is in it
-  const secret =
-    node.secret ||
-    recording.known.isField(signs) ||
-    (!!field && recording.known.isSecret(node.text))
+  const secrecy = fieldSecrecy(recording, node, target)
+  const { secret } = secrecy
   if (pick === 'assert') {
     const found = secret ? foundText('') : await phone.text(element)
     const text = recording.known.toCheck(found, secret)
-    // Known by its content only: typing into it later is typing a password too
-    if (field && secret) recording.known.addField(signs)
     const state = control && (await locate(tree, control, phone, { itself: true }))
-    // Stopped, or no longer picking: a menu would come from nowhere
-    if (current !== recording || recording.pick !== pick) return {}
-    endPick(recording, { cancelled: true, reason: 'asserted' })
-    showCheckMenu(
-      { target, control: state?.target ?? null, text, field },
-      (message: AssertionMessage) => {
-        if (current !== recording) return
-        foldSwipes(recording, target)
-        send('add-assertion-step', message)
-      }
+    openChecks(
+      recording,
+      pick,
+      { target, control: state?.target ?? null, text, field: node.field },
+      secrecy
     )
     return {}
   }
@@ -505,14 +550,159 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     endPick(recording, { element: target, secret })
     return {}
   }
-  if (field) {
+  return pressOrChoose(recording, node, { target, element, name: nameOf(node) }, secrecy)
+}
+
+interface FieldSecrecy {
+  secret: boolean
+  signs: FieldNames[]
+}
+
+function fieldSecrecy(
+  { tree, known }: Recording,
+  node: TreeNode,
+  target: ElementTarget
+): FieldSecrecy {
+  const { field } = node
+  // One that shows its password now is no password field to the phone
+  const signs = field ? signsOnScreen(tree, node, target) : []
+  // Its placeholder can change along with that, but not what is in it
+  const secret = node.secret || known.isField(signs) || (!!field && known.isSecret(node.text))
+  return { secret, signs }
+}
+
+function openChecks(
+  recording: Recording,
+  pick: PhonePick | null,
+  checked: CheckedElement,
+  { secret, signs }: FieldSecrecy
+): void {
+  // Known by its content only: typing into it later is typing a password too
+  if (checked.field && secret) recording.known.addField(signs)
+  // Stopped, or no longer picking: a menu would come from nowhere
+  if (current !== recording || recording.pick !== pick) return
+  endPick(recording, { cancelled: true, reason: 'asserted' })
+  showCheckMenu(checked, (message: AssertionMessage) => {
+    if (current !== recording) return
+    foldSwipes(recording, checked.target)
+    send('add-assertion-step', message)
+  })
+}
+
+/** Taps it and records that. A field is only chosen: typing goes to it next. */
+async function pressOrChoose(
+  recording: Recording,
+  node: TreeNode,
+  { target, element, name }: { target: ElementTarget; element: string; name: string },
+  { secret, signs }: FieldSecrecy
+): Promise<MobileActionResult> {
+  if (node.field) {
     recording.field = { target, secret, signs }
-    return { field: { name: nameOf(node), secret } }
+    return { field: { name, secret } }
   }
-  await phone.tap(element)
+  await recording.phone.tap(element)
   record(recording, { id: randomUUID(), kind: 'click', element: target })
   await readScreen(recording)
   return {}
+}
+
+function select(recording: Recording, selected: Omit<Selected, 'asking'> | null): void {
+  recording.selected?.asking.abort()
+  recording.selected = selected && { ...selected, asking: new AbortController() }
+}
+
+/** What may be shown of the screen, decided again when a password became known */
+function secrecyNow(recording: Recording): NonNullable<Recording['secrecy']> {
+  const { tree, known, revision, secrecy } = recording
+  const { size } = known
+  if (secrecy?.revision === revision && secrecy.size === size) return secrecy
+  return (recording.secrecy = { of: secrecyOf(tree, known), revision, size })
+}
+
+/** Why a tap on this element would be none; the same as for a click on the picture */
+function whyNoTap(recording: Recording, node: TreeNode): MobileHint | null {
+  const { tree } = recording
+  const { x, y, width, height } = node.rect
+  if (isOnKeyboard(tree, x + width / 2, y + height / 2) && isTypingKey(node)) {
+    return hidesKeyboard(recording) ? 'keyboardHidden' : 'keyboard'
+  }
+  if (!tapsAnother(tree, node)) return null
+  return tree.os === 'android' && node.tappable ? 'buttonInMiddle' : 'nothingHere'
+}
+
+/** Why this element is none for the step that gets another one */
+function whyNoPick({ tree, pick }: Recording, node: TreeNode): MobileHint | null {
+  if (node.keyboard) return 'keyboardPick'
+  if (pick === 'repickCheck' && !node.hasText) return 'noText'
+  if (pick === 'repickEnabled' && controlOf(tree, node) !== node) return 'notOnOff'
+  return null
+}
+
+/** Does something with the element that Inspect shows, found by the option that was chosen */
+async function useSelected(
+  recording: Recording,
+  { element: number, option, purpose }: Extract<MobileAction, { kind: 'use' }>
+): Promise<MobileActionResult> {
+  const { phone, tree, selected, pick, revision } = recording
+  const node = selected?.revision === revision ? selected.node : null
+  if (!selected || !node || tree.nodes[number] !== node) return { hint: 'changed' }
+  if (isInWebView(node)) return { hint: 'webView' }
+  const candidate = selected.candidates[option]
+  if (!candidate) return { hint: 'changed' }
+  // A step gets its element while one is picked, and nothing else happens then
+  if ((purpose === 'repick') !== !!pick && purpose !== 'copy') return {}
+  if (purpose !== 'copy' && !node.visible) return { hint: 'notVisible' }
+  const refused =
+    purpose === 'copy'
+      ? null
+      : purpose === 'tap'
+        ? whyNoTap(recording, node)
+        : whyNoPick(recording, node)
+  if (refused) return { hint: refused }
+  const proof = await prove(phone, candidate)
+  if (current !== recording) return {}
+  if (!proof?.element) {
+    await readScreen(recording)
+    return { hint: 'changed' }
+  }
+  const { target } = candidate
+  if (purpose === 'copy') return { ruby: rubyToFind(target) }
+  const { element } = proof
+  const { of: shown } = secrecyNow(recording)
+  const own = fieldSecrecy(recording, node, target)
+  const secrecy = { ...own, secret: own.secret || shown.isSecret(node) }
+  const isItself = findsOnPhone(candidate, node, proof).what === 'only'
+  if (purpose === 'tap') {
+    const name = nameOf(node, shown.mayUse)
+    return pressOrChoose(recording, node, { target, element, name }, secrecy)
+  }
+  if (purpose === 'repick') {
+    if (recording.pick !== pick) return {}
+    // Around it could be another button, which is on when this one is off
+    if (pick === 'repickEnabled' && !isItself) return { hint: 'notOnOff' }
+    endPick(recording, { element: target, secret: secrecy.secret })
+    return {}
+  }
+  const found = secrecy.secret || !isItself ? null : await phone.text(element)
+  const text = found && shown.toCheck(node, found)
+  const control = await controlTarget(recording, node, isItself ? target : null)
+  const notItself = !isItself && !secrecy.secret
+  openChecks(recording, null, { target, control, text, field: node.field, notItself }, secrecy)
+  return {}
+}
+
+/** How a test finds what is on or off here: `own` when that is the element itself */
+async function controlTarget(
+  recording: Recording,
+  node: TreeNode,
+  own: ElementTarget | null
+): Promise<ElementTarget | null> {
+  const { tree, phone } = recording
+  const control = controlOf(tree, node)
+  if (!control) return null
+  if (control === node && own) return own
+  const { mayUse } = secrecyNow(recording).of
+  return (await locate(tree, control, phone, { itself: true, mayUse }))?.target ?? null
 }
 
 /** A keyboard takes the lower half of the screen at most, or nearly all of one on its side */
@@ -634,6 +824,8 @@ function perform(recording: Recording, action: MobileAction): Promise<MobileActi
       })
     case 'refresh':
       return readScreen(recording).then(() => ({}))
+    case 'use':
+      return useSelected(recording, action)
   }
 }
 
@@ -677,6 +869,8 @@ export async function actOnPhone(
   if (!action || recording.busy) return {}
   if (action.kind !== 'refresh' && revision !== recording.revision) return { hint: 'changed' }
   recording.busy = true
+  // Appium does one thing after the other: what is still to be asked would come first
+  if (recording.selected) select(recording, recording.selected)
   let end = (): void => {}
   const recorded = new Promise<void>((resolve) => (end = resolve))
   recording.action = { said: [], recorded, end }
@@ -733,4 +927,111 @@ export async function replayStepsOnPhone(steps: unknown): Promise<ReplayResult> 
 
 export function cancelPhoneReplay(): void {
   current?.replay?.abort()
+}
+
+/** The recording, while the window asks about the screen it shows */
+const showing = (revision: unknown): Recording | null =>
+  current && current.revision === revision && current.readable ? current : null
+
+const why = (): { hint: MobileHint } => ({
+  hint: !current ? 'ended' : current.readable ? 'changed' : 'unreadable'
+})
+
+/** What the window means, and the option it was found again with */
+function whichElement(
+  { tree, selected, revision }: Recording,
+  which: unknown
+): { node: TreeNode; by?: Candidate } | 'gone' | null {
+  if (typeof which !== 'object' || which === null) return null
+  const { x, y, after, element, around, again } = which as Record<string, unknown>
+  if (isNumber(x) && isNumber(y)) {
+    const all = elementsAt(tree, x, y)
+    const at = isNumberOf(after) ? all.indexOf(tree.nodes[after]) : -1
+    const node = all[(at + 1) % all.length]
+    return node ? { node } : null
+  }
+  if (isNumberOf(again)) {
+    const by = selected?.candidates[again]
+    const node =
+      selected && by && selected.revision !== revision ? findAgain(tree, selected.node, by) : null
+    return node ? { node, by } : 'gone'
+  }
+  const given = isNumberOf(element) ? tree.nodes[element] : undefined
+  if (given) return { node: given }
+  const inner = isNumberOf(around) ? tree.nodes[around] : undefined
+  const outer = inner && elementAround(inner)
+  return outer ? { node: outer } : null
+}
+
+const isSameWay = (a: Candidate, b: Candidate): boolean =>
+  a.way === b.way &&
+  // The place of the same element can have become another one
+  (a.way === 'place' || JSON.stringify(a.target.locator) === JSON.stringify(b.target.locator))
+
+/** 'inspect-phone-element': what an element is and how a test finds it. Asks the phone nothing. */
+export function inspectOnPhone(revision: unknown, which: unknown): InspectAnswer {
+  const recording = showing(revision)
+  if (!recording) return why()
+  const found = whichElement(recording, which as InspectWhich)
+  recording.field = null
+  if (!found || found === 'gone') {
+    select(recording, null)
+    return { hint: found ?? 'nothingHere' }
+  }
+  const { node, by } = found
+  const { element, candidates } = describeElement(recording.tree, node, secrecyNow(recording).of)
+  select(recording, { revision: recording.revision, node, candidates })
+  const same = by ? candidates.findIndex((candidate) => isSameWay(candidate, by)) : -1
+  const chosen = same !== -1 && canUse(element.options[same].finds) ? same : element.chosen
+  return { ...element, chosen, revision: recording.revision }
+}
+
+/** 'prove-phone-option': what an option finds on the phone itself */
+export async function proveOnPhone(
+  revision: unknown,
+  element: unknown,
+  option: unknown
+): Promise<ProofAnswer> {
+  const recording = showing(revision)
+  const selected = recording?.selected
+  if (!recording || !selected || recording.busy) return null
+  const { node, asking, candidates } = selected
+  const candidate = isNumberOf(option) ? candidates[option] : undefined
+  if (selected.revision !== revision || !candidate) return null
+  if (!isNumberOf(element) || recording.tree.nodes[element] !== node) return null
+  const isStill = (): boolean => current === recording && !asking.signal.aborted
+  try {
+    const proof = await prove(recording.phone.until(asking.signal), candidate)
+    return isStill() ? findsOnPhone(candidate, node, proof) : null
+  } catch (error) {
+    if (!isStill()) return null
+    safeWarn('Asking the phone for an element failed:', messageOf(error))
+    if (!isOver(error)) return { hint: 'noAnswer' }
+    await stopPhoneRecording()
+    return { hint: 'ended' }
+  }
+}
+
+const MAX_SEARCH = 200
+
+/** 'search-phone-elements': the numbers of the elements that say this */
+export function searchOnPhone(revision: unknown, text: unknown): number[] {
+  const recording = showing(revision)
+  if (!recording || typeof text !== 'string' || text.length > MAX_SEARCH) return []
+  const secrecy = secrecyNow(recording)
+  secrecy.searched ??= searchTexts(recording.tree, secrecy.of)
+  return search(secrecy.searched, text)
+}
+
+/** 'get-phone-tree': every element of the screen, in its order */
+export function phoneTree(revision: unknown): TreeRow[] {
+  const recording = showing(revision)
+  return recording ? treeRows(recording.tree, secrecyNow(recording).of) : []
+}
+
+/** 'get-phone-attributes': what the phone reports for one element */
+export function phoneAttributes(revision: unknown, element: unknown): RawAttribute[] {
+  const recording = showing(revision)
+  const node = recording && isNumberOf(element) ? recording.tree.nodes[element] : undefined
+  return recording && node ? rawAttributes(node, secrecyNow(recording).of) : []
 }
