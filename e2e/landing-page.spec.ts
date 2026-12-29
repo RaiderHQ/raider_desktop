@@ -143,11 +143,13 @@ test.describe('Landing Page', () => {
     })
     await page.reload()
     await goToLanding(page)
-    await page.getByRole('button', { name: 'Skip' }).click()
+    await page.getByRole('button', { name: 'Not now' }).click()
     await expect(page.getByTestId('setup-line')).toContainText('ruby_raider')
     await expect(page.getByRole('button', { name: 'Record a test' })).toBeDisabled()
     await page.getByRole('button', { name: 'Fix…' }).click()
-    await expect(page.getByRole('heading', { name: 'Missing gems' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Install the packages Raider needs?' })
+    ).toBeVisible()
 
     // While it is open, File › New project… and Help › How it works stand down
     await electronApp.evaluate(({ BrowserWindow }) => {
