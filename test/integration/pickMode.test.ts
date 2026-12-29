@@ -1,3 +1,4 @@
+import { readFound } from '../../src/shared/foundText'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { EventEmitter } from 'events'
 
@@ -192,8 +193,9 @@ describe('pick mode in main', () => {
     expect(showMenu).toHaveBeenCalledTimes(1)
     const [event, request] = showMenu.mock.calls[0] as [unknown, Record<string, unknown>]
     expect(event).toBeNull()
-    expect(request).toMatchObject({ selector: 'q', strategy: 'id', elementText: 'Search' })
-    expect((request.elementValue as string).length).toBe(500)
+    expect(request).toMatchObject({ selector: 'q', strategy: 'id' })
+    expect(readFound(request.elementText)).toBe('Search')
+    expect(request.elementValue.length).toBe(500)
     expect((request.inputType as string).length).toBe(32)
     expect((request.pageTitle as string).length).toBe(300)
     expect(request.pageUrl).toBeUndefined()
@@ -240,7 +242,7 @@ describe('pick mode in main', () => {
       elementText: long.repeat(10)
     })
     const request = showMenu.mock.calls[0][1] as Record<string, string>
-    expect(request.elementText).toBe(long.repeat(7).slice(0, 2000))
+    expect(readFound(request.elementText)).toBe(long.repeat(7).slice(0, 2000))
     expect(request.labelText).toBe('')
   })
 
@@ -305,7 +307,8 @@ describe('pick mode in main', () => {
         elementValue: 5
       })
       const request = showMenu.mock.calls[0][1] as Record<string, unknown>
-      expect(request).toMatchObject({ selector: '#x', elementText: 'Save' })
+      expect(request).toMatchObject({ selector: '#x' })
+      expect(readFound(request.elementText)).toBe('Save')
       expect((request.pageUrl as string).length).toBe(2000)
       expect(request.elementValue).toBeUndefined()
     })

@@ -1,7 +1,11 @@
 import { readdirSync, readFileSync } from 'fs'
 import { join, relative, sep } from 'path'
+import { format, inspect } from 'util'
+import { createInstance } from 'i18next'
 import { describe, expect, it } from 'vitest'
+import { foundText, readFound } from '../src/shared/foundText'
 
+const resources = { en: { translation: { key: 'It was {{found}}' } } }
 const SRC = join(__dirname, '..', 'src')
 
 const sources = (folder: string): string[] =>
@@ -12,6 +16,34 @@ const sources = (folder: string): string[] =>
   })
 
 describe('text that was found', () => {
+  const found = foundText('hunter2')
+
+  it.each([
+    ['a template', () => `${found}`],
+    ['String()', () => String(found)],
+    ['adding', () => 'a ' + found],
+    ['join', () => [found, found].join(', ')],
+    ['JSON', () => JSON.stringify({ found })],
+    ['console.log', () => format('%s %o %O', found, found, found) + format({ found })],
+    ['inspect', () => inspect({ found }, { showHidden: true, depth: null })],
+    ['a translation', () => createInstance({ lng: 'en', resources }).t('key', { found })],
+    ['its entries', () => JSON.stringify([{ ...found }, Object.entries(found)])],
+    [
+      'a file or an attribute',
+      () => new TextDecoder().decode(new TextEncoder().encode(found as never))
+    ]
+  ])('is not shown by %s', (_what, write) => expect(write()).not.toContain('hunter2'))
+
+  it('does not arrive in another process', () => {
+    // What Electron sends objects with
+    expect(inspect(structuredClone({ found }), { showHidden: true })).not.toContain('hunter2')
+  })
+
+  it('has a length, and is what it was to the checks', () => {
+    expect(found).toHaveLength(7)
+    expect(readFound(found)).toBe('hunter2')
+  })
+
   // Another file that needs it shown goes through these checks, or it could show a password
   it('is only read by the checks for passwords', () => {
     const readers = sources(SRC)

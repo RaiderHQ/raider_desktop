@@ -1,4 +1,5 @@
-import { foundText, type FoundText } from '@shared/foundText'
+import { shownOutput, type Printed } from '@shared/failureReason'
+import { foundText } from '@shared/foundText'
 import type {
   ActiveRun,
   ExampleStatus,
@@ -8,6 +9,7 @@ import type {
   RunPhase,
   RunScope
 } from '@shared/types/runEvents'
+import type { Step } from '@shared/types/step'
 
 export type TestState = 'queued' | ExampleStatus
 
@@ -37,7 +39,7 @@ export interface RunView {
   tests: Record<string, RunTestView>
   /** First-seen id order */
   order: string[]
-  output: { stream: 'stdout' | 'stderr'; chunk: FoundText; worker?: number }[]
+  output: Printed[]
   /** Total chars held in output */
   outputSize: number
   /** True once the oldest output was dropped to stay under OUTPUT_CAP */
@@ -166,26 +168,37 @@ export function viewFromActiveRun(active: ActiveRun): RunView | null {
 
 const REASON_MAX = 200
 
-const firstLine = (view: RunView, stream: 'stdout' | 'stderr'): FoundText | null => {
+/** Of a run whose tests have these steps, with `hidden` for each value that could be a password */
+interface Showing {
+  steps: Step[]
+  hidden: string
+}
+
+const firstLine = (
+  { output }: RunView,
+  stream: 'stdout' | 'stderr',
+  { steps, hidden }: Showing
+): string | null => {
+  const printed = output.filter((o) => o.stream === stream)
   // Join first: a line can be split across chunks
-  const text = view.output
-    .filter((o) => o.stream === stream)
-    .map((o) => o.chunk)
-    .join('')
+  const text = shownOutput(printed, steps, hidden).join('')
   const line = text.split(/\r?\n/).find((l) => l.trim() !== '')
-  return line === undefined ? null : foundText(line.trim().slice(0, REASON_MAX))
+  return line === undefined ? null : line.trim().slice(0, REASON_MAX)
 }
 
 /** Why a run couldn't run: the first non-blank stderr line, else the first stdout one. */
-export function errorReason(view: RunView): FoundText | null {
-  return firstLine(view, 'stderr') ?? firstLine(view, 'stdout')
+export function errorReason(view: RunView, showing: Showing): string | null {
+  return firstLine(view, 'stderr', showing) ?? firstLine(view, 'stdout', showing)
 }
 
 /** All that the run printed, with the worker of each piece */
-export const runOutput = ({ output }: RunView): FoundText =>
-  foundText(
-    output.map((o) => (o.worker !== undefined ? `[w${o.worker}] ${o.chunk}` : o.chunk)).join('')
-  )
+export const runOutput = ({ output }: RunView, { steps, hidden }: Showing): string =>
+  shownOutput(output, steps, hidden)
+    .map((text, i) => {
+      const { worker } = output[i]
+      return worker !== undefined ? `[w${worker}] ${text}` : text
+    })
+    .join('')
 
 export function progress(view: RunView): { done: number; total: number } {
   const done = Object.values(view.tests).filter((t) => isTerminal(t.state)).length

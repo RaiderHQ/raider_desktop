@@ -9,6 +9,7 @@ import {
 import { useRunStore } from '@foundation/Stores/runStore'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
+import { foundText } from '@shared/foundText'
 import type { RunView } from '@foundation/run/runModel'
 import type { Test } from '@shared/types/test'
 import type { TestResult } from '@foundation/Types/testResult'
@@ -33,7 +34,7 @@ const failed: TestResult = {
   file: 'spec/checkout_spec.rb',
   finishedAt: '2026-11-02T10:00:00Z',
   failure: {
-    message: 'Unable to locate element',
+    message: foundText('Unable to locate element'),
     exceptionClass: 'Selenium::WebDriver::Error::NoSuchElementError',
     backtrace: ['spec/checkout_spec.rb:9:in `block`'],
     appFrame: 'spec/checkout_spec.rb:9:in `block`'
@@ -164,7 +165,7 @@ const runJson = (file: string, status = 'failed'): string =>
         full_name: 'Checkout',
         file_path: `./${file}`,
         status,
-        failure: { message: 'Unable to locate element', backtrace: [`${file}:9`] }
+        failure: { message: foundText('Unable to locate element'), backtrace: [`${file}:9`] }
       }
     ]
   })

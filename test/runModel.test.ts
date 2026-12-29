@@ -1,9 +1,11 @@
+import { foundText, readFound } from '@shared/foundText'
 import { describe, it, expect } from 'vitest'
 import {
   reduceRun,
   progress,
   fileStatus,
   errorReason,
+  runOutput,
   OUTPUT_CAP,
   type RunView
 } from '@foundation/run/runModel'
@@ -93,7 +95,8 @@ describe('runModel', () => {
       started(),
       { type: 'run:output', runId, stream: 'stdout', chunk: 'hi', worker: 1 }
     ])
-    expect(v.output).toEqual([{ stream: 'stdout', chunk: 'hi', worker: 1 }])
+    expect(v.output).toMatchObject([{ stream: 'stdout', worker: 1 }])
+    expect(readFound(v.output[0].chunk)).toBe('hi')
   })
 
   it('has no tests in degraded mode and takes the total from the final counts', () => {
@@ -211,7 +214,7 @@ describe('output cap', () => {
   it('drops the oldest output past the cap and flags it', () => {
     const half = 'x'.repeat(OUTPUT_CAP / 2)
     const v = fold([started(), out('first'), out(half), out(half)])
-    expect(v.output.map((o) => o.chunk)).toEqual([half, half])
+    expect(v.output.map((o) => readFound(o.chunk))).toEqual([half, half])
     expect(v.outputSize).toBe(OUTPUT_CAP)
     expect(v.outputTrimmed).toBe(true)
   })
@@ -224,29 +227,45 @@ describe('output cap', () => {
 })
 
 describe('errorReason', () => {
+  const showing = { steps: [], hidden: '(hidden)' }
   const withOutput = (output: RunView['output']): RunView =>
     ({ ...fold([started()]), output }) as RunView
 
   it('takes the first non-blank stderr line, even across chunks', () => {
     const v = withOutput([
-      { stream: 'stdout', chunk: 'Installing gems\n' },
-      { stream: 'stderr', chunk: '\n   \n  cannot load ' },
-      { stream: 'stderr', chunk: 'such file\nmore\n' }
+      { stream: 'stdout', chunk: foundText('Installing gems\n') },
+      { stream: 'stderr', chunk: foundText('\n   \n  cannot load ') },
+      { stream: 'stderr', chunk: foundText('such file\nmore\n') }
     ])
-    expect(errorReason(v)).toBe('cannot load such file')
+    expect(errorReason(v, showing)).toBe('cannot load such file')
   })
 
   it('falls back to the first non-blank stdout line', () => {
     const v = withOutput([
-      { stream: 'stdout', chunk: '\n  Could not find gem  \n' },
-      { stream: 'stderr', chunk: '  \n' }
+      { stream: 'stdout', chunk: foundText('\n  Could not find gem  \n') },
+      { stream: 'stderr', chunk: foundText('  \n') }
     ])
-    expect(errorReason(v)).toBe('Could not find gem')
+    expect(errorReason(v, showing)).toBe('Could not find gem')
+  })
+
+  it('hides a value before the line is cut', () => {
+    const long = `expected ${'x'.repeat(100)} to have value "${'y'.repeat(20)}", last seen "`
+    const v = withOutput([{ stream: 'stderr', chunk: foundText(`${long}hunter2${'z'.repeat(200)}" after 1.0s`) }])
+    expect(errorReason(v, showing)).toBe(`${long.slice(0, -1)}(hidden) after 1.0s`)
+  })
+
+  it('hides it before the name of the worker comes in front', () => {
+    const typed = { id: 't', kind: 'type', element: { strategy: 'css', value: '#p' }, text: '', secret: true } as const
+    const v = withOutput([
+      { stream: 'stdout', chunk: foundText('     got: "hunter2"\n'), worker: 1 },
+      { stream: 'stdout', chunk: foundText('done') }
+    ])
+    expect(runOutput(v, { ...showing, steps: [typed] })).toBe('[w1]      got: (hidden)\ndone')
   })
 
   it('is null without output and caps long lines', () => {
-    expect(errorReason(withOutput([]))).toBeNull()
-    const reason = errorReason(withOutput([{ stream: 'stderr', chunk: 'e'.repeat(500) }]))
+    expect(errorReason(withOutput([]), showing)).toBeNull()
+    const reason = errorReason(withOutput([{ stream: 'stderr', chunk: foundText('e'.repeat(500)) }]), showing)
     expect(reason).toHaveLength(200)
   })
 })

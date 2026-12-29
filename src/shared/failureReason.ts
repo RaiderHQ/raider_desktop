@@ -251,6 +251,34 @@ export interface FailedAt {
   onPassword?: boolean
 }
 
+// Up to the last time on its line, as what was found could say anything
+const VALUE_CHECK = /to have (?:value|attribute (?:"value"|:value))(?=[ ,])|, last seen |\n/g
+const SEEN_FOR = / after \d+(?:\.\d+)?s/g
+
+/**
+ * Where checks of a field's value say what it held, whatever they expected: a text, a pattern, or
+ * any value at all.
+ */
+function seenValues(text: string): [start: number, end: number][] {
+  const found: [number, number][] = []
+  // What a line says it saw reaches to its end, so there is one at most
+  let at: 'start' | 'check' | 'done' = 'start'
+  for (const { index, 0: part } of text.matchAll(VALUE_CHECK)) {
+    if (part === '\n') at = 'start'
+    else if (part !== ', last seen ') at = at === 'done' ? at : 'check'
+    else if (at === 'check') {
+      at = 'done'
+      const start = index + part.length
+      const newline = text.indexOf('\n', start)
+      const line = text.slice(start, newline === -1 ? undefined : newline)
+      const last = [...line.matchAll(SEEN_FOR)].pop()
+      const value = line.slice(0, last?.index)
+      if (value !== 'nil' && value !== '""') found.push([start, start + value.length])
+    }
+  }
+  return found
+}
+
 /** Whether the raw message may hold what is in a password field */
 function mayHoldSecret(failure: Failure, { step, steps, ...test }: FailedAt): boolean {
   if (test.onPassword) return true
@@ -259,11 +287,13 @@ function mayHoldSecret(failure: Failure, { step, steps, ...test }: FailedAt): bo
   if (SAFE_CLASS.test(exceptionClass) || lastSeenReason(message)) return false
   const shown = shownIn(message)
   if (shown?.actual === 'nil' || shown?.actual === '""') return false
-  if (step) {
+  // What a step of the test's own code does isn't known either
+  if (step && step.kind !== 'custom') {
     const isCheck = step.kind === 'assert' || step.kind === 'wait'
     return isSecretStep(step) || (isCheck && !mayShowFound(step, steps, !!shown?.isValue))
   }
-  if (shown) return shown.isValue
+  if (seenValues(message).length > 0) return true
+  if (shown) return false
   // `expected: "a" got: "b"` doesn't say what it is about; words of the test's own have no value
   return (
     exceptionClass.includes('ExpectationNotMetError') &&
@@ -276,18 +306,93 @@ function mayHoldSecret(failure: Failure, { step, steps, ...test }: FailedAt): bo
 export const shownMessage = (failure: Failure, at: FailedAt): ShownText | null =>
   mayHoldSecret(failure, at) ? null : mayBeShown(readFound(failure.message))
 
-const SEEN_VALUE = new RegExp(`(to have value ${QUOTED}, last seen )${QUOTED}`, 'g')
+// The colours of a terminal
+const COLOUR = new RegExp('\\u001b\\[[\\d;?]*[A-Za-z]', 'g')
 const GOT = /^([ \t]*got: ).+$/gm
 const INCLUDED = new RegExp(`(expected )${QUOTED}(?= to include )`, 'g')
 
-/**
- * What a run printed, with `hidden` for each value that could be a password. `steps` are those of
- * its tests, as far as Raider knows them.
- */
-export function shownLog(log: FoundText, steps: Step[], hidden: string): ShownText {
-  const inPlace = (_match: string, before: string): string => before + hidden
-  const text = readFound(log).replace(SEEN_VALUE, inPlace)
-  // Such a line doesn't say what it is about
-  const typesPassword = steps.some((step) => isAboutSecret(step, steps))
-  return mayBeShown(typesPassword ? text.replace(GOT, inPlace).replace(INCLUDED, inPlace) : text)
+/** A piece of what a run printed */
+export interface Printed {
+  stream: 'stdout' | 'stderr'
+  chunk: FoundText
+  worker?: number
 }
+
+type Range = [start: number, end: number]
+
+/** Where the text has a value that could be a password, from first to last */
+function secretRanges(text: string, typesPassword: boolean): Range[] {
+  const ranges = seenValues(text)
+  // Such a line doesn't say what it is about
+  for (const pattern of typesPassword ? [GOT, INCLUDED] : []) {
+    for (const { index, 0: match, 1: before } of text.matchAll(pattern))
+      ranges.push([index + before.length, index + match.length])
+  }
+  return ranges.sort(([a], [b]) => a - b)
+}
+
+/** The pieces without their colours, and the text they are together */
+function plainPieces(pieces: string[]): { text: string; ends: number[] } {
+  const all = pieces.join('')
+  const colours = [...all.matchAll(COLOUR)]
+  let [end, removed, next] = [0, 0, 0]
+  const ends = pieces.map((piece) => {
+    end += piece.length
+    for (; next < colours.length; next++) {
+      const { index, 0: code } = colours[next]
+      if (index + code.length > end) break
+      removed += code.length
+    }
+    // A colour can be in two pieces
+    const begun = next < colours.length ? Math.max(0, end - colours[next].index) : 0
+    return end - removed - begun
+  })
+  return { text: all.replace(COLOUR, ''), ends }
+}
+
+/** Each piece with `hidden` in place of what is in the ranges; one across pieces is in its first */
+function withoutRanges(text: string, ends: number[], ranges: Range[], hidden: string): string[] {
+  let [at, next] = [0, 0]
+  return ends.map((end) => {
+    let out = ''
+    for (; next < ranges.length && ranges[next][0] < end; next++) {
+      const [start, rangeEnd] = ranges[next]
+      // One within another is hidden already
+      if (rangeEnd <= at) continue
+      out += text.slice(at, start) + (start >= at ? hidden : '')
+      at = rangeEnd
+    }
+    if (at < end) {
+      out += text.slice(at, end)
+      at = end
+    }
+    return out
+  })
+}
+
+/**
+ * The pieces that a run printed, with `hidden` for each value that could be a password. `steps`
+ * are those of its tests, as far as Raider knows them.
+ */
+export function shownOutput(output: Printed[], steps: Step[], hidden: string): ShownText[] {
+  const typesPassword = steps.some((step) => isAboutSecret(step, steps))
+  // A line can be in several pieces, with what other workers print in between
+  const writers = new Map<string, number[]>()
+  output.forEach(({ stream, worker }, i) => {
+    const writer = `${stream} ${worker}`
+    const own = writers.get(writer)
+    if (own) own.push(i)
+    else writers.set(writer, [i])
+  })
+  const shown: ShownText[] = []
+  for (const own of writers.values()) {
+    const { text, ends } = plainPieces(own.map((i) => readFound(output[i].chunk)))
+    const pieces = withoutRanges(text, ends, secretRanges(text, typesPassword), hidden)
+    own.forEach((i, n) => (shown[i] = mayBeShown(pieces[n])))
+  }
+  return shown
+}
+
+/** The same for all of it in one */
+export const shownLog = (log: FoundText, steps: Step[], hidden: string): ShownText =>
+  shownOutput([{ stream: 'stdout', chunk: log }], steps, hidden)[0]

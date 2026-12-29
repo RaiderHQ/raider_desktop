@@ -8,7 +8,7 @@ import { loadRaiderResults } from '@foundation/raiderResults'
 import { fixInTestRoute, recordedTestForFile, stepsForFile } from '@foundation/recordedTestForFile'
 import { failedStepLine, resolveFailedStep } from '../../hooks/useFailedStep'
 import type { Step } from '@shared/types/step'
-import { codeFailureReason, shownLog } from '@shared/failureReason'
+import { codeFailureReason } from '@shared/failureReason'
 import MobileNotReady from '@components/MobileNotReady'
 import MobilePreparing from '@components/MobilePreparing'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
@@ -217,7 +217,14 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   const elapsed = formatElapsed(end - Date.parse(run.startedAt))
   const tests = run.order.map((id) => run.tests[id]).filter((x) => matches(filter, x.state))
   const files = [...new Set(tests.map((x) => x.file))]
-  const reason = finished?.status === 'errored' ? errorReason(run) : null
+  // The steps tell whether what was printed could be a password
+  const showing = (): { steps: Step[]; hidden: string } => ({
+    steps: [...new Set(Object.values(run.tests).map(({ file }) => file))].flatMap((file) =>
+      stepsForFile(recordedTests, file)
+    ),
+    hidden: t('run.hiddenValue')
+  })
+  const reason = finished?.status === 'errored' ? errorReason(run, showing()) : null
   const hasFailures =
     Object.values(run.tests).some((x) => x.state === 'failed') || (finished?.counts.failed ?? 0) > 0
   // What an empty list means depends on where the run is: a verdict only once it is over,
@@ -230,12 +237,6 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
     if (filter === 'all') return finished ? 'noneListed' : 'all'
     return filter
   }
-
-  // They tell whether what was printed could be a password
-  const knownSteps = (): Step[] =>
-    [...new Set(Object.values(run.tests).map(({ file }) => file))].flatMap((file) =>
-      stepsForFile(recordedTests, file)
-    )
 
   const row = (test: RunTestView): React.ReactElement => {
     const stepLine = stepLines.get(test.id)
@@ -394,7 +395,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
       {/* Why a run could not run stays in view even when minimised */}
       {reason && (
         <p data-testid="run-error-reason" className="px-3 py-2 text-xs text-neutral-dk">
-          {shownLog(reason, knownSteps(), t('run.hiddenValue'))}
+          {reason}
         </p>
       )}
 
@@ -461,7 +462,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
             {/* Joining megabytes of output on every event is costly, so only while it's on show */}
             {detailsOpen && (
               <pre className="mt-2 p-2 rounded bg-black text-white text-xs overflow-auto whitespace-pre-wrap">
-                {shownLog(runOutput(run), knownSteps(), t('run.hiddenValue'))}
+                {runOutput(run, showing())}
               </pre>
             )}
           </details>

@@ -6,6 +6,7 @@ import type {
   TraceOpenError,
   TraceOpenResult
 } from '@shared/types/raiderTrace'
+import { receivedTrace } from '@shared/trace/receivedTrace'
 import { useTraceStore } from '../Stores/traceStore'
 
 const ERRORS: TraceOpenError[] = ['notFound', 'tooLarge', 'unsafe', 'notTrace', 'newerVersion', 'damaged']
@@ -27,7 +28,7 @@ export function useTraceOpener(): {
   const handleResult = useCallback(
     (result: TraceOpenResult, opener?: HTMLElement | null): void => {
       if (result.ok) {
-        show(result.traceId, result.index, opener)
+        show(result.traceId, receivedTrace(result.index), opener)
         return
       }
       const error = ERRORS.includes(result.error) ? result.error : 'damaged'

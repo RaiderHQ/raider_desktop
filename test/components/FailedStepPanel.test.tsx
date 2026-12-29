@@ -173,7 +173,7 @@ describe('FailedStepPanel', () => {
         expected: 'x'
       }
       const failure = {
-        message: 'expected the block to have value "x", last seen "hunter2" after 10.0s',
+        message: foundText('expected the block to have value "x", last seen "hunter2" after 10.0s'),
         exceptionClass: 'RSpec::Expectations::ExpectationNotMetError',
         backtrace: []
       }

@@ -211,7 +211,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
             />
           ) : (
             <>
-              {message && (
+              {message && message.length > 0 && (
                 <MessageContent
                   message={
                     shownMessage(

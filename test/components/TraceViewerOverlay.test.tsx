@@ -4,8 +4,8 @@ import toast from 'react-hot-toast'
 import TraceViewerOverlay from '@components/TraceViewerOverlay'
 import OpenTraceButtons from '@components/OpenTraceButtons'
 import { useTraceStore } from '@foundation/Stores/traceStore'
-import type { RaiderTraceIndex, TraceOpenResult } from '@shared/types/raiderTrace'
-import { fixtureIndex } from '../helpers/traceFixture'
+import type { SentTraceIndex, TraceOpenResult } from '@shared/types/raiderTrace'
+import { sentFixtureIndex } from '../helpers/traceFixture'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -16,7 +16,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn() } }))
 
-let index: RaiderTraceIndex
+let index: SentTraceIndex
 let menuOpened: (result: TraceOpenResult) => void
 const unsubscribe = vi.fn()
 
@@ -25,7 +25,7 @@ const ok = (traceId: string): TraceOpenResult => ({ ok: true, traceId, index })
 beforeEach(() => {
   vi.mocked(toast.error).mockClear()
   unsubscribe.mockClear()
-  index = fixtureIndex()
+  index = sentFixtureIndex()
   useTraceStore.setState({ current: null, opener: null, opening: false })
   window.api = {
     openTrace: vi.fn(),

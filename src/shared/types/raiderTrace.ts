@@ -6,9 +6,9 @@ export const TRACE_CONTENT_TYPE = 'application/vnd.raider.trace+zip'
 // Entry names a trace zip may contain.
 export const TRACE_ENTRY_NAME = /^trace\.json$|^steps\/\d{4}\.(jpg|png|html|xml)$/
 
-export interface TraceErrorInfo {
+export interface TraceErrorInfo<Message = FoundText> {
   className: string
-  message: FoundText
+  message: Message
 }
 
 export interface TraceRect {
@@ -33,7 +33,7 @@ export interface TraceElement {
 // A secret step has value null, and its value is never shown anywhere. Its
 // element.label names the field, not the value, so it may appear in the step's
 // title. Its error.message may echo the secret, so it isn't shown either.
-export interface RaiderTraceStep {
+export interface RaiderTraceStep<Message = FoundText> {
   index: number
   parentIndex: number | null
   kind: string
@@ -50,7 +50,7 @@ export interface RaiderTraceStep {
   waitedMs: number | null
   retries: number
   status: string
-  error: TraceErrorInfo | null
+  error: TraceErrorInfo<Message> | null
   source: { file: string; line: number } | null
   rect: TraceRect | null
   screenshot: string | null
@@ -80,24 +80,27 @@ export interface RaiderTraceConsole {
   source: string | null
 }
 
-export interface RaiderTraceIndex {
+export interface RaiderTraceIndex<Message = FoundText> {
   version: 1
   test: {
     identifier?: string
     fullName: string
     status: string
     attempt?: number
-    error: TraceErrorInfo | null
+    error: TraceErrorInfo<Message> | null
   }
   browser: { name?: string; version?: string }
   devicePixelRatio: number
   startedAtMs: number | null
   capabilities: { network: boolean; console: boolean; screenshots: boolean; snapshots: boolean }
   truncated: { steps: number; screenshots: number; snapshots: number; network: number; console: number }
-  steps: RaiderTraceStep[]
+  steps: RaiderTraceStep<Message>[]
   network: RaiderTraceNetwork[]
   console: RaiderTraceConsole[]
 }
+
+/** As main sends it: see receivedTrace.ts */
+export type SentTraceIndex = RaiderTraceIndex<string>
 
 export type TraceOpenError =
   | 'notFound'
@@ -113,7 +116,7 @@ export type ResultTraceSource = { kind: 'result'; path: string }
 export type TraceSource = ResultTraceSource | { kind: 'file'; path: string }
 
 export type TraceOpenResult =
-  | { ok: true; traceId: string; index: RaiderTraceIndex }
+  | { ok: true; traceId: string; index: SentTraceIndex }
   | { ok: false; error: TraceOpenError }
 
 export type TraceEntryResult =

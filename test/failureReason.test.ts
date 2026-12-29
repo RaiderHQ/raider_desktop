@@ -1,16 +1,32 @@
 import { describe, it, expect } from 'vitest'
-import {
-  codeFailureReason,
-  failureReason,
-  shownLog,
-  shownMessage,
-  openingReason,
-  type FailureReason
-} from '@shared/failureReason'
+import * as checks from '@shared/failureReason'
+import type { FailedAt, FailureReason } from '@shared/failureReason'
 import { fieldNote } from '@shared/fieldSecrecy'
+import { foundText } from '@shared/foundText'
 import { elementName } from '@shared/describeStep'
 import type { InnerLocator, Step } from '@shared/types/step'
 import en from '../src/renderer/src/assets/translations/en.json'
+
+interface Raw {
+  exceptionClass?: string
+  message: string
+}
+// Messages are written as they are in the results
+const found = ({ message, ...rest }: Raw): Parameters<typeof checks.failureReason>[0] => ({
+  ...rest,
+  message: foundText(message)
+})
+const failureReason = (
+  failure: Raw,
+  ...rest: [step: Step, element: string, steps?: Step[]]
+): FailureReason => checks.failureReason(found(failure), ...rest)
+const codeFailureReason = (failure: Raw, mobile: boolean): FailureReason | null =>
+  checks.codeFailureReason(found(failure), mobile)
+const openingReason = (failure: Raw): FailureReason => checks.openingReason(found(failure))
+const shownMessage = (failure: Raw, at: FailedAt): string | null =>
+  checks.shownMessage(found(failure), at)
+const shownLog = (log: string, steps: Step[], hidden: string): string =>
+  checks.shownLog(foundText(log), steps, hidden)
 
 const click: Step = {
   id: 'c',
@@ -301,6 +317,11 @@ describe('the messages of ruby_raider 4.3.0', () => {
       expect(may(seen('have text "a"', ' "b"'), null, [typed, check])).toBe(false)
       expect(may('sent hunter2', typed, [typed], 'RuntimeError')).toBe(true)
       expect(may('x', typed, [typed], 'Raider::NotActionable')).toBe(false)
+      // What the test's own code checks isn't known
+      const custom: Step = { id: 'k', kind: 'custom', code: 'expect(it).to eq "x"' }
+      expect(may(old, custom, [typed, custom])).toBe(true)
+      expect(may(found, custom, [custom])).toBe(true)
+      expect(may(old, custom, [custom])).toBe(false)
     })
   })
 
@@ -518,8 +539,83 @@ describe('shownLog', () => {
     expect(shown).toContain('expected (hidden) to include "x"')
   })
 
+  // A pattern, any value, and the attribute, as ruby_raider 4.3.0 prints them
+  it.each([
+    'the block to have value /x+/i',
+    'the block to have value "a, last seen \\"b\\" after 1s"',
+    'the block not to have value "x"',
+    'the block to have value 5',
+    '<input id="pw"> to have attribute "value" "x"',
+    'the block to have attribute "value" /x+/',
+    'the block to have attribute "value"',
+    'the block to have attribute :value "x"'
+  ])('has not what was seen by: expected %s', (check) => {
+    const line = (seen: string): string => `1) expected ${check}, last seen ${seen} after 5.0s`
+    for (const value of ['"hunter2"', '"hunter2 after 3s, last seen \\"it\\""', '"hunter2']) {
+      const shown = shownLog(line(value) + '\nrspec ./a', [], '(hidden)')
+      expect(shown).not.toContain('hunter2')
+      expect(shown).toMatch(/after 5\.0s\nrspec \.\/a$/)
+      const at: FailedAt = { step: null, steps: [] }
+      const failure = { exceptionClass: 'RSpec::Expectations::ExpectationNotMetError' }
+      expect(shownMessage({ ...failure, message: line(value) }, at)).toBeNull()
+    }
+    if (!check.includes('last seen')) expect(shownLog(line('nil'), [], 'x')).toBe(line('nil'))
+  })
+
+  it.each(['the block to have attribute "class" "x"', 'the block to have text /x+/'])(
+    'has what was seen by: expected %s',
+    (check) => {
+      const line = `expected ${check}, last seen "Hello" after 5.0s`
+      expect(shownLog(line, [typed], '(hidden)')).toBe(line)
+    }
+  )
+
+  describe('in the pieces of a run', () => {
+    const run = (...output: [chunk: string, worker?: number][]): string[] =>
+      checks.shownOutput(
+        output.map(([chunk, worker]) => ({ stream: 'stdout', chunk: foundText(chunk), worker })),
+        [typed],
+        '(hidden)'
+      )
+
+    it('hides a value that is in several, with another worker in between', () => {
+      const pieces = run(
+        ['expected: "x"\n     got: "hun', 1],
+        ['expected the block to have value "x", last ', 2],
+        ['ter2"\nnext', 1],
+        ['seen "hunter2" after 1.0s', 2]
+      )
+      expect(pieces).toEqual([
+        'expected: "x"\n     got: (hidden)',
+        'expected the block to have value "x", last ',
+        '\nnext',
+        'seen (hidden) after 1.0s'
+      ])
+    })
+
+    it('hides it in colour, which is left out', () => {
+      const red = '\u001b[31m'
+      expect(
+        run(
+          [`  ${red}expected: "x"\u001b[0m\n  ${red}     got: "hunter2"\u001b[0m\n\u001b`],
+          ['[1mok']
+        )
+      ).toEqual(['  expected: "x"\n       got: (hidden)\n', 'ok'])
+    })
+
+    it('leaves everything else as it was', () => {
+      const texts = ['', 'a', '\n', 'got it: "b"\r\n', '']
+      expect(run(...texts.map((text): [string] => [text]))).toEqual(texts)
+      expect(run()).toEqual([])
+    })
+  })
+
   it('takes no longer for output made to be slow', () => {
     const started = Date.now()
+    shownLog('to have value "x", last seen '.repeat(50_000), [typed], 'x')
+    shownLog('to have value, last seen after 1s\n'.repeat(50_000), [typed], 'x')
+    shownLog(', last seen "a" after 1'.repeat(50_000), [typed], 'x')
+    shownLog('\u001b['.repeat(100_000), [typed], 'x')
     shownLog('to have value "'.repeat(50_000), [typed], 'x')
     shownLog(' '.repeat(100_000), [typed], 'x')
     shownLog('\n'.repeat(200_000), [typed], 'x')

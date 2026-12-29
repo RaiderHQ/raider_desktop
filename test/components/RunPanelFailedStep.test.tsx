@@ -30,7 +30,7 @@ const recordedTest = (label: string) => ({
   name: 'Checkout',
   ownership: 'recorded',
   file: 'spec/a_spec.rb',
-  steps: [{ id: 'a', kind: 'click', element: { label, selectors: [] } }]
+  steps: [{ id: 'a', kind: 'click', element: { strategy: 'css', value: '#login', label } }]
 })
 
 const resultsJson = (finishedAt: string | null, identifier = ID): string =>
