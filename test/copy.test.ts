@@ -82,7 +82,7 @@ describe('copy', () => {
     expect(en.landing.setup.retry).toBe('Check again')
     expect(en.quickRecord.starting).toBe('Creating the project…')
     expect(en.run.installingHint).toBe(
-      "Raider installs the packages this project needs. Later runs start straight away."
+      'Raider installs the packages this project needs. Later runs start straight away.'
     )
   })
   it('words the save branch plainly (PR B)', () => {

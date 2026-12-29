@@ -438,10 +438,7 @@ async function launch(
     const packages = await deps.checkPackages(run.projectPath, run.rubyCommand)
     if (active.cancelled) return finishEarly(null)
     if (packages.state === 'failed') {
-      session.output(
-        'stderr',
-        `Raider couldn't check this project's packages: ${packages.error}\n`
-      )
+      session.output('stderr', `Raider couldn't check this project's packages: ${packages.error}\n`)
       return finishEarly(null)
     }
     if (packages.state === 'missing') {

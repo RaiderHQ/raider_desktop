@@ -314,7 +314,7 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
 // Why a run didn't start belongs to one project, so it never outlives a switch
 useProjectStore.subscribe(
   (state) => state.projectPath,
-  () => 
+  () =>
     useRunStore.setState({
       notReady: null,
       otherPhone: null,
