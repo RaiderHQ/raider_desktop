@@ -242,7 +242,7 @@ describe('loadRaiderResults', () => {
     const onError = vi.fn()
     const rows = await loadRaiderResults('/proj', api, onError)
     expect(rows!.map((x) => x.name)).toEqual(['F: one'])
-    expect(onError).toHaveBeenCalledWith('run-2.json', 'missing')
+    expect(onError).toHaveBeenCalledWith('run-2.json', 'missing', false)
   })
 
   it('returns null when every file is malformed', async () => {

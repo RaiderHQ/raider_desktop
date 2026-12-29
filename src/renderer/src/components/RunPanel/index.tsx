@@ -67,13 +67,13 @@ const formatDuration = (ms: number): string =>
 
 /**
  * Why each failed test of a finished run failed, by run test id: the step of a recorded test,
- * what the message says for one written in code.
+ * what the message says for one written in code. `notAllowed` when Raider may not read the results.
  */
 function useFailedStepLines(
   run: RunView | null,
   projectPath: string | null,
   mobile: boolean
-): Map<string, string> {
+): { lines: Map<string, string>; notAllowed: boolean } {
   const { t } = useTranslation()
   const tests = useRecordedTests()
   const finishedAt = run?.finished?.finishedAt
@@ -81,10 +81,11 @@ function useFailedStepLines(
   // Kept with the run it was read for: the next run never paints this one's lines
   const key =
     run && finishedAt && projectPath ? `${run.runId}\n${projectPath}\n${finishedAt}` : null
-  const [shown, setShown] = useState<{ key: string | null; lines: Map<string, string> }>({
-    key: null,
-    lines: new Map()
-  })
+  const [shown, setShown] = useState<{
+    key: string | null
+    lines: Map<string, string>
+    notAllowed: boolean
+  }>({ key: null, lines: new Map(), notAllowed: false })
 
   const failed =
     run && finishedAt
@@ -100,7 +101,10 @@ function useFailedStepLines(
   useEffect(() => {
     if (!key || !projectPath || !failedKey || !startedAt) return
     let active = true
-    loadRaiderResults(projectPath, window.api)
+    let notAllowed = false
+    loadRaiderResults(projectPath, window.api, (_file, _message, outside) => {
+      if (outside) notAllowed = true
+    })
       .then(async (rows) => {
         const next = new Map<string, string>()
         const { failed: wanted, t: translate } = latest.current
@@ -124,7 +128,7 @@ function useFailedStepLines(
           )
           if (line) next.set(id, line)
         }
-        if (active) setShown({ key, lines: next })
+        if (active) setShown({ key, lines: next, notAllowed })
       })
       .catch(() => {})
     return (): void => {
@@ -133,7 +137,7 @@ function useFailedStepLines(
     // Once per finished run: an edit in between doesn't read the results again
   }, [key, failedKey, startedAt])
 
-  return shown.key === key ? shown.lines : new Map()
+  return shown.key === key ? shown : { lines: new Map(), notAllowed: false }
 }
 
 const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed }) => {
@@ -152,7 +156,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   const [filter, setFilter] = useState<Filter>('all')
   const [now, setNow] = useState(() => Date.now())
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const stepLines = useFailedStepLines(run, projectPath, mobile)
+  const { lines: stepLines, notAllowed } = useFailedStepLines(run, projectPath, mobile)
   const recordedTests = useRecordedTests()
 
   const active = run !== null && run.finished === null
@@ -391,6 +395,12 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
       {reason && (
         <p data-testid="run-error-reason" className="px-3 py-2 text-xs text-neutral-dk">
           {shownLog(reason, knownSteps(), t('run.hiddenValue'))}
+        </p>
+      )}
+
+      {notAllowed && (
+        <p data-testid="run-results-not-allowed" className="px-3 py-2 text-xs text-neutral-dk">
+          {t('testResults.notAllowed')}
         </p>
       )}
 

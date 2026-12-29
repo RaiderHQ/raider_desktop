@@ -7,11 +7,22 @@ import { safeError } from '../../utils/safeLog'
 const handler = async (
   _event: IpcMainInvokeEvent,
   filePath: string
-): Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }> => {
+): Promise<{
+  success: boolean
+  data?: string
+  fileExt?: string
+  error?: string
+  /** Raider reads no files where this one is */
+  notAllowed?: true
+}> => {
   try {
     const { valid, resolved } = validateFilePath(filePath)
     if (!valid) {
-      return { success: false, error: 'Access denied: path is outside allowed directories' }
+      return {
+        success: false,
+        error: 'Access denied: path is outside allowed directories',
+        notAllowed: true
+      }
     }
 
     const extension = path.extname(resolved)

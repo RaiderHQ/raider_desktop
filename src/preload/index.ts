@@ -99,8 +99,13 @@ const api = {
     ipcRenderer.invoke('read-directory', folderPath),
   readFile: async (
     filePath: string
-  ): Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }> =>
-    ipcRenderer.invoke('read-file', filePath),
+  ): Promise<{
+    success: boolean
+    data?: string
+    fileExt?: string
+    error?: string
+    notAllowed?: true
+  }> => ipcRenderer.invoke('read-file', filePath),
   readImage: async (
     filePath: string
   ): Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }> =>

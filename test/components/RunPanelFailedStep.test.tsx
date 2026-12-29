@@ -121,6 +121,13 @@ describe('RunPanel failed recorded tests', () => {
     expect(api.readDirectory).toHaveBeenCalledTimes(loads)
   })
 
+  it('says why there is no reason when Raider may not read the results', async () => {
+    api.readFile.mockResolvedValue({ success: false, error: 'Access denied', notAllowed: true })
+    setRun(makeRun())
+    render(ui)
+    expect(await screen.findByText(en.testResults.notAllowed)).toBeInTheDocument()
+  })
+
   it('says the element could not be found for an unlabelled element', async () => {
     useTestsListStore.setState({ tests: [recordedTest('')] as never })
     setRun(makeRun())

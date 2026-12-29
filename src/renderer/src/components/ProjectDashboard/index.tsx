@@ -122,6 +122,7 @@ const Index: React.FC = (): JSX.Element => {
   const { t } = useTranslation()
   const [results, setResults] = useState<TestResult[]>([])
   const [hasReport, setHasReport] = useState(false)
+  const [notAllowed, setNotAllowed] = useState(false)
   const projectPath: string | null = useProjectStore((state) => state.projectPath)
   // Saved logins are a browser's
   const mobile = useProjectStore((state) => state.layout?.automation === 'appium')
@@ -150,10 +151,17 @@ const Index: React.FC = (): JSX.Element => {
         if (active) setHasReport(false)
       }
       try {
-        const raider = await loadRaiderResults(projectPath as string, window.api, (file, message) =>
-          toast.error(`${t('dashboard.error.parsing', { file })}: ${message}`)
+        let refused = false
+        const raider = await loadRaiderResults(
+          projectPath as string,
+          window.api,
+          (file, message, outside) => {
+            if (outside) refused = true
+            else toast.error(`${t('dashboard.error.parsing', { file })}: ${message}`)
+          }
         )
         if (!active) return
+        setNotAllowed(refused)
         setResults(raider ?? [])
       } catch (error: unknown) {
         // missing raider-results: show the empty state
@@ -221,7 +229,13 @@ const Index: React.FC = (): JSX.Element => {
       </div>
       {totalCount === 0 ? (
         <div className="border border-neutral-bdr rounded-lg bg-white">
-          <EmptyState mobile={mobile} />
+          {notAllowed ? (
+            <p data-testid="results-not-allowed" className="p-6 text-sm text-neutral-dark">
+              {t('testResults.notAllowed')}
+            </p>
+          ) : (
+            <EmptyState mobile={mobile} />
+          )}
         </div>
       ) : (
         <>

@@ -347,6 +347,7 @@
     "breakdown": "Test results breakdown",
     "status": "Status",
     "viewScreenshot": "View screenshot",
+    "notAllowed": "Raider can't show the results of this project: it only reads results from projects in your home folder, and this one is somewhere else. Move the project into your home folder, open it from there and run the tests again.",
     "video": "Failure video",
     "videoUnplayable": "This video can't be played here. It may be missing, or in a format that older versions used. Run the test again to get a new one.",
     "passed": "Passed",

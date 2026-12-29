@@ -332,3 +332,20 @@ describe('ProjectDashboard of a mobile project', () => {
     expect(listSavedLogins).not.toHaveBeenCalled()
   })
 })
+
+it('says why a project outside the folders Raider reads has no results', async () => {
+  vi.mocked(toast.error).mockClear()
+  useProjectStore.setState({ projectPath: '/Volumes/work/shop' })
+  window.api = {
+    setActiveProject: vi.fn().mockResolvedValue({ success: true }),
+    reportExists: vi.fn().mockResolvedValue(false),
+    readDirectory: vi.fn(async () => [{ name: 'run.json', type: 'file', path: '/x/run.json' }]),
+    readFile: vi.fn(async () => ({ success: false, error: 'Access denied', notAllowed: true }))
+  } as unknown as typeof window.api
+
+  render(<ProjectDashboard />)
+
+  expect(await screen.findByText('testResults.notAllowed')).toBeInTheDocument()
+  expect(screen.queryByText('dashboard.noResults.title')).not.toBeInTheDocument()
+  expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining('dashboard.error'))
+})
