@@ -2,6 +2,7 @@ import { appState } from '../appState'
 import { DEFAULT_RECORDER_SETTINGS, readRecorderSettings } from '../config/projectSettings'
 import { detectProjectLayout } from './projectLayout'
 import { loadRecordedTests } from '../tests/loadTests'
+import { forgetPageSecrets } from '../recording/pageSecrets'
 import { safeError, safeWarn } from '../../utils/safeLog'
 import { migrateRecordedTests } from '../tests/migrateRecordedTests'
 import type { RecorderSettings } from '@shared/types/recorderSettings'
@@ -90,6 +91,7 @@ function clearActiveProject(): void {
 async function activate(projectPath: string | null): Promise<ActivationResult> {
   try {
     appState.sessionUrl = null
+    forgetPageSecrets()
     if (projectPath === null) {
       clearActiveProject()
     } else {

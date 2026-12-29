@@ -1673,7 +1673,8 @@
       "textContains": "Check its text contains…",
       "valueIs": "Check its value is…",
       "titleIs": "Check the page title is…",
-      "urlContains": "Check the address contains…"
+      "urlContains": "Check the address contains…",
+      "couldBePassword": "Some checks are left out: there could be a password"
     }
   },
   "header": {

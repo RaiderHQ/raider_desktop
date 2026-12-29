@@ -62,7 +62,8 @@ export function showCheckMenu(
     check('visible', 'displayed'),
     check('hidden', 'notDisplayed'),
     ...(control ? [check('enabled', 'enabled', control)] : []),
+    { type: 'separator' },
     // A password is never read, so it can't be checked either
-    ...(text === null ? [] : [{ type: 'separator' } as const, ...content(text)])
+    ...(text === null ? [{ label: t('couldBePassword'), enabled: false }] : content(text))
   ]).popup({ window })
 }

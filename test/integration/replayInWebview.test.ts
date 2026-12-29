@@ -26,6 +26,12 @@ vi.mock('../../src/main/handlers/appState', () => ({
   }
 }))
 
+import {
+  forgetPageSecrets,
+  isPasswordField,
+  pageSecrets
+} from '../../src/main/handlers/recording/pageSecrets'
+import { foundText } from '../../src/shared/foundText'
 import { fieldNote } from '../../src/shared/fieldSecrecy'
 import replayInWebview, {
   cancelWebviewReplay
@@ -254,6 +260,7 @@ describe('replayInWebview', () => {
     const typed: Step = { id: 't', kind: 'type', element: el, text: '', secret: true }
     const errorOf = async (steps: Step[]): Promise<string | undefined> => (await run(steps)).error
     beforeEach(() => {
+      forgetPageSecrets()
       vi.stubEnv('RAIDER_SECRET_1', 'hunter2')
       mockExecuteJavaScript.mockImplementation(async (js: string) =>
         js.includes('hunter2')
@@ -277,6 +284,15 @@ describe('replayInWebview', () => {
         expect(result.error).toContain('could be a password')
         expect(result.error).not.toContain('hunter2')
       }
+    })
+
+    it('leaves the recording knowing the field and its password', async () => {
+      await run([typed])
+      const found = foundText('hunter2')
+      expect(isPasswordField({ element: el })).toBe(true)
+      expect(pageSecrets().toCheck(found, false)).toBeNull()
+      forgetPageSecrets()
+      expect(isPasswordField({ element: el })).toBe(false)
     })
 
     it('still says that there is no such field', async () => {

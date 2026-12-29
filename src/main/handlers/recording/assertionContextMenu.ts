@@ -91,9 +91,13 @@ export function showAssertionContextMenu(
   const isSecret = isPasswordField({ element, inputType, secret, fieldLabel })
   const text = known.toCheck(elementText ?? foundText(''), isSecret)
   const value = known.toCheck(elementValue ?? foundText(''), isSecret)
+  const [title, address] = [pageTitle, pageUrl].map((found = '') =>
+    known.toCheck(foundText(found), false)
+  )
+  const leftOut = { label: t('couldBePassword'), enabled: false }
   const content: Electron.MenuItemConstructorOptions[] =
     text === null || value === null
-      ? []
+      ? [leftOut, { type: 'separator' }]
       : [
           { label: t('textIs'), click: (): void => ask('textEquals', text) },
           { label: t('textContains'), click: (): void => ask('textIncludes', text) },
@@ -104,11 +108,9 @@ export function showAssertionContextMenu(
   const pageCheck = (
     label: string,
     kind: AssertKind,
-    found = ''
-  ): Electron.MenuItemConstructorOptions[] => {
-    const shown = known.toCheck(foundText(found), false)
-    return shown === null ? [] : [{ label: t(label), click: (): void => ask(kind, shown, false) }]
-  }
+    shown: ShownText | null
+  ): Electron.MenuItemConstructorOptions[] =>
+    shown === null ? [] : [{ label: t(label), click: (): void => ask(kind, shown, false) }]
 
   const template: (Electron.MenuItemConstructorOptions | Electron.MenuItem)[] = [
     { label: t('header'), enabled: false },
@@ -136,8 +138,10 @@ export function showAssertionContextMenu(
     ...content,
 
     // --- Assert page ---
-    ...pageCheck('titleIs', 'titleEquals', pageTitle),
-    ...pageCheck('urlContains', 'urlIncludes', pageUrl)
+    ...pageCheck('titleIs', 'titleEquals', title),
+    ...pageCheck('urlContains', 'urlIncludes', address),
+    // Said once
+    ...((title === null || address === null) && !content.includes(leftOut) ? [leftOut] : [])
   ]
 
   const menu = Menu.buildFromTemplate(template)

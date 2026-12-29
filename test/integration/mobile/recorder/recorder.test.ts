@@ -1323,6 +1323,7 @@ describe('checks', () => {
       fake.show(shown(fixture(os === 'ios' ? 'ios-login' : 'and-login')))
       await check(os)
       expect(labels()).not.toContain(VALUE)
+      expect(labels()).toContain('Some checks are left out: there could be a password')
       // The other field is as before
       await check(os, os === 'ios' ? 280 : 730)
       expect(labels()).toContain(VALUE)

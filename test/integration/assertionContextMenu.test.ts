@@ -67,8 +67,11 @@ describe('showAssertionContextMenu', () => {
       content.forEach((label) => expect(shown).not.toContain(label))
       expect(shown).toContain(t('visible'))
       expect(shown).toContain(t('urlContains'))
+      expect(shown.filter((label) => label === t('couldBePassword'))).toHaveLength(1)
+      expect(template.find((i) => i.label === t('couldBePassword'))!.enabled).toBe(false)
     }
     content.forEach((label) => expect(labels('text', false)).toContain(label))
+    expect(labels('text', false)).not.toContain(t('couldBePassword'))
   })
 
   describe('for a field that shows its password', () => {
@@ -117,6 +120,15 @@ describe('showAssertionContextMenu', () => {
       vi.stubEnv('RAIDER_SECRET_1', 'test')
       pageSecrets().addSteps([typed], process.env)
       expect(labels({ ...text, elementText: foundText('My latest order') })).toContain(t('textIs'))
+    })
+
+    it('says once that the title and the address are left out', () => {
+      pageSecrets().addSteps([typed], process.env)
+      const [pageTitle, pageUrl] = ['hunter2', 'hunter2']
+      const shown = labels({ selector: '#a', pageTitle, pageUrl })
+      expect(shown).toContain(t('textIs'))
+      expect(shown).not.toContain(t('titleIs'))
+      expect(shown.filter((label) => label === t('couldBePassword'))).toHaveLength(1)
     })
 
     it('goes on offering a word that the test also types for all to see', () => {

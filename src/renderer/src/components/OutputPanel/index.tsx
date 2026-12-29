@@ -41,7 +41,7 @@ const OutputPanel: React.FC<OutputPanelProps> = ({ output, steps = [] }) => {
         formatted += `\n${parsed.summary_line}`
         return formatted
       }
-      return JSON.stringify(parsed, null, 2)
+      return shown(JSON.stringify(parsed, null, 2))
     } catch (error) {
       return shown(text)
     }
