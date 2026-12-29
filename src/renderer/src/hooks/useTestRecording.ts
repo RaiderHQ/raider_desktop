@@ -15,7 +15,7 @@ import { testKeyOf, toRouteParam } from '@foundation/testKey'
 import type { TestKey } from '@foundation/testKey'
 import { activeProjectPath } from '@foundation/activeProject'
 import type { Test } from '@foundation/Types/test'
-import { fieldNote, isContentCheck } from '@shared/fieldSecrecy'
+import { fieldNote, isAboutSecret, isContentCheck } from '@shared/fieldSecrecy'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 import type { PickResult } from '@shared/types/pick'
 import type { Step } from '@shared/types/step'
@@ -796,7 +796,12 @@ export function useTestRecording(): TestRecording {
         closePick(target)
       }
       if ('kind' in picked) return picked
-      const { element, plain, secret } = picked
+      const { element, plain } = picked
+      // The page may show the password now, or the test type it only after this step
+      const secret =
+        picked.secret || isAboutSecret({ ...step, element } as Step, test.steps)
+          ? true
+          : picked.secret
       if (secret && isContentCheck(step)) {
         toast.error(t('failedStep.pickedPassword'))
         return { kind: 'cancelled' }

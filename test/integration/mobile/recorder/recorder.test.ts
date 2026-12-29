@@ -5,7 +5,7 @@ import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileEvent } from '@shared/types/mobile'
 import type { MobileAction, MobileActionResult, MobileScreen } from '@shared/types/mobileScreen'
-import type { Step } from '@shared/types/step'
+import type { ElementTarget, Step } from '@shared/types/step'
 import {
   DEMO,
   fixture,
@@ -1239,6 +1239,85 @@ describe('checks', () => {
     expect(labels).toContain('Check it is visible')
     expect(labels).not.toContain('Check its value is…')
     expect(fake.received.some(({ path }) => path.endsWith('/text'))).toBe(false)
+  })
+
+  describe('of a field that shows its password', () => {
+    const VALUE = 'Check its value is…'
+    const labels = (): string[] => mocks.menu.map(({ label }) => label)
+    const typed = (element: ElementTarget): Step[] => [
+      { id: 't', kind: 'type', element, text: '', secret: true, secretName: 'RAIDER_SECRET_1' }
+    ]
+    const shownIos = (xml: string): string =>
+      xml
+        .replace('XCUIElementTypeSecureTextField', 'XCUIElementTypeTextField')
+        .replace('value="Enter password"', `value="${DEMO.password}"`)
+    const shownAndroid = (xml: string): string =>
+      xml.replace('password="true"', 'password="false"').replace(/•+/, DEMO.password)
+    const check = async (os: 'ios' | 'android', y = os === 'ios' ? 360 : 980): Promise<void> => {
+      await act({ kind: 'refresh' })
+      mocks.menu = []
+      setPhonePick('assert')
+      await tapAt(200, y)
+      expect(labels()).toContain('Check it is visible')
+    }
+
+    beforeEach(() => vi.stubEnv('RAIDER_SECRET_1', DEMO.password))
+
+    it.each([
+      ['ios', shownIos],
+      ['android', shownAndroid]
+    ] as const)('is not offered on %s, however the field is found now', async (os, shown) => {
+      await open(os)
+      await startPhoneRecording(project)
+      const xml = shown(fixture(os === 'ios' ? 'ios-login' : 'and-login'))
+      const unnamed = xml.replace(/password-input|Password input|Enter password/g, '')
+      for (const screen of [xml, unnamed]) {
+        fake.show(screen)
+        await check(os)
+        expect(labels()).not.toContain(VALUE)
+        // The other field is as before
+        await check(os, os === 'ios' ? 280 : 730)
+        expect(labels()).toContain(VALUE)
+      }
+      expect(JSON.stringify(mocks.send.mock.calls)).not.toContain(DEMO.password)
+    })
+
+    it.each(['by its name', 'by what is in it'])(
+      'is not offered after steps that left it shown: known %s',
+      async (how) => {
+        const byName = how === 'by its name'
+        await open('ios', 'ios-login')
+        fake.show(shownIos(fixture('ios-login')).replace('name="username', 'name="user'))
+        await startPhoneRecording(project)
+        const value = byName ? 'password-input' : 'login-button'
+        if (byName) vi.stubEnv('RAIDER_SECRET_1', 'another one')
+        const locator = { by: 'accessibilityId', value } as const
+        await replayStepsOnPhone(typed({ strategy: 'xpath', value: '//gone', os: 'ios', locator }))
+        fake.show(shownIos(fixture('ios-login')))
+        await check('ios')
+        expect(labels()).not.toContain(VALUE)
+      }
+    )
+
+    it('is not mistaken for another field that is in its place', async () => {
+      await open('ios')
+      await startPhoneRecording(project)
+      const other = shownIos(fixture('ios-login')).replace(DEMO.password, 'Berlin')
+      fake.show(other.replace(/password-input|Password input|Enter password/g, 'city'))
+      await check('ios')
+      expect(labels()).toContain(VALUE)
+    })
+
+    it('keeps what is typed there while it is shown', async () => {
+      await open('ios')
+      await startPhoneRecording(project)
+      fake.show(shownIos(fixture('ios-login')))
+      await act({ kind: 'refresh' })
+      expect((await tapAt(200, 360)).field).toMatchObject({ secret: true })
+      await act({ kind: 'type', text: 'hunter2' })
+      expect(steps()).toMatchObject([{ kind: 'type', text: '', secret: true }])
+      expect(JSON.stringify(mocks.send.mock.calls)).not.toContain('hunter2')
+    })
   })
 
   it('gives a step another element', async () => {

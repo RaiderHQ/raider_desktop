@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto'
 import { Menu, type MenuItemConstructorOptions } from 'electron'
 import { appState } from '../../appState'
 import { englishText } from '../../../../shared/describeStepEnglish'
+import type { ShownText } from '../../../../shared/foundText'
 import type { AssertionMessage } from '../../../../shared/types/pendingAssertion'
 import type { AssertKind, ElementTarget } from '../../../../shared/types/step'
 
@@ -11,15 +12,14 @@ export interface CheckedElement {
   target: ElementTarget
   /** What is on or off there; null when nothing is, so there is nothing to check */
   control: ElementTarget | null
-  /** What the test will read as its text now */
-  text: string
+  /** What the test will read as its text now; null when it could be a password */
+  text: ShownText | null
   field: boolean
-  secret: boolean
 }
 
 /** The checks for an element of the phone's screen: the website's menu without the page's own */
 export function showCheckMenu(
-  { target: element, control, text, field, secret }: CheckedElement,
+  { target: element, control, text, field }: CheckedElement,
   post: (message: AssertionMessage) => void
 ): void {
   const window = appState.mainWindow
@@ -36,16 +36,17 @@ export function showCheckMenu(
     item(label, () => post({ id: randomUUID(), kind: 'wait', element: on, until }))
   const check = (label: string, kind: AssertKind, on = element): MenuItemConstructorOptions =>
     item(label, () => post({ id: randomUUID(), kind: 'assert', check: kind, element: on }))
-  const ask = (label: string, kind: AssertKind): MenuItemConstructorOptions =>
-    item(label, () => post({ pendingAssertion: kind, element, text }))
-
-  const content = field
-    ? [
-        item('valueIs', () =>
-          post({ pendingAssertion: 'valueEquals', element, plainField: true, text })
-        )
-      ]
-    : [ask('textIs', 'textEquals'), ask('textContains', 'textIncludes')]
+  const content = (found: ShownText): MenuItemConstructorOptions[] => {
+    const ask = (label: string, kind: AssertKind): MenuItemConstructorOptions =>
+      item(label, () => post({ pendingAssertion: kind, element, text: found }))
+    return field
+      ? [
+          item('valueIs', () =>
+            post({ pendingAssertion: 'valueEquals', element, plainField: true, text: found })
+          )
+        ]
+      : [ask('textIs', 'textEquals'), ask('textContains', 'textIncludes')]
+  }
   Menu.buildFromTemplate([
     { label: t('header'), enabled: false },
     { type: 'separator' },
@@ -62,6 +63,6 @@ export function showCheckMenu(
     check('hidden', 'notDisplayed'),
     ...(control ? [check('enabled', 'enabled', control)] : []),
     // A password is never read, so it can't be checked either
-    ...(secret ? [] : [{ type: 'separator' } as const, ...content])
+    ...(text === null ? [] : [{ type: 'separator' } as const, ...content(text)])
   ]).popup({ window })
 }

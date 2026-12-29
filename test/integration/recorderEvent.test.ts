@@ -16,6 +16,7 @@ vi.mock('../../src/main/handlers/appState', () => ({
   }
 }))
 
+import { forgetPageSecrets, pageSecrets } from '../../src/main/handlers/recording/pageSecrets'
 import recorderEvent, {
   recorderEventToStep,
   toElementTarget
@@ -301,6 +302,19 @@ describe('recorderEvent handler', () => {
     })
 
     expect(sentSteps()).toEqual([expect.objectContaining({ kind: 'type', secret: true })])
+    expect(JSON.stringify(mockSend.mock.calls)).not.toContain('hunter2')
+  })
+
+  it('keeps what is typed into a field that shows its password', () => {
+    forgetPageSecrets()
+    const field = { action: 'type', strategy: 'css', tagName: 'INPUT' } as const
+    const element = { strategy: 'css', value: '#shown' } as const
+    pageSecrets().addSteps([{ id: 't', kind: 'type', element, text: '', secret: true }], {})
+    recorderEvent({ ...field, selector: '#shown', value: 'hunter2' })
+    recorderEvent({ ...field, selector: '#user', value: 'ann' })
+    forgetPageSecrets()
+
+    expect(sentSteps()).toMatchObject([{ kind: 'type', text: '', secret: true }, { text: 'ann' }])
     expect(JSON.stringify(mockSend.mock.calls)).not.toContain('hunter2')
   })
 

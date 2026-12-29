@@ -1,5 +1,6 @@
 import { webContents } from 'electron'
 import { appState } from '../appState'
+import { pageSecrets } from './pageSecrets'
 import { describeStepEnglish, englishText } from '../../../shared/describeStepEnglish'
 import { elementPhrase } from '../../../shared/describeStep'
 import { isContentCheck, mayShowFound } from '../../../shared/fieldSecrecy'
@@ -364,6 +365,7 @@ async function replayInWebview(
 ): Promise<WebviewReplayResult> {
   // Old secret steps without a stored name get the same names codegen gives them
   const steps = withSecretNames(stepsToReplay)
+  pageSecrets().addSteps(steps, process.env)
   cancelRequested = false
   appState.isReplayingInWebview = true
   // The flag gates recorder events, so it must be reset on every exit, including throws

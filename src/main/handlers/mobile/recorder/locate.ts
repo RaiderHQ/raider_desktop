@@ -168,6 +168,46 @@ export function nameOf(node: TreeNode): string {
   return name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
 }
 
+/** What a field is called, by the app or in it */
+const namesOf = ({ accessibilityId, resourceId, label, attributes }: TreeNode): string[] =>
+  [
+    // An iPhone can give a field without an id its content as one
+    accessibilityId !== attributes.value && accessibilityId,
+    resourceId,
+    label,
+    attributes.placeholderValue,
+    attributes.hint
+  ].filter((name): name is string => !!name)
+
+/**
+ * What this field can be known by again on the screen, though it is another kind of element there
+ * once it shows its password: its names, as far as no other field has them, and its place among
+ * the same other fields. One that has a name is only `known` by that: another screen can have
+ * another field in the same place.
+ */
+export function fieldSigns(
+  { nodes }: ScreenTree,
+  node: TreeNode,
+  use: 'remember' | 'known'
+): string[] {
+  const others = nodes.filter((other) => other.field && other !== node).map(namesOf)
+  const taken = new Set(others.flat())
+  const at = (self: TreeNode): string => {
+    const siblings = self.parent ? self.parent.children : nodes.filter((n) => n.parent === null)
+    const tag = self.field ? 'field' : self.tag
+    const alike = siblings.filter((other) => (other.field ? 'field' : other.tag) === tag)
+    return `${tag}[${alike.indexOf(self)}]`
+  }
+  const place = [node, ...ancestors(node)].map(at)
+  const names = namesOf(node)
+  return [
+    ...names.filter((name) => !taken.has(name)).map((name) => `name ${name}`),
+    ...(use === 'remember' || names.length === 0
+      ? [`place ${JSON.stringify([place, others])}`]
+      : [])
+  ]
+}
+
 const NO_ANSWER = ['invalid session id', 'timeout']
 
 export interface LivePhone {

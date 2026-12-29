@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { randomUUID } from 'crypto'
 import { appState } from '../appState'
 import { toRecordableUrl } from '../../../shared/recordUrl'
+import { forgetPageSecrets } from './pageSecrets'
 import type { StartRecordingResult } from '../../../shared/types/mobileScreen'
 import { startPhoneRecording } from '../mobile/recorder/recorder'
 
@@ -24,6 +25,7 @@ function startWebsiteRecording(): WebsiteResult {
   const traceDir = join(tmpdir(), 'raider-traces', randomUUID())
   mkdirSync(traceDir, { recursive: true })
   appState.activeTraceDir = traceDir
+  forgetPageSecrets()
 
   // Return the URL and preload path so the renderer can create an embedded webview
   const preloadPath = RECORDER_PRELOAD

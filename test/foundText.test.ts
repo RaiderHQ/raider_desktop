@@ -19,6 +19,7 @@ describe('text that was found', () => {
       .map((path) => relative(SRC, path).split(sep).join('/'))
     expect(readers.sort()).toEqual([
       'shared/failureReason.ts',
+      'shared/fieldSecrecy.ts',
       'shared/foundText.ts'
     ])
   })

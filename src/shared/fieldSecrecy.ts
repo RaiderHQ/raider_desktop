@@ -1,4 +1,5 @@
-import { isSecretStep } from './secretSteps'
+import { mayBeShown, readFound, type FoundText, type ShownText } from './foundText'
+import { isSecretStep, isValidSecretName, secretNameOf, withSecretNames } from './secretSteps'
 import type { ElementTarget, Locator, Step } from './types/step'
 
 const CONTENT_CHECKS = ['textEquals', 'textIncludes', 'valueEquals']
@@ -48,4 +49,75 @@ export function mayShowFound(step: Step, steps: Step[], isValue: boolean): boole
   if (isAboutSecret(step, steps)) return false
   if (!isValue && !(step.kind === 'assert' && step.check === 'valueEquals')) return true
   return step.kind === 'assert' && !!step.element && step.plainField === fieldNote(step.element)
+}
+
+/** Whether a check would pass, which tells nothing else of what was found */
+export function saysExpected(found: FoundText, expected: string, isPart: boolean): boolean {
+  const text = readFound(found)
+  return isPart ? text.includes(expected) : text === expected
+}
+
+/** What a field can be known by again, though it is found another way once it shows its password */
+export const signsOf = ({ strategy, value, locator, label, os }: ElementTarget): string[] => {
+  const found = findsBy(locator)
+  // Two screens of an app can have different fields in one place
+  const isPlace = !!os && (!locator || locator.by === 'xpath')
+  if (isPlace) return label ? [JSON.stringify([value, label])] : []
+  return [...(os ? [] : [`${strategy} ${value}`]), ...(found ? [found] : [])]
+}
+
+// A shorter password, such as "test", is also part of many ordinary words
+const MIN_PART = 8
+
+/**
+ * What a recording knows of its test's passwords: the fields they are typed into, and what was
+ * typed. It is in memory only, never saved, logged or sent anywhere, and gone with the recording.
+ */
+export class KnownSecrets {
+  private readonly signs = new Set<string>()
+  private readonly secrets = new Set<string>()
+  private readonly plain = new Set<string>()
+
+  /** The steps that the recording goes on from, and the variables their passwords come from */
+  addSteps(steps: Step[], env: Record<string, string | undefined>): void {
+    for (const step of withSecretNames(steps)) {
+      if (step.kind !== 'type') continue
+      if (!isSecretStep(step)) this.addPlain(step.text)
+      else {
+        const name = secretNameOf(step)
+        this.addField(signsOf(step.element), isValidSecretName(name) ? env[name] : undefined)
+      }
+    }
+  }
+
+  addField(signs: string[], typed?: string): void {
+    signs.forEach((sign) => this.signs.add(sign))
+    if (typed) this.secrets.add(typed)
+  }
+
+  /** Typed for all to see. A demo's user and password can be the same word, which is no secret. */
+  addPlain(text: string): void {
+    this.plain.add(text)
+  }
+
+  isField(signs: string[]): boolean {
+    return signs.some((sign) => this.signs.has(sign))
+  }
+
+  /**
+   * What was found in an element, to fill in a check with; null when it is or could be a password,
+   * and then nothing that is in the element can be checked.
+   */
+  toCheck(found: FoundText, isSecret: boolean): ShownText | null {
+    const text = readFound(found).trim()
+    return isSecret || this.hasSecret(text) ? null : mayBeShown(text)
+  }
+
+  private hasSecret(text: string): boolean {
+    return [...this.secrets].some(
+      (secret) =>
+        !this.plain.has(secret) &&
+        (text === secret.trim() || (secret.length >= MIN_PART && text.includes(secret)))
+    )
+  }
 }

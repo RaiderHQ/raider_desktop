@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { fieldValue, isSecretField } from '../src/preload/secretField'
+import { fieldValue, isSecretField, watchSecretFields } from '../src/preload/secretField'
 
 const field = (html: string): HTMLInputElement => {
   document.body.innerHTML = html
@@ -37,5 +37,48 @@ describe('fieldValue', () => {
     const input = field('<input type="password">')
     input.value = 'hunter2'
     expect(fieldValue(input)).toEqual({ secret: true })
+  })
+})
+
+describe('a field that shows its password', () => {
+  const [user, pw] = [
+    '<input id="user" name="user" placeholder="Type here">',
+    '<input id="pw" name="pass" type="password" placeholder="Type here">'
+  ]
+  const show = (html: string): void => void (document.body.innerHTML = html)
+  const input = (selector: string): HTMLInputElement => document.querySelector(selector)!
+
+  beforeEach(() => {
+    watchSecretFields(window)
+    show(user + pw + '<button>Show</button>')
+    document.querySelector('button')!.click()
+  })
+
+  it('is still secret once its type changed', () => {
+    input('#pw').type = 'text'
+    input('#pw').value = 'hunter2'
+    expect(isSecretField(input('#pw'))).toBe(true)
+    expect(fieldValue(input('#pw'))).toEqual({ secret: true })
+    expect(isSecretField(input('#user'))).toBe(false)
+  })
+
+  it('is still secret when the page put another one in its place', () => {
+    show(user + '<input name="pass" type="text" placeholder="Type here">')
+    expect(isSecretField(input('[name=pass]'))).toBe(true)
+    // It shares only what more than one field was called
+    expect(isSecretField(input('#user'))).toBe(false)
+  })
+
+  it('is not mistaken for a box to tick', () => {
+    show('<input type="checkbox" name="pass">')
+    expect(isSecretField(input('input'))).toBe(false)
+  })
+
+  it('is looked for before the page reacts to a click', () => {
+    show('<input id="later" type="password"><button>Show</button>')
+    const button = document.querySelector('button')!
+    button.onclick = (): void => void (input('#later').type = 'text')
+    button.click()
+    expect(isSecretField(input('#later'))).toBe(true)
   })
 })

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { MenuItemConstructorOptions } from 'electron'
 
 const mockSend = vi.fn()
@@ -19,6 +19,9 @@ vi.mock('../../src/main/handlers/appState', () => ({
   }
 }))
 
+import type { ElementTarget, Step } from '../../src/shared/types/step'
+import { forgetPageSecrets, pageSecrets } from '../../src/main/handlers/recording/pageSecrets'
+import { foundText } from '../../src/shared/foundText'
 import { englishText } from '../../src/shared/describeStepEnglish'
 import { showAssertionContextMenu } from '../../src/main/handlers/recording/assertionContextMenu'
 
@@ -38,7 +41,8 @@ function choose(label: string, locator: unknown): unknown {
     selector: '//button[normalize-space()="Save"]',
     strategy: 'xpath',
     locator,
-    elementText: 'Save'
+    elementText: foundText('Save'),
+    labelText: 'Save'
   })
   const item = template.find((i) => i.label === label)!
   item.click!({} as never, undefined, {} as never)
@@ -67,6 +71,62 @@ describe('showAssertionContextMenu', () => {
     content.forEach((label) => expect(labels('text', false)).toContain(label))
   })
 
+  describe('for a field that shows its password', () => {
+    const labels = (request: object): unknown[] => {
+      showAssertionContextMenu(null, {
+        ...{ selector: '#p', strategy: 'css', inputType: 'text', secret: false },
+        ...request
+      })
+      return template.map((i) => i.label)
+    }
+    const element: ElementTarget = { strategy: 'css', value: '#p' }
+    const typed: Step = { id: 't', kind: 'type', element, text: '', secret: true }
+
+    beforeEach(() => {
+      forgetPageSecrets()
+      vi.stubEnv('RAIDER_SECRET_1', 'hunter2')
+    })
+    afterEach(() => {
+      forgetPageSecrets()
+      vi.unstubAllEnvs()
+    })
+
+    it('offers no check of what is in it, when the test typed a password there', () => {
+      expect(labels({})).toContain(t('valueIs'))
+      pageSecrets().addSteps([typed], process.env)
+      expect(labels({})).not.toContain(t('valueIs'))
+      expect(labels({})).toContain(t('visible'))
+      forgetPageSecrets()
+      expect(labels({})).toContain(t('valueIs'))
+    })
+
+    it('knows it by what is in it when it is found another way', () => {
+      pageSecrets().addSteps([typed], process.env)
+      const other = { selector: '#shown' }
+      expect(labels({ ...other, elementValue: foundText('hunter2') })).not.toContain(t('valueIs'))
+      expect(labels({ ...other, elementText: foundText(' hunter2 ') })).not.toContain(t('textIs'))
+      expect(labels({ ...other, elementValue: foundText('ann') })).toContain(t('valueIs'))
+    })
+
+    it('looks for it in longer texts, unless it could be part of any word', () => {
+      vi.stubEnv('RAIDER_SECRET_1', 'correct horse')
+      pageSecrets().addSteps([typed], process.env)
+      const text = { selector: '#note', elementText: foundText('Yours is correct horse.') }
+      expect(labels(text)).not.toContain(t('textIs'))
+      forgetPageSecrets()
+      vi.stubEnv('RAIDER_SECRET_1', 'test')
+      pageSecrets().addSteps([typed], process.env)
+      expect(labels({ ...text, elementText: foundText('My latest order') })).toContain(t('textIs'))
+    })
+
+    it('goes on offering a word that the test also types for all to see', () => {
+      const plain: Step = { id: 'u', kind: 'type', element, text: 'hunter2' }
+      pageSecrets().addSteps([plain, typed], process.env)
+      const user = { selector: '#user', elementValue: foundText('hunter2') }
+      expect(labels(user)).toContain(t('valueIs'))
+    })
+  })
+
   it('notes that the field is no password when the page says so', () => {
     const value = (secret?: boolean): unknown => {
       showAssertionContextMenu(null, { selector: '#p', strategy: 'css', secret })
@@ -83,7 +143,8 @@ describe('showAssertionContextMenu', () => {
       selector: '//td',
       strategy: 'xpath',
       plain,
-      elementText: 'Pending'
+      elementText: foundText('Pending'),
+      labelText: 'Pending'
     })
     const send = (label: string): unknown => {
       template.find((i) => i.label === label)!.click!({} as never, undefined, {} as never)
@@ -108,7 +169,7 @@ describe('showAssertionContextMenu', () => {
 
   it('an exact-text check is pre-filled with all 300 characters of the text', () => {
     const long = 'z'.repeat(300)
-    showAssertionContextMenu(null, { selector: '#a', strategy: 'css', elementText: long })
+    showAssertionContextMenu(null, { selector: '#a', strategy: 'css', elementText: foundText(long) })
     template.find((i) => i.label === t('textIs'))!.click!({} as never, undefined, {} as never)
     const sent = mockSend.mock.calls.filter((c) => c[0] === 'add-assertion-step').at(-1)![1]
     expect(sent).toMatchObject({ pendingAssertion: 'textEquals', text: long })

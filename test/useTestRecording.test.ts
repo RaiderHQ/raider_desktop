@@ -1038,6 +1038,21 @@ describe('useTestRecording', () => {
       expect(useRecorderStore.getState().activeTest?.steps).toEqual(steps)
     })
 
+    it('nor to a field that shows its password, which the test types there', async () => {
+      const check = { ...picks.steps[2], kind: 'assert', check: 'valueEquals', expected: 'x' }
+      const typed = { id: 'p', kind: 'type', element: E, text: '', secret: true }
+      const steps = [...picks.steps.slice(0, 2), check, typed] as Test['steps']
+      useRecorderStore.setState({ activeTest: { ...picks, steps } })
+      const rec = await mount()
+      const { outcome } = await pickUpTo(rec, 2)
+      await act(async () => {
+        picked?.({ element: E, secret: false })
+        await outcome
+      })
+      await expect(outcome).resolves.toEqual({ kind: 'cancelled' })
+      expect(useRecorderStore.getState().activeTest?.steps).toEqual(steps)
+    })
+
     it('says which step the replay could not get past, and never picks', async () => {
       api.replayInWebview.mockResolvedValue({ success: false, failedStepId: 'b', error: 'x' })
       const rec = await mount()

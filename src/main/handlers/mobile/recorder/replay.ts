@@ -5,6 +5,7 @@ import { describeStepEnglish, englishText } from '../../../../shared/describeSte
 import { elementName } from '../../../../shared/describeStep'
 import { isValidSecretName, secretNameOf, withSecretNames } from '../../../../shared/secretSteps'
 import type { ElementTarget, Step } from '../../../../shared/types/step'
+import { saysExpected } from '../../../../shared/fieldSecrecy'
 import type { Phone } from './phone'
 import { WebDriverError } from './webdriver'
 
@@ -76,8 +77,7 @@ export async function replayOnPhone(
         if (id === null) return false
         if (kind === 'visible' || kind === 'displayed') return phone.isVisible(id)
         if (kind === 'enabled') return phone.isEnabled(id)
-        const text = await phone.text(id)
-        return kind === 'textIncludes' ? text.includes(expected) : text === expected
+        return saysExpected(await phone.text(id), expected, kind === 'textIncludes')
       })) === true
     )
   }

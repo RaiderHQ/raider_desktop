@@ -3,6 +3,8 @@ import { randomUUID } from 'crypto'
 import { appState } from '../appState'
 import { englishText } from '@shared/describeStepEnglish'
 import { toElementTarget } from './recorderEvent'
+import { isPasswordField, pageSecrets } from './pageSecrets'
+import { foundText, type FoundText, type ShownText } from '@shared/foundText'
 import type { AssertKind } from '@shared/types/step'
 import type { AssertionMessage } from '@shared/types/pendingAssertion'
 
@@ -17,10 +19,10 @@ export interface AssertionMenuRequest {
   ariaLabel?: string
   placeholder?: string
   /** The element's full text, for an exact-text check */
-  elementText?: string
-  /** The short text that names the element; empty for a region. Falls back to `elementText` */
+  elementText?: FoundText
+  /** The short text that names the element; empty for a region */
   labelText?: string
-  elementValue?: string
+  elementValue?: FoundText
   inputType?: string
   /** Whether it is a password field; undefined when the page didn't say */
   secret?: boolean
@@ -51,7 +53,7 @@ export function showAssertionContextMenu(
 ): void {
   if (!appState.mainWindow) return
 
-  const hints = { innerText: labelText ?? elementText?.slice(0, 200), ariaLabel, placeholder }
+  const hints = { innerText: labelText, ariaLabel, placeholder }
   const element = toElementTarget(strategy, selector, { ...hints, locator }) ?? undefined
   const plainElement =
     plain && toElementTarget(plain.strategy, plain.selector, { ...hints, locator: plain.locator })
@@ -65,7 +67,7 @@ export function showAssertionContextMenu(
   const check = (kind: AssertKind): void => {
     if (element) post({ id: randomUUID(), kind: 'assert', check: kind, element })
   }
-  const ask = (kind: AssertKind, text: string, needsElement = true): void => {
+  const ask = (kind: AssertKind, text: ShownText, needsElement = true): void => {
     if (needsElement && !element) return
     post({
       pendingAssertion: kind,
@@ -81,21 +83,29 @@ export function showAssertionContextMenu(
 
   const isCheckable = inputType === 'checkbox' || inputType === 'radio'
 
-  const content: Electron.MenuItemConstructorOptions[] = [
-    {
-      label: t('textIs'),
-      click: (): void => ask('textEquals', (elementText || '').trim())
-    },
-    {
-      label: t('textContains'),
-      click: (): void => ask('textIncludes', (elementText || '').trim())
-    },
-    {
-      label: t('valueIs'),
-      click: (): void => ask('valueEquals', (elementValue || '').trim())
-    },
-    { type: 'separator' }
-  ]
+  // A password is never read, so it can't be checked either
+  const known = pageSecrets()
+  const isSecret = isPasswordField({ element, inputType, secret })
+  const text = known.toCheck(elementText ?? foundText(''), isSecret)
+  const value = known.toCheck(elementValue ?? foundText(''), isSecret)
+  const content: Electron.MenuItemConstructorOptions[] =
+    text === null || value === null
+      ? []
+      : [
+          { label: t('textIs'), click: (): void => ask('textEquals', text) },
+          { label: t('textContains'), click: (): void => ask('textIncludes', text) },
+          { label: t('valueIs'), click: (): void => ask('valueEquals', value) },
+          { type: 'separator' }
+        ]
+
+  const pageCheck = (
+    label: string,
+    kind: AssertKind,
+    found = ''
+  ): Electron.MenuItemConstructorOptions[] => {
+    const shown = known.toCheck(foundText(found), false)
+    return shown === null ? [] : [{ label: t(label), click: (): void => ask(kind, shown, false) }]
+  }
 
   const template: (Electron.MenuItemConstructorOptions | Electron.MenuItem)[] = [
     { label: t('header'), enabled: false },
@@ -119,18 +129,12 @@ export function showAssertionContextMenu(
     ...(isCheckable ? [{ label: t('checked'), click: (): void => check('checked') }] : []),
     { type: 'separator' },
 
-    // --- Assert content --- a password is never read, so it can't be checked either
-    ...(secret || inputType === 'password' ? [] : content),
+    // --- Assert content ---
+    ...content,
 
     // --- Assert page ---
-    {
-      label: t('titleIs'),
-      click: (): void => ask('titleEquals', pageTitle || '', false)
-    },
-    {
-      label: t('urlContains'),
-      click: (): void => ask('urlIncludes', pageUrl || '', false)
-    }
+    ...pageCheck('titleIs', 'titleEquals', pageTitle),
+    ...pageCheck('urlContains', 'urlIncludes', pageUrl)
   ]
 
   const menu = Menu.buildFromTemplate(template)

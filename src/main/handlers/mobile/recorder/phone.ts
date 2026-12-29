@@ -3,6 +3,7 @@
 import { setTimeout as sleep } from 'timers/promises'
 import type { MobileOs } from '@shared/types/mobile'
 import type { MobileDirection, Rect } from '../../../../shared/types/mobileScreen'
+import { foundText, type FoundText } from '../../../../shared/foundText'
 import type { ElementTarget } from '../../../../shared/types/step'
 import {
   containerQuery,
@@ -173,9 +174,9 @@ export class Phone implements LivePhone {
     return (await this.send('GET', this.element(id, '/rect'))) as Rect
   }
 
-  async text(id: string): Promise<string> {
+  async text(id: string): Promise<FoundText> {
     const text = await this.send('GET', this.element(id, '/text'))
-    return typeof text === 'string' ? text : ''
+    return foundText(typeof text === 'string' ? text : '')
   }
 
   async isVisible(id: string): Promise<boolean> {

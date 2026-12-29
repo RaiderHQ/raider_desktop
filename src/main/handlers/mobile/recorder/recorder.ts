@@ -13,6 +13,8 @@ import type {
 } from '../../../../shared/types/mobileScreen'
 import { elementAt } from '../../../../shared/types/mobileScreen'
 import { containerQuery, scrollQuery } from '../../../../shared/mobileLocators'
+import { KnownSecrets, signsOf } from '../../../../shared/fieldSecrecy'
+import { foundText } from '../../../../shared/foundText'
 import type { AssertionMessage } from '../../../../shared/types/pendingAssertion'
 import type { PickPurpose, PickResult } from '../../../../shared/types/pick'
 import { isStep, type ElementTarget, type Step } from '../../../../shared/types/step'
@@ -31,7 +33,7 @@ import { setPhoneRecording } from './active'
 import { passedOptions, recordingCapabilities } from './capabilities'
 import { showCheckMenu } from './checkMenu'
 import { deviceRuns } from '../deviceRuns'
-import { findInTree, locate, nameOf } from './locate'
+import { fieldSigns, findInTree, locate, nameOf } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
 import {
@@ -63,7 +65,8 @@ interface Recording {
   revision: number
   /** One thing at a time, so nothing lands on a screen the user hasn't seen */
   busy: boolean
-  field: { target: ElementTarget; secret: boolean } | null
+  field: { target: ElementTarget; secret: boolean; signs: string[] } | null
+  known: KnownSecrets
   pick: PhonePick | null
   /** False when only the picture could be read: the tree is empty then */
   readable: boolean
@@ -137,6 +140,7 @@ async function readScreen(recording: Recording): Promise<void> {
   recording.turned = turned
   recording.revision++
   recording.field = null
+  for (const node of tree.nodes) if (node.secret) recording.known.addField(fieldSigns(tree, node, 'remember'))
   sendEvent({
     type: 'screen',
     screen: {
@@ -249,6 +253,7 @@ export async function startPhoneRecording(
       revision: 0,
       busy: false,
       field: null,
+      known: new KnownSecrets(),
       pick: null,
       readable: true,
       turned: false,
@@ -450,15 +455,21 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     return { hint: 'changed' }
   }
   const { target, element } = located
-  const { field, secret } = node
+  const { field } = node
+  // One that shows its password now is no password field to the phone
+  const signs = field ? [...fieldSigns(tree, node, 'known'), ...signsOf(target)] : []
+  const secret = node.secret || recording.known.isField(signs)
   if (pick === 'assert') {
-    const text = secret ? '' : await phone.text(element)
+    const found = secret ? foundText('') : await phone.text(element)
+    const text = recording.known.toCheck(found, secret)
+    // Known by its content only: typing into it later is typing a password too
+    if (field && text === null) recording.known.addField(signs)
     const state = control && (await locate(tree, control, phone, { itself: true }))
     // Stopped, or no longer picking: a menu would come from nowhere
     if (current !== recording || recording.pick !== pick) return {}
     endPick(recording, { cancelled: true, reason: 'asserted' })
     showCheckMenu(
-      { target, control: state?.target ?? null, text, field, secret },
+      { target, control: state?.target ?? null, text, field },
       (message: AssertionMessage) => {
         if (current !== recording) return
         foldSwipes(recording, target)
@@ -472,7 +483,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     return {}
   }
   if (field) {
-    recording.field = { target, secret }
+    recording.field = { target, secret, signs }
     return { field: { name: nameOf(node), secret } }
   }
   await phone.tap(element)
@@ -557,7 +568,7 @@ async function useField(
 ): Promise<MobileActionResult> {
   const { phone, field } = recording
   if (!field) return { hint: 'changed' }
-  const { target: element, secret } = field
+  const { target: element, secret, signs } = field
   const id = randomUUID()
   if (action.kind === 'tapField') {
     await phone.tap(await phone.find(element))
@@ -566,7 +577,9 @@ async function useField(
     const text = action.kind === 'type' ? action.text : ''
     await phone.clear(await phone.find(element))
     if (text !== '') await phone.type(await phone.find(element), text)
-    // What was typed into a password field ends here
+    if (secret) recording.known.addField(signs, text)
+    else recording.known.addPlain(text)
+    // What was typed into a password field goes nowhere else
     record(
       recording,
       secret && text !== ''
@@ -672,6 +685,7 @@ export async function replayStepsOnPhone(steps: unknown): Promise<ReplayResult> 
   recording.busy = true
   recording.replay = new AbortController()
   const { signal } = recording.replay
+  recording.known.addSteps(steps, process.env)
   try {
     const result = await replayOnPhone(recording.phone.until(signal), steps, {
       timeoutMs: appState.recorderSettings.explicitWait * 1000,

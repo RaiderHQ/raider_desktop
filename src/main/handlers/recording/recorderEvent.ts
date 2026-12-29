@@ -3,6 +3,8 @@ import { join } from 'path'
 import { writeFileSync } from 'fs'
 import { webContents } from 'electron'
 import { appState } from '../appState'
+import { pageSecrets } from './pageSecrets'
+import { signsOf } from '../../../shared/fieldSecrecy'
 import { renderStep } from '../../codegen/steps'
 import { isLocator, type ElementTarget, type Step } from '../../../shared/types/step'
 import type { TraceStep } from '../../../shared/types/traceStep'
@@ -111,6 +113,19 @@ export function recorderEventToStep(data: RecorderEventData): Step | null {
   }
 }
 
+/** A password field that shows its password looks like any other to a page opened since */
+function withoutPassword(step: Step): Step {
+  if (step.kind !== 'type') return step
+  const known = pageSecrets()
+  const signs = signsOf(step.element)
+  if (!step.secret && !known.isField(signs)) {
+    known.addPlain(step.text)
+    return step
+  }
+  known.addField(signs)
+  return { id: step.id, kind: 'type', element: step.element, text: '', secret: true }
+}
+
 function recorderEvent(data: RecorderEventData): void {
   // Ignore events triggered by the webview replay — only record real user actions
   if (appState.isReplayingInWebview) return
@@ -118,8 +133,9 @@ function recorderEvent(data: RecorderEventData): void {
   // second click lands just after the pick and isn't a step either
   if (appState.pickMode || Date.now() - appState.pickModeEndedAt < PICK_GRACE_MS) return
 
-  const step = recorderEventToStep(data)
-  if (!step) return
+  const recorded = recorderEventToStep(data)
+  if (!recorded) return
+  const step = withoutPassword(recorded)
 
   appState.mainWindow?.webContents.send('new-recorded-step', step)
 

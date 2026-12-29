@@ -1,10 +1,12 @@
 import { webContents, type WebContents } from 'electron'
 import { appState } from '../appState'
 import { toElementTarget, type LabelHints } from './recorderEvent'
+import { foundText, type FoundText } from '../../../shared/foundText'
 import type { PickPurpose, PickResult } from '../../../shared/types/pick'
 import { isPhoneRecording } from '../mobile/recorder/active'
 import { setPhonePick } from '../mobile/recorder/recorder'
 import { showAssertionContextMenu, type AssertionMenuRequest } from './assertionContextMenu'
+import { isPasswordField } from './pageSecrets'
 
 // Stops watching the guest for navigation; set while pick mode is on
 let unwatchGuest: (() => void) | null = null
@@ -155,6 +157,11 @@ const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : un
 /** Text from the untrusted page, capped so a hostile page can't flood the menu */
 const capped = (v: unknown, max: number): string | undefined => text(v)?.slice(0, max)
 
+const found = (v: unknown, max: number): FoundText | undefined => {
+  const read = capped(v, max)
+  return read === undefined ? undefined : foundText(read)
+}
+
 const LOCATOR_KEYS = ['by', 'role', 'name', 'nameFrom', 'tag', 'text', 'attribute', 'value']
 
 /** Known string keys only, each capped */
@@ -203,9 +210,9 @@ export function assertionRequestFrom(data: unknown): AssertionMenuRequest | null
     placeholder: capped(d.placeholder, 200),
     // The full text, for an exact-text check; the pick path's `innerText` is only a label hint
     // (empty for a region), so the pick path sends the full text as `elementText` too
-    elementText: capped(d.elementText ?? d.innerText, 2000),
-    labelText: capped(d.innerText, 200),
-    elementValue: capped(d.elementValue, 500),
+    elementText: found(d.elementText ?? d.innerText, 2000),
+    labelText: capped(d.innerText ?? d.elementText, 200),
+    elementValue: found(d.elementValue, 500),
     inputType: capped(d.inputType, 32),
     ...(typeof d.secret === 'boolean' ? { secret: d.secret } : {}),
     pageTitle: capped(d.pageTitle, 300),
@@ -252,7 +259,7 @@ export function handleRecorderPicked(senderId: number, data: unknown): void {
   endPickMode({
     element,
     ...(plainElement ? { plain: plainElement } : {}),
-    ...(request.secret !== undefined ? { secret: request.secret } : {})
+    ...(request.secret !== undefined ? { secret: isPasswordField({ ...request, element }) } : {})
   })
 }
 
