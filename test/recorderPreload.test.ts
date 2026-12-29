@@ -219,6 +219,75 @@ describe('the row of a typed-in field', () => {
     expect(rowText()).toBe('Hello you')
   })
 
+  it('is read again before the first edit, however long the field had the focus', () => {
+    list()
+    const field = q('input')
+    q('#hello').textContent = 'Loading'
+    field.focus()
+    q('#hello').textContent = 'Ada'
+    press(field, 'a')
+    q('#hello').textContent = 'Hello a'
+    edit(field, 'a')
+    fire(field, 'change')
+    expect(rowText()).toBe('Ada')
+  })
+
+  it.each(['beforeinput', 'pointerdown'])('is read again on %s', (type) => {
+    list()
+    const field = q('input')
+    field.focus()
+    q('#hello').textContent = 'Ada'
+    fire(field, type)
+    edit(field, 'x')
+    fire(field, 'change')
+    expect(rowText()).toBe('Ada')
+  })
+
+  it('is read again when the page has cleared the field', () => {
+    list()
+    const field = q('input')
+    field.focus()
+    edit(field, 'yes')
+    press(field, 'Enter')
+    field.value = ''
+    q('#hello').textContent = 'Question 2'
+    press(field, 'n')
+    edit(field, 'no')
+    press(field, 'Enter')
+    expect(rowText()).toBe('Question 2')
+  })
+
+  it('is not read again when the page only formats what was typed', async () => {
+    list()
+    const field = q('input')
+    field.addEventListener('input', () => (field.value = `${field.value}.00`))
+    field.focus()
+    edit(field, '3')
+    await new Promise((resolve) => setTimeout(resolve))
+    q('#hello').textContent = 'Three'
+    press(field, 'Enter')
+    expect(rowText()).toBe('Hello you')
+  })
+
+  it('is not read for every repeat of a key held down', () => {
+    list()
+    const field = q('input')
+    field.focus()
+    const evaluate = vi.spyOn(document, 'evaluate')
+    const init = { key: 'a', bubbles: true }
+    field.dispatchEvent(new KeyboardEvent('keydown', init))
+    const once = evaluate.mock.calls.length
+    for (let i = 0; i < 20; i++) {
+      field.dispatchEvent(new KeyboardEvent('keydown', { ...init, repeat: true }))
+      fire(field, 'beforeinput')
+    }
+    const held = evaluate.mock.calls.length
+    evaluate.mockRestore()
+    fire(field, 'keyup')
+    expect(once).toBeGreaterThan(0)
+    expect(held).toBe(once)
+  })
+
   it('is not known by the chosen option of a select shown beside it', () => {
     document.body.innerHTML = `<ul><li><select><option>Small</option><option>Large</option></select><span>Small</span></li>
       <li><select><option>Small</option><option>Large</option></select><span>Other</span></li></ul>`
@@ -287,6 +356,50 @@ describe('an icon in a button or link', () => {
     expect(lastElement()?.value).toMatch(/path/)
     expect(lastElement()?.label).toBeUndefined()
     expect(lastElement()?.locator).toMatchObject(positional)
+  })
+
+  const fav = `<div class="fav">${svg}</div>`
+  it.each([
+    ['a heart in a product link', `<a href="#p" aria-label="Red shoes"><img>${fav}</a>`],
+    [
+      'a heart beside an image that has no size yet',
+      `<a href="#p" aria-label="Hat"><img style="overflow:clip;width:0;height:0">${fav}</a>`
+    ],
+    ['a heart with a handler', `<a href="#p" aria-label="Shoes"><div onclick="">${svg}</div></a>`],
+    [
+      'a switch in a button by role',
+      `<div role="button" aria-label="Wifi"><span role="switch">${svg}</span></div>`
+    ],
+    ['a checkbox in a link', `<a href="#p" aria-label="Pdf"><b role="checkbox">${svg}</b></a>`],
+    ['a focusable part of a button', `<button aria-label="Go"><i tabindex="0">${svg}</i></button>`],
+    ['a link with text that may be off-screen', `<a href="#p" aria-label="Go">${svg}<b>Go</b></a>`]
+  ])('stays the icon for %s', (_what, cell) => {
+    rows(cell)
+    click('path')
+    expect(lastElement()?.value).toMatch(/path/)
+    expect(lastElement()?.locator).toMatchObject(positional)
+  })
+
+  it('stays the remove icon of a chip', () => {
+    document.body.innerHTML = `<div role="button" aria-label="Tag Ada">Ada <span class="x">${svg}</span></div>`
+    click('path')
+    expect(lastElement()?.locator).toMatchObject(positional)
+  })
+
+  const clipped = 'position:absolute;width:1px;height:1px;overflow:hidden'
+  it.each([
+    ['a link with clipped text', `<a href="#p">${svg}<span style="${clipped}">Remove</span></a>`],
+    [
+      'a link with text that is not shown',
+      `<a href="#p" aria-label="Remove">${svg}<span style="display:none">New</span></a>`
+    ],
+    ['a link with a titled icon', `<a href="#p"><img alt="Remove"></a>`],
+    ['an img role on the icon', `<a href="#p" aria-label="Remove"><i role="img"></i></a>`],
+    ['a native button with text', `<button>${svg}<span>Remove</span></button>`]
+  ])('records %s', (_what, cell) => {
+    rows(cell)
+    click('a > *, button > *')
+    expect(lastElement()?.locator).toMatchObject(inAda({ by: 'role', name: 'Remove' }))
   })
 
   it('stays a field in something with the role of a button', () => {

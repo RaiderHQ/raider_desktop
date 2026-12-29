@@ -10,6 +10,9 @@ const isField = (el: EventTarget | null): el is Element =>
     ? !NOT_EDITED.test((el as HTMLInputElement).type)
     : el.matches(`textarea, select, ${EDITABLE}`))
 
+const contentOf = (field: Element): string =>
+  'value' in field ? String(field.value) : (field.textContent ?? '')
+
 /**
  * Picks for the recorded events. A field's typing is recorded once it is over, when the page
  * may show other texts in its row (a new total, a preview), and a test starts from the page as
@@ -40,29 +43,58 @@ export function installFieldPicks(
 
   const late: RowFinder = (el, kinds) => withinRow(el, kinds, { late: true })
 
-  const lookIfNew = ({ target }: Event): void => {
+  // The field's value as of its last edit. Another one now means that the page has put it there
+  // (cleared it for the next entry), so the next key starts a new edit
+  const editedTo = new WeakMap<Element, string>()
+  const isEdited = (el: Element): boolean => editedTo.has(el) && editedTo.get(el) === contentOf(el)
+
+  // The field whose key is down: beforeinput follows its keydown, and both repeat while it is held
+  let keyDownIn: EventTarget | null = null
+
+  // The page may go on changing (still loading, sorted again) until the field is edited, so the
+  // row is looked for on each event that can start an edit
+  const lookUntilEdited = (event: Event): void => {
+    const { target, type } = event
+    if (type === 'keydown') {
+      if ((event as KeyboardEvent).repeat) return
+      keyDownIn = target
+    } else if (type === 'beforeinput') {
+      if (keyDownIn === target) return
+    } else keyDownIn = null
     // A field that isn't focused yet is looked at when it is
-    if (!isField(target) || before.has(target) || target !== win.document.activeElement) return
+    if (!isField(target) || target !== win.document.activeElement || isEdited(target)) return
     look(target)
   }
-  // On the window in the capture phase, so the page hasn't reacted yet. The rest are for the next
-  // edit after a recorded one, in a field that kept the focus
+  // On the window in the capture phase, so the page hasn't reacted yet
   for (const type of ['focus', 'keydown', 'beforeinput', 'pointerdown']) {
-    win.addEventListener(type, lookIfNew, true)
+    win.addEventListener(type, lookUntilEdited, true)
+  }
+  win.addEventListener('keyup', () => (keyDownIn = null), true)
+
+  const forget = (el: Element): void => {
+    before.delete(el)
+    editedTo.delete(el)
   }
   // The window losing the focus blurs the field too, but the edit goes on: the field stays active
   win.addEventListener(
     'blur',
     ({ target }) => {
-      if (isField(target) && target !== win.document.activeElement) before.delete(target)
+      if (isField(target) && target !== win.document.activeElement) forget(target)
     },
     true
   )
-  // Edited before anything was looked for: it is too late now
   win.addEventListener(
     'input',
     ({ target }) => {
-      if (isField(target) && !before.has(target)) before.set(target, undefined)
+      if (!isField(target)) return
+      // Edited before anything was looked for: it is too late now
+      if (!before.has(target)) before.set(target, undefined)
+      editedTo.set(target, contentOf(target))
+      // The page may format what was typed, which is still the same edit; an emptied field is not
+      setTimeout(() => {
+        const content = contentOf(target)
+        if (editedTo.has(target) && content !== '') editedTo.set(target, content)
+      })
     },
     true
   )
@@ -79,9 +111,7 @@ export function installFieldPicks(
       )
     },
     /** The edit of el is a step now; the next one starts from the page as it is then. */
-    recorded(el): void {
-      before.delete(el)
-    },
+    recorded: forget,
     /** The pick of an element the user points at, from the page as it is. */
     pickNow(el): SelectorPick {
       return pick(el, usesRows() && (isField(el) ? late : true))
