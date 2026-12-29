@@ -33,6 +33,11 @@ vi.mock('../src/preload/pickMode', async (original) => {
   }
 })
 vi.mock('../src/main/handlers/appState', () => ({ appState: {} }))
+// Pages only here: the phone's recorder needs the whole app
+vi.mock('../src/main/handlers/mobile/recorder/recorder', () => ({
+  setPhonePick: vi.fn(),
+  stopPhoneRecording: vi.fn()
+}))
 
 interface Hoisted {
   sent: [string, unknown][]
