@@ -96,6 +96,13 @@ export function saysExpected(found: FoundText, expected: string, isPart: boolean
 // A shorter password, such as "test", is also part of many ordinary words
 const MIN_PART = 8
 
+/** What is in the password fields of a screen, whoever typed it there */
+export interface OnScreen {
+  inFields?: FoundText[]
+  /** In the field that this text belongs to: then a part of the text is enough, however short */
+  around?: FoundText[]
+}
+
 /**
  * What a recording knows of its test's passwords: the fields they are typed into, and what was
  * typed. It is in memory only, never saved, logged or sent anywhere, and gone with the recording.
@@ -127,6 +134,10 @@ export class KnownSecrets {
     this.plain.add(text)
   }
 
+  get hasFields(): boolean {
+    return this.fields.size > 0
+  }
+
   isField(signs: FieldNames[]): boolean {
     const fields = [...this.fields.values()]
     return signs.some((names) => fields.some((field) => isSameField(field, names)))
@@ -143,16 +154,38 @@ export class KnownSecrets {
    * What was found in an element, to fill in a check with; null when it is or could be a password,
    * and then nothing that is in the element can be checked.
    */
-  toCheck(found: FoundText, isSecret: boolean): ShownText | null {
+  toCheck(found: FoundText, isSecret: boolean, on?: OnScreen): ShownText | null {
     const text = readFound(found).trim()
-    return isSecret || this.hasSecret(text) ? null : mayBeShown(text)
+    return isSecret || this.hasSecret(text, on) ? null : mayBeShown(text)
   }
 
-  private hasSecret(text: string): boolean {
-    return [...this.secrets].some(
-      (secret) =>
-        !this.plain.has(secret) &&
-        (text === secret.trim() || (secret.length >= MIN_PART && text.includes(secret)))
+  /**
+   * The same for showing what an element says, unchanged or cut. What decides is all of it: a cut
+   * could leave a part of a password.
+   */
+  toShow(
+    found: FoundText,
+    isSecret: boolean,
+    on?: OnScreen,
+    cut: (text: string) => string = (text) => text
+  ): ShownText | null {
+    const text = readFound(found)
+    return isSecret || this.hasSecret(text.trim(), on) ? null : mayBeShown(cut(text))
+  }
+
+  /** Changes whenever more is known, so that what was decided before has to be decided again */
+  get size(): number {
+    return this.fields.size + this.secrets.size + this.plain.size
+  }
+
+  private hasSecret(text: string, { inFields = [], around = [] }: OnScreen = {}): boolean {
+    const isIn = (secret: string): boolean =>
+      !this.plain.has(secret) &&
+      (text === secret.trim() || (secret.length >= MIN_PART && text.includes(secret)))
+    return (
+      [...this.secrets].some(isIn) ||
+      inFields.some((secret) => isIn(readFound(secret))) ||
+      around.some((secret) => text.includes(readFound(secret)))
     )
   }
 }

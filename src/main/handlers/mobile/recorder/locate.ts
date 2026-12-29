@@ -281,18 +281,20 @@ export function allFieldSigns({ nodes }: ScreenTree): Map<TreeNode, FieldNames> 
 }
 
 /**
- * The same for the field and how its step finds it. Its placeholder goes with the latter too: a
- * form can use one field, with one id, to ask for a password and then for something else.
+ * What a field can be known by from how its step finds it. Its placeholder goes with that: a form
+ * can use one field, with one id, to ask for a password and then for something else.
  */
-export function signsOnScreen(
+export function signsOfWay(node: TreeNode, target: ElementTarget): FieldNames[] {
+  const placeholder = placeholderOf(node)
+  return signsOf(target).map((names) => (placeholder ? { ...names, placeholder } : names))
+}
+
+/** The same for the field and how its step finds it */
+export const signsOnScreen = (
   tree: ScreenTree,
   node: TreeNode,
   target: ElementTarget
-): FieldNames[] {
-  const placeholder = placeholderOf(node)
-  const found = signsOf(target).map((names) => (placeholder ? { ...names, placeholder } : names))
-  return [fieldSigns(tree, node), ...found]
-}
+): FieldNames[] => [fieldSigns(tree, node), ...signsOfWay(node, target)]
 
 const NO_ANSWER = ['invalid session id', 'timeout']
 

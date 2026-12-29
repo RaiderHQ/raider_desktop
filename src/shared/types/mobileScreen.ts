@@ -50,6 +50,18 @@ export type MobileAction =
   | { kind: 'tapField' }
   | { kind: 'back' }
   | { kind: 'refresh' }
+  /** With the element that Inspect shows, found by one of its options */
+  | { kind: 'use'; element: number; option: number; purpose: UsePurpose }
+
+export type UsePurpose =
+  /** Taps it, or chooses a field to type into */
+  | 'tap'
+  /** Opens the menu with checks */
+  | 'check'
+  /** Takes it for the step that gets another element */
+  | 'repick'
+  /** Answers with the Ruby that finds it */
+  | 'copy'
 
 /** Why nothing happened: said to the user, who can go on */
 export type MobileHint =
@@ -71,6 +83,10 @@ export type MobileHint =
   | 'keyboardOpen'
   /** Only the picture could be read, not what is on it, or it is from before a turn */
   | 'unreadable'
+  /** Chosen for a check of being enabled, which this element never says of itself */
+  | 'notOnOff'
+  /** Can't be used while it isn't on the screen */
+  | 'notVisible'
   | 'failed'
   /** Not even a picture of the screen came, and nothing says that the phone was closed */
   | 'noAnswer'
@@ -88,6 +104,8 @@ export interface MobileActionResult {
   revision?: number
   hint?: MobileHint
   field?: ChosenField
+  /** For `copy` */
+  ruby?: string
 }
 
 /** What starting a recording answers with */
@@ -105,7 +123,7 @@ export interface StartRecordingResult {
   phoneError?: StartRecordingError
 }
 
-const contains = ({ x, y, width, height }: Rect, px: number, py: number): boolean =>
+export const contains = ({ x, y, width, height }: Rect, px: number, py: number): boolean =>
   px >= x && py >= y && px < x + width && py < y + height
 
 const area = ({ rect }: ScreenElement): number => rect.width * rect.height

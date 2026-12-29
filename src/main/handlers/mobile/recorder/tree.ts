@@ -150,6 +150,9 @@ export function* ancestors(node: TreeNode): Generator<TreeNode> {
   for (let at = node.parent; at; at = at.parent) yield at
 }
 
+export const isInWebView = (node: TreeNode): boolean =>
+  node.webView || [...ancestors(node)].some(({ webView }) => webView)
+
 /** Whether the phone's keyboard is at this point */
 export const isOnKeyboard = ({ nodes }: ScreenTree, x: number, y: number): boolean =>
   elementAt(
