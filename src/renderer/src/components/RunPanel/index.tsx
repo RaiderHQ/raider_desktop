@@ -49,6 +49,9 @@ const stateClass: Record<TestState, string> = {
   skipped: 'bg-neutral-lt text-neutral-md'
 }
 
+/** Run again can be far below where the answer shows */
+const bringIntoView = (el: HTMLElement | null): void => el?.scrollIntoView?.({ block: 'nearest' })
+
 const formatElapsed = (ms: number): string => {
   const total = Math.max(0, Math.floor(ms / 1000))
   const m = Math.floor(total / 60)
@@ -107,14 +110,14 @@ function useFailedStepLines(
               Date.parse(r.finishedAt) >= Date.parse(startedAt)
           )
           if (!row) continue
-          const line = failedStepLine(
-            translate,
-            await resolveFailedStep(projectPath, recorded, row)
           if (!recorded) {
             const why = row.failure && codeFailureReason(row.failure, mobile)
             if (why) next.set(id, translate(why.key, why.params))
             continue
           }
+          const line = failedStepLine(
+            translate,
+            await resolveFailedStep(projectPath, recorded, row)
           )
           if (line) next.set(id, line)
         }
@@ -158,8 +161,20 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   }, [active])
 
   // A mobile run that is being prepared, or didn't start, says so where it was started from.
-  if (preparing && panelRoute(startingFrom) === routeKey) return <MobilePreparing />
-  if (notReady && panelRoute(notReady.origin) === routeKey) return <MobileNotReady notReady={notReady} />
+  if (preparing && panelRoute(startingFrom) === routeKey) {
+    return (
+      <div key="preparing" ref={bringIntoView}>
+        <MobilePreparing />
+      </div>
+    )
+  }
+  if (notReady && panelRoute(notReady.origin) === routeKey) {
+    return (
+      <div key="not-ready" ref={bringIntoView}>
+        <MobileNotReady notReady={notReady} />
+      </div>
+    )
+  }
 
   if (!run) return null
 

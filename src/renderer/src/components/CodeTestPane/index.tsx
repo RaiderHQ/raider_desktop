@@ -27,6 +27,7 @@ import type { CodeTestView } from '@shared/types/projectTest'
 import type { Step } from '@shared/types/step'
 import { useRecorderOpen } from '../../hooks/useRecorderOpen'
 import { useTestRecording } from '../../hooks/useTestRecording'
+import { useRunNotice } from '../../hooks/useRunNotice'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 
 interface CodeTestPaneProps {
@@ -56,6 +57,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
   const ownRun = useRunStore(
     (s) => s.origin?.route === location.pathname || s.notReady?.origin.route === location.pathname
   )
+  const runNotice = useRunNotice(location.pathname)
   const showCode = useRecorderStore((s) => s.showCode)
   const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
   const recordingDisabled = useProjectStore((s) => s.layout?.recordable === false)
@@ -196,6 +198,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
   )
 
   const browserOpen = recorderOpen || isReplaying
+  const runPanel = <RunPanel routeKey={location.pathname} onRunAgain={run} />
   // Code switches the recording's steps while one is shown, else the selected test's view
   const showingRecording = !!browserOpen || !!(recordedTest && unsavedExample)
   const codePressed = showingRecording ? showCode : exampleAsCode
@@ -289,6 +292,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
             </div>
           </div>
 
+          {runNotice && runPanel}
           <AssertPickBanner />
           <PhoneNotReady />
 
@@ -369,7 +373,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
             )
           )}
 
-          {ownRun && <RunPanel routeKey={location.pathname} onRunAgain={run} />}
+          {ownRun && !runNotice && runPanel}
         </>
       )}
 

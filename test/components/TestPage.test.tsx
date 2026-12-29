@@ -10,6 +10,7 @@ import { testKeyOf, toRouteParam } from '@foundation/testKey'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import { useRunStore } from '@foundation/Stores/runStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import { dispatchMenuCommand } from '@foundation/menuCommands'
 import useTitleStore from '@foundation/Stores/titleStore'
 import type { RunView } from '@foundation/run/runModel'
@@ -917,6 +918,81 @@ describe('TestPage after a failed run', () => {
     act(() => useRecorderStore.getState().setRecordingTarget(null))
     expect(await screen.findByTestId('failed-step-panel')).toBeInTheDocument()
     expect(api.mapFailedStep).toHaveBeenCalledTimes(1)
+  })
+
+  describe('while a run on a phone is on its way', () => {
+    const here = { route: '/overview/tests/x', label: 'x' }
+    const order = (first: HTMLElement, second: HTMLElement): boolean =>
+      !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+    beforeEach(() =>
+      useProjectStore.setState({ layout: { automation: 'appium', recordable: true } as never })
+    )
+    afterEach(() => {
+      useProjectStore.setState({ layout: null })
+      useMobileStore.setState({ preparing: null })
+      useRunStore.setState({ run: null, origin: null, notReady: null, startingFrom: null })
+    })
+    const showFailed = async (): Promise<void> => {
+      renderPage(withFile)
+      await opened()
+      await screen.findByTestId('failed-step-panel')
+    }
+
+    it('says so above the steps, instead of the older failure', async () => {
+      const shown: Element[] = []
+      Element.prototype.scrollIntoView = function (): void {
+        shown.push(this)
+      }
+      try {
+        await showFailed()
+        act(() => {
+          useRunStore.setState({ startingFrom: here })
+          useMobileStore.setState({ preparing: { step: 'startingDevice', device: 'Pixel' } })
+        })
+        const preparing = screen.getByTestId('mobile-preparing')
+        expect(order(preparing, screen.getByText('testPage.autosaved'))).toBe(true)
+        expect(screen.queryByTestId('failed-step-panel')).toBeNull()
+
+        const scope = { kind: 'all' } as const
+        act(() => {
+          useMobileStore.setState({ preparing: null })
+          useRunStore.setState({
+            startingFrom: null,
+            notReady: { checks: [], scope, origin: here }
+          })
+        })
+        const notReady = screen.getByTestId('mobile-not-ready')
+        expect(order(notReady, screen.getByText('testPage.autosaved'))).toBe(true)
+        expect(shown).toEqual(
+          expect.arrayContaining([preparing.parentElement, notReady.parentElement])
+        )
+        act(() => useRunStore.getState().dismissNotReady())
+        expect(screen.getByTestId('failed-step-panel')).toBeInTheDocument()
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+      }
+    })
+
+    it('leaves the older failure out while it runs, and when it could not run', async () => {
+      await showFailed()
+      const run = {
+        runId: 'r9',
+        projectPath: '/p',
+        scope: { kind: 'all' },
+        startedAt: '2026-11-03T10:00:00Z',
+        tests: {},
+        order: [],
+        output: [],
+        phase: 'running',
+        finished: null
+      } as unknown as RunView
+      act(() => useRunStore.setState({ run, origin: here }))
+      expect(screen.queryByTestId('failed-step-panel')).toBeNull()
+      const counts = { total: 0, passed: 0, failed: 0, quarantined: 0, pending: 0, skipped: 0 }
+      const finished = { status: 'errored', counts, exitCode: 1, finishedAt: run.startedAt }
+      act(() => useRunStore.setState({ run: { ...run, finished } as RunView }))
+      expect(screen.queryByTestId('failed-step-panel')).toBeNull()
+    })
   })
 
   it('shows no panel when the last run passed', async () => {

@@ -43,6 +43,7 @@ import { onMenuCommand } from '@foundation/menuCommands'
 import { useRecorderOpen } from '../../hooks/useRecorderOpen'
 import { dropEmptyDraft, isEmptyRecording, useTestRecording } from '../../hooks/useTestRecording'
 import { useFailedStep } from '../../hooks/useFailedStep'
+import { useRunNotice } from '../../hooks/useRunNotice'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 import NewTestForm from './NewTestForm'
 import RecordingLayout from './RecordingLayout'
@@ -73,6 +74,15 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
   // Only this page's own run: Overview's panel already shows a run from elsewhere
   const ownRun = useRunStore(
     (s) => s.origin?.route === location.pathname || s.notReady?.origin.route === location.pathname
+  )
+  const runNotice = useRunNotice(location.pathname)
+  // The newest run from this page is under way, or ended without results: an older failure isn't its
+  const newerRun = useRunStore(
+    (s) =>
+      s.origin?.route === location.pathname &&
+      s.run !== null &&
+      s.run.startedAt !== s.hiddenRunStartedAt &&
+      (!s.run.finished || s.run.finished.status === 'errored')
   )
   // Record hides the last run's panel before paint; only a run after it shows again (V5)
   const wasRecording = useRef(recording.isRecording)
@@ -507,6 +517,10 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
   ) : null
 
   const browserOpen = recorderOpen || isReplaying
+  const outdatedFailure = runNotice || (mobile && newerRun)
+  const runPanel = (
+    <RunPanel routeKey={location.pathname} onRunAgain={() => void recording.run()} />
+  )
 
   return (
     <div className="flex flex-col h-full p-4 space-y-4">
@@ -686,7 +700,10 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
             </div>
           </div>
 
-          {failedStep.status !== 'none' && projectPath && !picking && (
+          {/* Where the user looks after Run; the failure of an earlier run makes room for it */}
+          {runNotice && runPanel}
+
+          {failedStep.status !== 'none' && projectPath && !picking && !outdatedFailure && (
             <FailedStepPanel
               state={failedStep}
               test={test}
@@ -754,9 +771,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
             </>
           )}
 
-          {ownRun && (
-            <RunPanel routeKey={location.pathname} onRunAgain={() => void recording.run()} />
-          )}
+          {ownRun && !runNotice && runPanel}
 
           {isOutputVisible && hasLegacyOutput && (
             <div className="h-48" data-testid="last-run">
