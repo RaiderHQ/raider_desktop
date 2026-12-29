@@ -63,8 +63,12 @@ const screen = (): MobileScreen => {
   return (screens.at(-1) as { screen: MobileScreen }).screen
 }
 const steps = (): Step[] => sent<Step>('new-recorded-step')
-const act = (action: MobileAction): Promise<MobileActionResult> =>
-  actOnPhone(screen().revision, action)
+const act = async (action: MobileAction): Promise<MobileActionResult> => {
+  const { revision, ...result } = await actOnPhone(screen().revision, action)
+  // The user can tell whether the picture is the newest one
+  if (revision !== undefined && result.hint !== 'ended') expect(revision).toBe(screen().revision)
+  return result
+}
 const tapAt = (x: number, y: number): Promise<MobileActionResult> => act({ kind: 'tap', x, y })
 
 const open = async (os: 'ios' | 'android', first?: string): Promise<void> => {

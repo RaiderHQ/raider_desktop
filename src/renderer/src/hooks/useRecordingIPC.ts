@@ -71,7 +71,8 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
           const keptSteps = activeTest.steps.slice(0, breakpointIndex + 1)
           setActiveTest({ ...activeTest, steps: keptSteps, trace: [] })
           setBreakpointIndex(null)
-          setIsReplayingToBreakpoint(false)
+          // A phone runs those steps next, and nothing may be tapped until it is done
+          if (!os) setIsReplayingToBreakpoint(false)
         } else {
           const id = crypto.randomUUID()
           const first: Step = os

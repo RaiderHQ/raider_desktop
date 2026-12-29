@@ -5,6 +5,7 @@ import { RECORDER_PARTITION } from '@shared/recorderSession'
 import RecordingGuide from '@components/RecordingGuide'
 import PhoneRecorder from '@components/PhoneRecorder'
 import useProjectStore from '@foundation/Stores/projectStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { hasSeenGuide } from '@foundation/recordingGuideSeen'
 import type { TestRecording } from '../../hooks/useTestRecording'
@@ -27,6 +28,7 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
 }) => {
   const { t } = useTranslation()
   const mobile = useProjectStore((state) => state.layout?.automation === 'appium')
+  const phoneShown = useMobileStore((state) => state.screen !== null)
   const guideOpen = useRecorderStore((state) => state.guideOpen)
   const isPicking = useRecorderStore((state) => state.recordingTarget?.kind === 'pick')
   const isReplayingToBreakpoint = useRecorderStore((state) => state.isReplayingToBreakpoint)
@@ -55,7 +57,8 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
             focus={focusBrowser}
           />
         )}
-        {isReplaying && (
+        {/* Until a phone's screen is there, it says how far getting it ready is */}
+        {isReplaying && (!mobile || phoneShown) && (
           <div className="absolute inset-0 bg-amber-50/60 flex flex-col items-center justify-center gap-3 z-10">
             <p className="text-sm font-medium text-amber-700">
               {t(mobile ? 'phoneRecorder.replaying' : 'recorder.mainRecorderPanel.replaying')}

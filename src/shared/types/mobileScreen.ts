@@ -63,8 +63,10 @@ export type MobileHint =
   /** The session is over: the app or the phone was closed */
   | 'ended'
 
-/** The new screen comes as a 'mobile-event', before this answer */
+/** The new screen comes as a 'mobile-event', which can arrive after this answer */
 export interface MobileActionResult {
+  /** The newest screen: until it is here, the picture is an old one */
+  revision?: number
   hint?: MobileHint
   field?: ChosenField
 }

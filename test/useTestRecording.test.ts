@@ -1161,6 +1161,31 @@ describe('recording on a phone', () => {
     expect(api.replayInWebview).toHaveBeenCalledWith(phoneSteps)
   })
 
+  it('lets nothing be tapped until the earlier steps ran, however late main says it started', async () => {
+    let finish = (_result: object): void => {}
+    api.replayInWebview.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const rec = await mount()
+    let done = Promise.resolve()
+    await act(async () => void (done = rec.recordFromHere(1, { kind: 'test' })))
+    await emit('recording-started', '', 'ios')
+    expect(useRecorderStore.getState().isReplayingToBreakpoint).toBe(true)
+    await act(async () => {
+      finish({ success: true })
+      await done
+    })
+    expect(useRecorderStore.getState().isReplayingToBreakpoint).toBe(false)
+  })
+
+  it('keeps the steps after that point when the replay is cancelled', async () => {
+    api.replayInWebview.mockReturnValue(new Promise(() => {}))
+    const { result } = await mountHook()
+    await act(async () => void result.current.recordFromHere(0, { kind: 'test' }))
+    await emit('recording-started', '', 'ios')
+    expect(useRecorderStore.getState().activeTest?.steps).toHaveLength(1)
+    await act(() => result.current.cancelReplay())
+    expect(useRecorderStore.getState().activeTest?.steps).toEqual(phoneSteps)
+  })
+
   it('shows what is missing on this computer', async () => {
     const checks = [{ id: 'java', ok: false, detail: '', problem: 'missing' }]
     api.startRecordingMain.mockResolvedValue({ success: false, url: '', preloadPath: '', checks })

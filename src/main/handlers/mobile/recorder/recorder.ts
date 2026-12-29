@@ -434,14 +434,15 @@ export async function actOnPhone(
   if (action.kind !== 'refresh' && revision !== recording.revision) return { hint: 'changed' }
   recording.busy = true
   try {
-    return await perform(recording, action)
+    const result = await perform(recording, action)
+    return { ...result, revision: recording.revision }
   } catch (error) {
     if (current !== recording) return {}
     safeWarn('An action on the phone failed:', action.kind, messageOf(error))
     const hint: MobileHint = isOver(error) ? 'ended' : 'failed'
     if (hint === 'ended') await stopPhoneRecording()
     else await readScreen(recording).catch(() => undefined)
-    return { hint }
+    return { hint, revision: recording.revision }
   } finally {
     recording.busy = false
   }

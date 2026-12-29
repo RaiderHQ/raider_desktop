@@ -105,6 +105,17 @@ describe('PhoneRecorder', () => {
     expect(screen.getByText('phoneRecorder.hint.webView')).toBeInTheDocument()
   })
 
+  it('stays busy until the picture of the new screen is there', async () => {
+    actOnPhone.mockResolvedValue({ revision: 4 })
+    render(<PhoneRecorder onCancel={vi.fn()} />)
+    await press([60, 120])
+    await press([60, 120])
+    expect(actOnPhone).toHaveBeenCalledTimes(1)
+    act(() => useMobileStore.setState({ screen: { ...phone, revision: 4 } }))
+    await press([60, 120])
+    expect(actOnPhone).toHaveBeenLastCalledWith(4, expect.anything())
+  })
+
   it('outlines what a click would be for', () => {
     render(<PhoneRecorder onCancel={vi.fn()} />)
     fireEvent.pointerMove(picture(), { clientX: 20, clientY: 30 })

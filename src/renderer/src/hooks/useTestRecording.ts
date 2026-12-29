@@ -614,6 +614,8 @@ export function useTestRecording(): TestRecording {
     await openRecorder(t, test, target, [])
   }, [])
 
+  // Recording drops the steps after the point it goes on from; a cancelled replay keeps them
+  const stepsBeforeReplay = useRef<{ testId: string; steps: Step[] } | null>(null)
   const recordFromHere = useCallback(
     async (index: number, target: RecordingTarget): Promise<void> => {
       const test = store().activeTest
@@ -621,6 +623,7 @@ export function useTestRecording(): TestRecording {
       const { setBreakpointIndex, setFailedStepId, setIsReplayingToBreakpoint } = store()
 
       const stepsToReplay = test.steps.slice(0, index + 1)
+      stepsBeforeReplay.current = { testId: test.id, steps: test.steps }
       store().setRecordingTarget(target)
       setBreakpointIndex(index)
       setFailedStepId(null)
@@ -630,6 +633,7 @@ export function useTestRecording(): TestRecording {
       if (!(await openRecorder(t, test, target, stepsToReplay))) {
         // Another recording, started after this one was left, has its own
         if (store().recordingTarget === null) {
+          stepsBeforeReplay.current = null
           setIsReplayingToBreakpoint(false)
           setBreakpointIndex(null)
         }
@@ -637,11 +641,10 @@ export function useTestRecording(): TestRecording {
       }
       await recorderShown()
       if (leftDuringStart(target)) return
-      // On a phone it takes a while, and nothing may be tapped meanwhile
-      if (isMobileProject()) setIsReplayingToBreakpoint(true)
 
       // Replay steps directly in the embedded webview
       const result = await window.api.replayInWebview(stepsToReplay)
+      stepsBeforeReplay.current = null
       if (result.cancelled || leftDuringStart(target)) return
 
       setIsReplayingToBreakpoint(false)
@@ -767,12 +770,19 @@ export function useTestRecording(): TestRecording {
   }, [pathname, t])
 
   const cancelReplay = useCallback(async (): Promise<void> => {
+    const before = stepsBeforeReplay.current
+    stepsBeforeReplay.current = null
     await window.api.cancelReplay()
     store().setIsReplayingToBreakpoint(false)
     store().setBreakpointIndex(null)
     store().setRecordingBrowser(null)
     store().setRecordingTarget(null)
     window.api.stopRecordingMain()
+    if (before) {
+      store().updateActiveTest((prev) =>
+        prev && prev.id === before.testId ? { ...prev, steps: before.steps } : prev
+      )
+    }
   }, [])
 
   return {

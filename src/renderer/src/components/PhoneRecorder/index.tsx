@@ -49,7 +49,10 @@ interface PhoneRecorderProps {
 const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
   const { t } = useTranslation()
   const screen = useMobileStore((s) => s.screen)
-  const [busy, setBusy] = useState(false)
+  const [working, setWorking] = useState(false)
+  // The screen that the last action led to; the picture of it can still be on its way
+  const [newest, setNewest] = useState(0)
+  const busy = working || (screen?.revision ?? 0) < newest
   const [hint, setHint] = useState<MobileHint | null>(null)
   const [field, setField] = useState<ChosenField | null>(null)
   const [pointer, setPointer] = useState<Point | null>(null)
@@ -92,17 +95,18 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
 
   const act = async (action: MobileAction): Promise<void> => {
     if (busy) return
-    setBusy(true)
+    setWorking(true)
     setHint(null)
     try {
       const result = await window.api.actOnPhone(screen.revision, action)
       setHint(result.hint ?? null)
+      setNewest(result.revision ?? 0)
       if (action.kind === 'tap') setField(result.field ?? null)
     } catch (error) {
       console.error('The phone did not take the action:', error)
       setHint('failed')
     } finally {
-      setBusy(false)
+      setWorking(false)
     }
   }
 
