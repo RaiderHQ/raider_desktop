@@ -54,8 +54,8 @@ const textOf = (el: Element): string =>
 let pickingForCheck = false
 const pickMode = installPickMode(window, ipcRenderer.send.bind(ipcRenderer), (target) => {
   const { el, pick } = pickingForCheck
-    ? { el: target, pick: fieldPicks.pickNow(target) }
-    : pressed(target, fieldPicks.pickNow)
+    ? { el: target, pick: fieldPicks.pickNow(target, false) }
+    : pressed(target, (el) => fieldPicks.pickNow(el, true))
   return { ...pick, innerText: textOf(el), ...labelHints(el), ...assertionFields(el) }
 })
 // After pick mode's listeners, so a blocked event is not looked at
@@ -75,7 +75,7 @@ document.addEventListener(
     const clicked = event.target as Element
     if (clicked.tagName === 'HTML') return
 
-    const { el: target, pick } = pressed(clicked, fieldPicks.pickFor)
+    const { el: target, pick } = pressed(clicked, (el) => fieldPicks.clickOn(el))
     const { selector, strategy, locator } = pick
     const rect = target.getBoundingClientRect()
     ipcRenderer.send('recorder-event', {
@@ -164,7 +164,7 @@ document.addEventListener(
     event.preventDefault()
     const target = event.target as HTMLElement
     if (target) {
-      const { selector, strategy, locator, plain } = fieldPicks.pickNow(target)
+      const { selector, strategy, locator, plain } = fieldPicks.pickNow(target, false)
       ipcRenderer.send('show-assertion-context-menu', {
         selector,
         strategy,

@@ -102,9 +102,12 @@ function leafTexts(container: Element, role: ContainerRole, target: Element): Ro
   return out
 }
 
-/** The target is a field: its row is read before the user's edit, or `late`, with the page changed. */
+/** The target is a field, and its row's texts may follow what is typed in it. */
 export interface FieldEdit {
+  /** The page has already changed with the edit; otherwise it is as it was before */
   late: boolean
+  /** For a step that types, not one that only looks at the field or clicks it */
+  typing: boolean
 }
 
 // As words, so a value is not found inside a longer word
@@ -120,24 +123,19 @@ const fieldValue = (field: Element): string =>
     : shownText(field)
 
 /**
- * Whether a text may follow what is typed in the field (a total, a preview): 'never' use it, or
- * only 'last'. Before the edit it still matters: the test clears the field and then finds the
- * row again to type, and the page has reacted to the clearing.
+ * Whether a text may follow what is typed in the field (a total, a preview), so the row can't be
+ * known by it. Before the edit it still matters: the test clears the field and then finds the row
+ * again to type, and the page has reacted to the clearing.
  */
-function followsField(
-  field: Element,
-  { late }: FieldEdit
-): (text: string) => 'never' | 'last' | null {
+function followsField(field: Element, { late, typing }: FieldEdit): (text: string) => boolean {
   const typed = !/^(?:checkbox|radio)$/.test((field as HTMLInputElement).type)
   const value = typed ? normalize(fieldValue(field)).toLowerCase() : ''
   const words = asWords(value)
   return (text) => {
-    if ((late || typed) && looksVolatile(text)) return 'never'
-    if (value === '') return null
-    if (late) return text.toLowerCase().includes(value) ? 'never' : null
-    if (words.trim() === '' || !asWords(text).includes(words)) return null
-    // "Item 1" beside a quantity of 1 is most likely its name
-    return /\p{L}/u.test(value) ? 'never' : 'last'
+    if (typed && typing && /\p{N}/u.test(text)) return true
+    if ((late || typed) && looksVolatile(text)) return true
+    if (late) return value !== '' && text.toLowerCase().includes(value)
+    return words.trim() !== '' && asWords(text).includes(words)
   }
 }
 
@@ -153,16 +151,16 @@ function rowTexts(
   const targetTexts =
     target === container ? [] : [normalize(shownText(target)), nameInPage(target) ?? '']
   const own = new Set(targetTexts.map((text) => text.toLowerCase()))
-  const follows = edit ? followsField(target, edit) : (): null => null
+  const follows = edit ? followsField(target, edit) : (): boolean => false
   const rank = (t: RowText): number => {
     if (t.own || own.has(t.text.toLowerCase())) return 3
-    if (looksVolatile(t.text) || follows(t.text) === 'last') return 2
+    if (looksVolatile(t.text)) return 2
     return t.header ? 0 : 1
   }
   const ranked = found
     .map((t) => ({ ...t, text: normalize(t.text) }))
     .filter((t) => t.text.length <= ROW_TEXT_MAX && /[\p{L}\p{N}]/u.test(t.text))
-    .filter((t) => follows(t.text) !== 'never')
+    .filter((t) => !follows(t.text))
     .map((t) => ({ text: t.text, rank: rank(t) }))
     .sort((a, b) => a.rank - b.rank)
   return Array.from(new Set(ranked.map((t) => t.text))).slice(0, MAX_TEXTS)

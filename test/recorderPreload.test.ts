@@ -170,6 +170,27 @@ describe('the row of a typed-in field', () => {
     expect(lastElement()?.locator).toMatchObject({ by: 'css', positional: true })
   })
 
+  // The test clears the field before it types, and the page may work the number out again then
+  it('is not known by a text with a number in it', () => {
+    cart('4.00 EUR', 'Rose tea for 4.00')
+    const field = q('input')
+    field.focus()
+    edit(field, '3')
+    fire(field, 'change')
+    expect(lastElement()?.locator).toMatchObject({ by: 'css', positional: true })
+  })
+
+  it('may have a number in it for a click or a check', () => {
+    cart('4.00 EUR', 'Rose tea for 4.00')
+    const field = q('input')
+    field.focus()
+    fire(field, 'click', { cancelable: true })
+    expect(rowText()).toBe('Rose tea for 4.00')
+    fire(field, 'contextmenu', { cancelable: true })
+    const container = { role: 'row', text: 'Rose tea for 4.00' }
+    expect(sent.pop()![1]).toMatchObject({ locator: { by: 'within', container } })
+  })
+
   it('is the same for the keys pressed in it', () => {
     list()
     reacts('#hello', (value) => `Hello ${value}`)
@@ -250,11 +271,11 @@ describe('the row of a typed-in field', () => {
     edit(field, 'yes')
     press(field, 'Enter')
     field.value = ''
-    q('#hello').textContent = 'Question 2'
+    q('#hello').textContent = 'Next question'
     press(field, 'n')
     edit(field, 'no')
     press(field, 'Enter')
-    expect(rowText()).toBe('Question 2')
+    expect(rowText()).toBe('Next question')
   })
 
   it('is not read again when the page only formats what was typed', async () => {
@@ -425,5 +446,15 @@ describe('an icon in a button or link', () => {
     expect(icon.ariaLabel).toBeUndefined()
     fire(q('path'), 'contextmenu', { cancelable: true })
     expect(sent.pop()).toMatchObject(['show-assertion-context-menu', { locator: positional }])
+  })
+})
+
+// Last: for a moment after a pick, clicks are swallowed
+describe('a field picked again', () => {
+  it('has no number either for a step picked again, which may be one that types', () => {
+    cart('4.00 EUR', 'Rose tea for 4.00')
+    expect(pickFor('input').locator).toMatchObject({ by: 'css', positional: true })
+    const container = { role: 'row', text: 'Rose tea for 4.00' }
+    expect(pickFor('input', 'assert').locator).toMatchObject({ by: 'within', container })
   })
 })

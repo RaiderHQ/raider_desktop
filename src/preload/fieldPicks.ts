@@ -28,8 +28,9 @@ export function installFieldPicks(
   usesRows: () => boolean
 ): {
   pickFor(el: Element): SelectorPick
+  clickOn(el: Element): SelectorPick
   recorded(el: Element): void
-  pickNow(el: Element): SelectorPick
+  pickNow(el: Element, typing: boolean): SelectorPick
 } {
   // null: no row to use. undefined: not looked for before the edit, or not needed then
   const before = new WeakMap<Element, RowPick | null | undefined>()
@@ -37,11 +38,14 @@ export function installFieldPicks(
   const look = (el: Element): void => {
     if (!usesRows()) return
     let row: RowPick | null | undefined
-    pick(el, (field, kinds) => (row = withinRow(field, kinds, { late: false })))
+    pick(el, (field, kinds) => (row = withinRow(field, kinds, { late: false, typing: true })))
     before.set(el, row)
   }
 
-  const late: RowFinder = (el, kinds) => withinRow(el, kinds, { late: true })
+  const late =
+    (typing: boolean): RowFinder =>
+    (el, kinds) =>
+      withinRow(el, kinds, { late: true, typing })
 
   // The field's value as of its last edit. Another one now means that the page has put it there
   // (cleared it for the next entry), so the next key starts a new edit
@@ -107,14 +111,18 @@ export function installFieldPicks(
       return pick(
         el,
         (field, kinds) =>
-          before.get(field) ?? (before.get(field) === null ? null : late(field, kinds))
+          before.get(field) ?? (before.get(field) === null ? null : late(true)(field, kinds))
       )
+    },
+    /** The pick of a click on el: it changes nothing in the row, and neither does its step. */
+    clickOn(el): SelectorPick {
+      return isEdited(el) ? this.pickFor(el) : pick(el, usesRows())
     },
     /** The edit of el is a step now; the next one starts from the page as it is then. */
     recorded: forget,
-    /** The pick of an element the user points at, from the page as it is. */
-    pickNow(el): SelectorPick {
-      return pick(el, usesRows() && (isField(el) ? late : true))
+    /** The pick of an element the user points at, from the page as it is; `typing` for a step. */
+    pickNow(el, typing): SelectorPick {
+      return pick(el, usesRows() && (isField(el) ? late(typing) : true))
     }
   }
 }
