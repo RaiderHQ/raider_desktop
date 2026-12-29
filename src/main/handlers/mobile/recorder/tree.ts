@@ -35,7 +35,9 @@ export interface ScreenTree {
 
 const IOS_FIELDS = ['TextField', 'SecureTextField', 'TextView', 'SearchField']
 const IOS_SCROLLABLE = ['ScrollView', 'Table', 'CollectionView']
-// They lie on top of the content's edge and nobody means them
+// The app itself and its window lie behind everything: a tap on them is a tap beside the rest
+const IOS_BEHIND = ['Application', 'Window']
+// These lie on top of the content's edge and nobody means them
 const IOS_SCROLL_BAR = /^(?:Vertical|Horizontal) scroll bar/
 
 const isTrue = (value: string | undefined): boolean => value === 'true'
@@ -59,7 +61,7 @@ function iosShape(tag: string, a: Record<string, string>): Shape {
     webView: type === 'WebView',
     key: type === 'Key' || (a.traits ?? '').includes('KeyboardKey'),
     tappable: isTrue(a.accessible),
-    visible: isTrue(a.visible) && !IOS_SCROLL_BAR.test(label)
+    visible: isTrue(a.visible) && !IOS_SCROLL_BAR.test(label) && !IOS_BEHIND.includes(type)
   }
 }
 

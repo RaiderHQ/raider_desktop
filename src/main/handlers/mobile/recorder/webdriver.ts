@@ -13,6 +13,13 @@ export class WebDriverError extends Error {
   }
 }
 
+/** The session is gone, or Appium is; anything else may work the next time */
+export const isOver = (error: unknown): boolean =>
+  error instanceof WebDriverError
+    ? error.code === 'invalid session id'
+    : typeof (error as NodeJS.ErrnoException)?.syscall === 'string' ||
+      (error as NodeJS.ErrnoException)?.code === 'ECONNRESET'
+
 export interface CallOptions {
   /** The body holds a password: Appium then leaves it out of its own log */
   sensitive?: boolean

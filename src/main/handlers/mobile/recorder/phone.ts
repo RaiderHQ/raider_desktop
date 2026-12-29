@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/mobileLocators'
 import type { LivePhone } from './locate'
 import { readTree, type ScreenTree } from './tree'
-import { call, WebDriverError, type CallOptions } from './webdriver'
+import { call, isOver, WebDriverError, type CallOptions } from './webdriver'
 
 // Building what controls an iPhone can take minutes the first time
 const SESSION_MS = 10 * 60_000
@@ -32,6 +32,12 @@ const queryOf = (target: ElementTarget): MobileQuery => {
   const query = mobileQuery(target)
   if (!query) throw new WebDriverError('invalid selector', 'Not an element of a phone')
   return query
+}
+
+interface Picture {
+  image: string
+  width: number
+  height: number
 }
 
 export class Phone implements LivePhone {
@@ -76,22 +82,44 @@ export class Phone implements LivePhone {
     await this.send('DELETE', '', undefined, { timeoutMs })
   }
 
-  /** The tree once it stays the same, or after a few seconds for a screen that never does */
-  async settledTree(): Promise<ScreenTree> {
-    const source = async (): Promise<string> => String(await this.send('GET', '/source'))
+  /**
+   * The screen once it stays the same, or after a few seconds for one that never does. The
+   * picture and the tree show the same moment: what closes in between, such as an alert Appium
+   * answers by itself, would otherwise still take the clicks. Without a tree when it can't be read.
+   */
+  async screen(): Promise<{ tree: ScreenTree | null; picture: Picture; problem?: unknown }> {
+    let problem: unknown
+    const source = async (): Promise<string | null> => {
+      try {
+        return String(await this.send('GET', '/source'))
+      } catch (error) {
+        if (isOver(error)) throw error
+        problem = error
+        return null
+      }
+    }
     const deadline = Date.now() + SETTLE_MS
     await sleep(SETTLE_PAUSE_MS)
     let last = await source()
-    while (Date.now() < deadline) {
+    let picture: Picture
+    for (;;) {
+      picture = await this.picture()
+      if (last === null) break
       await sleep(SETTLE_PAUSE_MS)
       const next = await source()
       if (next === last) break
       last = next
+      if (Date.now() >= deadline) break
     }
-    return readTree(last, this.os)
+    if (last === null) return { tree: null, picture, problem }
+    try {
+      return { tree: readTree(last, this.os), picture }
+    } catch (error) {
+      return { tree: null, picture, problem: error }
+    }
   }
 
-  async picture(): Promise<{ image: string; width: number; height: number }> {
+  private async picture(): Promise<Picture> {
     const png = String(await this.send('GET', '/screenshot')).replace(/\s/g, '')
     if (!/^[A-Za-z0-9+/]+=*$/.test(png)) throw new WebDriverError('unknown error', 'No picture')
     // A PNG starts with its size

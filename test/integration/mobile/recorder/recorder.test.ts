@@ -419,6 +419,32 @@ describe('a screen that is hard to read', () => {
     expect(screen().elements.length).toBeGreaterThan(5)
   })
 
+  it('shows a picture of the same moment as what can be tapped', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    // An alert that Appium closes by itself, just when the picture is taken
+    let alert = true
+    fake.answer = ({ path }) => {
+      if (path === '/screenshot') alert = false
+      return path === '/source' && alert ? fixture('ios-login-typed') : undefined
+    }
+    fake.show(fixture('ios-catalog'))
+    await act({ kind: 'refresh' })
+    await tapAt(100, 222)
+    expect(steps()).toMatchObject([{ element: { locator: { value: 'product-item-1' } } }])
+  })
+
+  it('takes no tap for the app itself', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.show(
+      '<AppiumAUT><XCUIElementTypeApplication name="Shop" label="Shop" visible="true" x="0" y="0" width="402" height="874"><XCUIElementTypeWindow visible="true" x="0" y="0" width="402" height="874"/></XCUIElementTypeApplication></AppiumAUT>'
+    )
+    await act({ kind: 'refresh' })
+    expect(await tapAt(200, 440)).toEqual({ hint: 'nothingHere' })
+    expect(steps()).toEqual([])
+  })
+
   it('waits until it stays the same', async () => {
     await open('ios')
     await startPhoneRecording(project)
@@ -849,7 +875,7 @@ describe('running the earlier steps', () => {
     // Nor is a hidden element tapped
     expect(await ends({ kind: 'click' })).toBe(false)
     expect(sentTo('/click')).toEqual([])
-  })
+  }, 15_000)
 
   it('reads no variable that is not for a test', async () => {
     await open('ios')

@@ -34,7 +34,7 @@ const locatorAt = async (
   y: number,
   purpose: 'tap' | 'check' = 'tap'
 ): Promise<Locator | undefined | null> => {
-  const tree = await phone.settledTree()
+  const tree = (await phone.screen()).tree!
   const node = elementAt(tree.nodes, x, y, purpose)
   return node && (await locate(tree, node, phone))?.target.locator
 }
@@ -120,7 +120,7 @@ describe('without a name', () => {
   })
 
   it('says so when the screen is another one by now', async () => {
-    const tree = await phone.settledTree()
+    const tree = (await phone.screen()).tree!
     fake.show(fixture('and-alert'))
     const node = elementAt(tree.nodes, 500, 1180, 'tap')!
     expect(await locate(tree, node, phone)).toBeNull()

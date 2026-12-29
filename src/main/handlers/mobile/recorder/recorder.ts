@@ -34,7 +34,7 @@ import { findInTree, locate, nameOf } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
 import { ancestors, type ScreenTree, type TreeNode } from './tree'
-import { WebDriverError } from './webdriver'
+import { isOver, WebDriverError } from './webdriver'
 
 /** What the next click is for, when it isn't a tap: an element for a step, or one to check */
 export type PhonePick = 'repick' | 'repickCheck' | 'assert'
@@ -112,12 +112,9 @@ const messageOf = (error: unknown): string =>
 
 async function readScreen(recording: Recording): Promise<void> {
   const { phone } = recording
-  const read = await phone.settledTree().catch((error) => {
-    if (isOver(error)) throw error
-    safeWarn("Reading the phone's screen failed:", messageOf(error))
-    return null
-  })
-  const { image, width, height } = await phone.picture()
+  const { tree: read, picture, problem } = await phone.screen()
+  if (problem) safeWarn("Reading the phone's screen failed:", messageOf(problem))
+  const { image, width, height } = picture
   if (current !== recording) return
   const tree = read ?? { os: phone.os, width, height, nodes: [] }
   recording.tree = tree
@@ -537,13 +534,6 @@ function perform(recording: Recording, action: MobileAction): Promise<MobileActi
       return readScreen(recording).then(() => ({}))
   }
 }
-
-/** The session is gone, or Appium is; anything else may work the next time */
-const isOver = (error: unknown): boolean =>
-  error instanceof WebDriverError
-    ? error.code === 'invalid session id'
-    : typeof (error as NodeJS.ErrnoException)?.syscall === 'string' ||
-      (error as NodeJS.ErrnoException)?.code === 'ECONNRESET'
 
 /** What stands in the way of an action when the screen couldn't be read */
 const hintFor = (recording: Recording, hint?: MobileHint): MobileHint | undefined =>
