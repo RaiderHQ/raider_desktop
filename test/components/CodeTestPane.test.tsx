@@ -186,6 +186,15 @@ describe('CodeTestPane', () => {
     expect(record).not.toHaveAttribute('title')
   })
 
+  it('says why Record is off in a mobile project', async () => {
+    useProjectStore.setState({
+      layout: { ...unrecordableLayout, automation: 'appium', unsupportedReason: 'mobile' }
+    })
+    renderPane()
+    const record = await screen.findByRole('button', { name: 'testPage.record' })
+    expect(record).toHaveAttribute('title', 'recorder.unsupported.mobile')
+  })
+
   it('lists the examples and selects the first one', async () => {
     renderPane()
     const first = await screen.findByRole('button', { name: 'logs in' })

@@ -15,7 +15,7 @@ import { recordedTestForFile } from '@foundation/recordedTestForFile'
 import type { Test } from '@foundation/Types/test'
 import type { TestResult } from '@foundation/Types/testResult'
 
-const EmptyState: React.FC = () => {
+const EmptyState: React.FC<{ mobile: boolean }> = ({ mobile }) => {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col items-center justify-center py-14 px-6">
@@ -47,7 +47,7 @@ const EmptyState: React.FC = () => {
         {(
           [
             t('dashboard.noResults.step1'),
-            t('dashboard.noResults.step2'),
+            t(mobile ? 'dashboard.noResults.step2Mobile' : 'dashboard.noResults.step2'),
             t('dashboard.noResults.step3')
           ] as string[]
         ).map((step, i) => (
@@ -122,6 +122,8 @@ const Index: React.FC = (): JSX.Element => {
   const [results, setResults] = useState<TestResult[]>([])
   const [hasReport, setHasReport] = useState(false)
   const projectPath: string | null = useProjectStore((state) => state.projectPath)
+  // Saved logins are a browser's
+  const mobile = useProjectStore((state) => state.layout?.automation === 'appium')
   const tests = useRecordedTests()
   // A finished run of this project rewrites raider-results, so the dashboard reloads
   const lastRunFinishedAt = useRunStore((s) =>
@@ -218,7 +220,7 @@ const Index: React.FC = (): JSX.Element => {
       </div>
       {totalCount === 0 ? (
         <div className="border border-neutral-bdr rounded-lg bg-white">
-          <EmptyState />
+          <EmptyState mobile={mobile} />
         </div>
       ) : (
         <>
@@ -297,7 +299,7 @@ const Index: React.FC = (): JSX.Element => {
           </div>
         </>
       )}
-      <SavedLogins />
+      {!mobile && <SavedLogins />}
     </div>
   )
 }

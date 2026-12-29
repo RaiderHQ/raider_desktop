@@ -65,17 +65,29 @@
       "selectFolder": "Select a folder to save your project"
     },
     "title": "Create a new project",
-    "subtitle": "Name your project, choose a CI provider and pick any add-ons.",
+    "subtitle": "Name your project, say what you are testing and pick any add-ons.",
     "input": {
       "label": "Project name",
       "placeholder": "Enter project name",
       "hint": "Letters, numbers, underscores and hyphens, with no spaces. For example my_project.",
       "invalid": "Use letters, numbers, underscores and hyphens only, with no spaces. For example my_project."
     },
+    "target": {
+      "label": "What are you testing?",
+      "web": "Website",
+      "mobile": "Mobile app"
+    },
+    "phones": {
+      "label": "Which phones?",
+      "ios": "iPhone (iOS)",
+      "android": "Android",
+      "both": "Both"
+    },
     "ci": {
       "label": "CI provider",
       "github": "GitHub Actions",
-      "azure": "Azure Pipelines"
+      "azure": "Azure Pipelines",
+      "mobileAzure": "Azure Pipelines isn't available for mobile projects yet."
     },
     "addons": {
       "title": "Add-ons",
@@ -364,6 +376,7 @@
       "subtitle": "Run your tests from the Tests tab or the Files tab, and the results will appear here.",
       "step1": "Open the Tests tab and pick a test, or the Files tab to run the whole project.",
       "step2": "Use the toolbar to choose your browser, run mode, and timeout.",
+      "step2Mobile": "In the Files tab, choose the device and the app file to test.",
       "step3": "Click Run — then come back here to see the results."
     },
     "openReport": "Open report",
@@ -642,7 +655,7 @@
       "weak": "This step finds the element by its position in the page, which can break when the page changes. Re-record the step to pick a steadier one."
     },
     "unsupported": {
-      "mobile": "Mobile projects are not supported in this version.",
+      "mobile": "Raider can't record or import tests in a mobile project yet.",
       "minitest": "This project uses a test style Raider can't record into yet.",
       "capybara": "This project uses a test style Raider can't record into yet.",
       "noGemfile": "Raider couldn't find the files it needs to set up this project.",
@@ -920,7 +933,8 @@
       },
       "files": {
         "title": "Files & test settings",
-        "message": "Browse all files in your project on the left — click any file to preview it on the right.\n\nUse the toolbar above to set which browser to use, whether to run headlessly, which tests to run, and the timeout.\n\nThese settings apply every time you run your tests."
+        "message": "Browse all files in your project on the left — click any file to preview it on the right.\n\nUse the toolbar above to set which browser to use, whether to run headlessly, which tests to run, and the timeout.\n\nThese settings apply every time you run your tests.",
+        "messageMobile": "Browse all files in your project on the left — click any file to preview it on the right.\n\nUse the settings above to choose the device, the app file to test and which tests to run.\n\nThese settings apply every time you run your tests."
       },
       "dashboard": {
         "title": "Project dashboard",
@@ -929,7 +943,7 @@
     },
     "createProject": {
       "title": "About creating a project",
-      "message": "Give your project a name, choose a CI provider and add-ons, and Ruby Raider sets up a web project (Selenium + RSpec) for you.\n\nRuby Raider will generate a ready-to-use folder structure for you."
+      "message": "Give your project a name, say whether you're testing a website or a mobile app, choose a CI provider and add-ons, and Ruby Raider sets up the project for you.\n\nRuby Raider will generate a ready-to-use folder structure for you."
     }
   },
   "tooltips": {
@@ -1014,7 +1028,14 @@
       "browserOptions": "Extra flags for the browser, for example no-sandbox",
       "forgetLogin": "Delete this saved login",
       "treeRow": "Open in the editor; right-click for more",
-      "runTests": "Run every test in the project"
+      "runTests": "Run every test in the project",
+      "moreOptionsMobile": "How quarantined tests count",
+      "runOn": "Which phone the next run uses",
+      "device": "The simulator or emulator the tests run on",
+      "deviceName": "The exact name of the simulator, emulator or phone",
+      "osVersion": "The version of the phone's system, for example 26.0 or 14",
+      "appFile": "The app the tests install and open",
+      "chooseApp": "Pick the app file on this computer"
     },
     "recordingSettings": {
       "expand": "Show the recording settings",
@@ -1052,6 +1073,8 @@
     },
     "newProject": {
       "name": "Lowercase letters, numbers and underscores; this is the folder name",
+      "target": "A site in a browser, or an app on a phone",
+      "phones": "Which phones the app under test runs on",
       "ci": "Which CI service gets a ready-made pipeline file",
       "accessibility": "Adds an accessibility check to every test",
       "examples": "Adds example pages and tests to learn from",
@@ -1597,9 +1620,39 @@
     "failed": "Raider couldn't update ruby_raider.",
     "failedRepinned": "Raider couldn't finish the update. The Gemfile already pins ruby_raider ~> 4.0: run bundle update ruby_raider in the project to finish."
   },
-  "mobileUnsupported": {
-    "title": "Mobile projects are not supported",
-    "message": "This is a mobile (Appium) project. This version of Ruby Raider works with web projects only, so it can't open, record or run it.",
-    "openAnother": "Open another project"
+  "device": {
+    "title": "Device settings",
+    "runOn": "Run tests on",
+    "ios": "iPhone (iOS)",
+    "android": "Android",
+    "device": "Device",
+    "typeName": "Type a name…",
+    "looking": "Looking for devices…",
+    "noneFound": {
+      "ios": "Raider found no iPhone simulators on this computer. You can type a name.",
+      "android": "Raider found no Android emulators on this computer. You can type a name."
+    },
+    "deviceName": "Device name",
+    "osVersion": "OS version",
+    "appFile": "App file",
+    "choose": "Choose…",
+    "fileMissing": "Raider can't find this file.",
+    "chooseAppPrompt": "Choose the app file to test before running.",
+    "readError": "Raider couldn't read this project's device settings.",
+    "saved": "Saved",
+    "saveFailed": "Raider couldn't save the device settings.",
+    "chooseFailed": "Raider couldn't choose the app file.",
+    "notAnApp": {
+      "ios": "Choose an .app or .ipa file.",
+      "android": "Choose an .apk or .aab file."
+    }
+  },
+  "mobileRun": {
+    "title": "The tests can't run yet",
+    "appium": "Appium isn't running on this computer. Start it, then try again.",
+    "app": "Raider can't find the app file {{file}}. Choose it in the device settings.",
+    "tryAgain": "Try again",
+    "openDeviceSettings": "Open device settings",
+    "runAnyway": "Run anyway"
   }
 }

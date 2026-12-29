@@ -39,6 +39,8 @@ beforeEach(() => {
     run: null,
     origin: null,
     isActive: false,
+    isStarting: false,
+    notReady: null,
     freshLoginNext: false
   })
 })
@@ -138,6 +140,46 @@ describe('runStore.start', () => {
     api.startRun.mockRejectedValue(new Error('boom'))
     await useRunStore.getState().start(scope, origin)
     expect(useRunStore.getState().freshLoginNext).toBe(true)
+  })
+})
+
+describe('runStore.start, mobile', () => {
+  const checks = [{ id: 'appium', ok: false, detail: '' }]
+
+  it('keeps what is missing, with the run to try again, and shows no toast', async () => {
+    api.startRun.mockResolvedValue({ error: 'mobileNotReady', checks })
+    expect(await useRunStore.getState().start(scope, origin)).toBe('error')
+    expect(useRunStore.getState().notReady).toEqual({ checks, scope, origin })
+    expect(useRunStore.getState().origin).toBeNull()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('forgets it at the next start, and passes run anyway on', async () => {
+    useRunStore.setState({ notReady: { checks: [], scope, origin } })
+    api.startRun.mockResolvedValue({ runId: 'r1' })
+    await useRunStore.getState().start(scope, origin, { skipMobileCheck: true })
+    expect(useRunStore.getState().notReady).toBeNull()
+    expect(api.startRun.mock.calls[0][0].skipMobileCheck).toBe(true)
+  })
+
+  it('drops an answer about a project that is no longer open', async () => {
+    api.startRun.mockImplementation(async () => {
+      project.state = { projectPath: '/other', layout: null }
+      return { error: 'mobileNotReady', checks }
+    })
+    await useRunStore.getState().start(scope, origin)
+    expect(useRunStore.getState().notReady).toBeNull()
+  })
+
+  it('is starting until main has answered', async () => {
+    let answer!: (value: unknown) => void
+    api.startRun.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    const pending = useRunStore.getState().start(scope, origin)
+    expect(useRunStore.getState().isStarting).toBe(true)
+    await vi.waitFor(() => expect(api.startRun).toHaveBeenCalled())
+    answer({ error: 'busy' })
+    await pending
+    expect(useRunStore.getState().isStarting).toBe(false)
   })
 })
 

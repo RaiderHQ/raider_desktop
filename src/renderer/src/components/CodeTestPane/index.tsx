@@ -47,14 +47,19 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
   const activeTest = useRecorderStore((s) => s.activeTest)
   const recordingTarget = useRecorderStore((s) => s.recordingTarget)
   const unsavedExample = useRecorderStore((s) => s.unsavedExample)
-  const runActive = useRunStore((s) => s.isActive)
+  const runActive = useRunStore((s) => s.isActive || s.isStarting)
   const recorderRunning = useRecorderStore((s) => s.isRunning)
   const runBusy = runActive || recorderRunning
   // Only this page's own run: Overview's panel already shows a run from elsewhere
-  const ownRun = useRunStore((s) => s.origin?.route === location.pathname)
+  const ownRun = useRunStore(
+    (s) => s.origin?.route === location.pathname || s.notReady?.origin.route === location.pathname
+  )
   const showCode = useRecorderStore((s) => s.showCode)
   const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
   const recordingDisabled = useProjectStore((s) => s.layout?.recordable === false)
+  // A mobile project says why Record is off
+  const mobile = useProjectStore((s) => s.layout?.unsupportedReason === 'mobile')
+  const recordingDisabledReason = mobile ? t('recorder.unsupported.mobile') : undefined
   const projectPath = useProjectStore((s) => s.projectPath)
   const { updateActiveTest, setShowCode } = useRecorderStore.getState()
   const file = row.file ?? ''
@@ -233,11 +238,17 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
                 </button>
               </Tooltip>
             ) : (
-              <Tooltip content={t('tooltips.testPage.record')} shortcut="record" position="bottom">
+              <Tooltip
+                content={t('tooltips.testPage.record')}
+                shortcut="record"
+                disabledReason={recordingDisabledReason}
+                position="bottom"
+              >
                 <button
                   onClick={() => setConfirmingRecord(true)}
                   // Not over steps that aren't saved yet: they'd be lost
                   disabled={!selected || busy || recordingDisabled || !!recordedTest}
+                  title={recordingDisabledReason}
                   className={`${toolbarButton} text-red-600 hover:bg-red-50`}
                 >
                   {t('testPage.record')}

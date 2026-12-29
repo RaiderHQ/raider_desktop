@@ -1,0 +1,155 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import toast from 'react-hot-toast'
+import SegmentedControl from '@components/SegmentedControl'
+import useProjectStore from '@foundation/Stores/projectStore'
+import type {
+  DeviceEdit,
+  DeviceSettings as Settings,
+  DeviceSettingsChange,
+  MobileOs
+} from '@shared/types/mobile'
+import DeviceGroup from './DeviceGroup'
+
+interface DeviceSettingsProps {
+  projectPath: string
+  /** Set on the App file field of the platform that runs, or on the heading when nothing can be read */
+  appFileRef?: React.Ref<HTMLElement>
+}
+
+/** A mobile project's device settings: which phone, its system version and the app to test. */
+const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef }) => {
+  const { t } = useTranslation()
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [readFailed, setReadFailed] = useState(false)
+  const [appMissing, setAppMissing] = useState(false)
+  // Only the newest answer about the app file counts
+  const checkRef = useRef(0)
+
+  // An answer that arrives after the user switched projects is about the old one
+  const isCurrentProject = useCallback(
+    (): boolean => useProjectStore.getState().projectPath === projectPath,
+    [projectPath]
+  )
+
+  // Only a missing app is this section's concern; the run panel tells the rest
+  const checkApp = useCallback(async (): Promise<void> => {
+    const token = ++checkRef.current
+    let missing = false
+    try {
+      const result = await window.api.checkMobileReady(projectPath)
+      missing = 'checks' in result && result.checks.some(({ id, ok }) => id === 'app' && !ok)
+    } catch (error) {
+      console.error('Checking the app file failed:', error)
+    }
+    if (token === checkRef.current) setAppMissing(missing)
+  }, [projectPath])
+
+  useEffect(() => {
+    let current = true
+    const load = async (): Promise<void> => {
+      try {
+        const result = await window.api.getDeviceSettings(projectPath)
+        if (!current) return
+        if ('error' in result) setReadFailed(true)
+        else setSettings(result)
+      } catch {
+        if (current) setReadFailed(true)
+      }
+    }
+    void load()
+    void checkApp()
+    return (): void => {
+      current = false
+      checkRef.current++
+    }
+  }, [projectPath, checkApp])
+
+  const save = async (change: DeviceSettingsChange): Promise<boolean> => {
+    let saved = false
+    try {
+      saved = !('error' in (await window.api.saveDeviceSettings(projectPath, change)))
+    } catch (error) {
+      console.error('Saving the device settings failed:', error)
+    }
+    if (!isCurrentProject()) return false
+    if (saved) toast.success(t('device.saved'), { id: 'device-saved' })
+    else toast.error(t('device.saveFailed'))
+    return saved
+  }
+
+  const saveFields = async (os: MobileOs, edit: DeviceEdit): Promise<boolean> => {
+    const block = settings?.platform === 'cross_platform' ? os : 'top'
+    if (!(await save({ block, edit }))) return false
+    setSettings((now) => {
+      const fields = now?.[os]
+      return now && fields ? { ...now, [os]: { ...fields, ...edit } } : now
+    })
+    if (edit.app !== undefined) void checkApp()
+    return true
+  }
+
+  const saveRunOn = async (runOn: MobileOs): Promise<void> => {
+    const previous = settings?.runOn
+    if (!previous || previous === runOn) return
+    setSettings((now) => now && { ...now, runOn })
+    if (await save({ runOn })) void checkApp()
+    else setSettings((now) => now && { ...now, runOn: previous })
+  }
+
+  if (!settings && !readFailed) return null
+  const both = settings?.platform === 'cross_platform'
+
+  return (
+    <section className="space-y-2" data-testid="device-settings">
+      <h3
+        ref={readFailed ? (appFileRef as React.Ref<HTMLHeadingElement>) : undefined}
+        tabIndex={readFailed ? -1 : undefined}
+        className="text-sm font-semibold text-neutral-dark focus:outline-none"
+      >
+        {t('device.title')}
+      </h3>
+      {readFailed && <p className="text-sm text-neutral-dk">{t('device.readError')}</p>}
+      {settings && appMissing && (
+        <p className="text-sm text-status-err" data-testid="device-choose-app-prompt">
+          {t('device.chooseAppPrompt')}
+        </p>
+      )}
+      {settings && both && (
+        <SegmentedControl
+          label={t('device.runOn')}
+          tooltip={t('tooltips.files.runOn')}
+          options={[
+            { value: 'ios', label: t('device.ios') },
+            { value: 'android', label: t('device.android') }
+          ]}
+          value={settings.runOn}
+          onChange={(runOn) => void saveRunOn(runOn)}
+          testId="device-run-on"
+        />
+      )}
+      {settings &&
+        (['ios', 'android'] as const).map((os) => {
+          const fields = settings[os]
+          const active = settings.runOn === os
+          return (
+            fields && (
+              <DeviceGroup
+                key={os}
+                projectPath={projectPath}
+                os={os}
+                fields={fields}
+                titled={both}
+                appMissing={active && appMissing && fields.app !== ''}
+                appFileRef={active ? appFileRef : undefined}
+                onSave={(edit) => saveFields(os, edit)}
+                onAppChosen={checkApp}
+              />
+            )
+          )
+        })}
+    </section>
+  )
+}
+
+export default DeviceSettings

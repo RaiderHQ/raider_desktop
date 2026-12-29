@@ -248,6 +248,32 @@ describe('TestPage', () => {
     )
   })
 
+  it('says why Record is off in a mobile project', async () => {
+    useProjectStore.setState({
+      layout: { ...unrecordableLayout, automation: 'appium', unsupportedReason: 'mobile' }
+    })
+    renderPage()
+    await opened()
+    const record = screen.getByRole('button', { name: 'testPage.record' })
+    expect(record).toBeDisabled()
+    expect(record).toHaveAttribute('title', 'recorder.unsupported.mobile')
+  })
+
+  it('has no new-test form in a mobile project, only the reason', async () => {
+    useProjectStore.setState({
+      layout: { ...unrecordableLayout, automation: 'appium', unsupportedReason: 'mobile' }
+    })
+    render(
+      <MemoryRouter initialEntries={['/overview/tests/new']}>
+        <Routes>
+          <Route path="/overview/tests/new" element={<TestPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+    expect(await screen.findByText('recorder.unsupported.mobile')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
   it('shows a tooltip on focus for Record, with its shortcut', async () => {
     renderPage()
     await opened()

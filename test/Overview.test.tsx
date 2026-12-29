@@ -137,6 +137,13 @@ const mockApi = {
   trashProjectEntry: vi.fn().mockResolvedValue({ success: true }),
   renameProjectEntry: vi.fn().mockResolvedValue({ success: true, path: '' }),
   duplicateProjectEntry: vi.fn().mockResolvedValue({ success: true, path: '' }),
+  getDeviceSettings: vi.fn().mockResolvedValue({
+    platform: 'ios',
+    runOn: 'ios',
+    ios: { deviceName: 'iPhone 15', platformVersion: '17.0', app: 'a.app' }
+  }),
+  checkMobileReady: vi.fn().mockResolvedValue({ ready: true, checks: [] }),
+  listMobileDevices: vi.fn().mockResolvedValue([]),
   startRun: vi.fn().mockResolvedValue({ runId: 'r1' }),
   getRunDefaults: vi.fn().mockResolvedValue({ recommendedWorkers: 2, maxWorkers: 8 }),
   onTestsUpdated: vi.fn(() => vi.fn()),
@@ -156,6 +163,7 @@ const webLayout = {
 
 const mobileLayout = {
   ...webLayout,
+  automation: 'appium',
   recordable: false,
   unsupportedReason: 'mobile'
 } as const
@@ -174,6 +182,8 @@ beforeEach(async () => {
     run: null,
     origin: null,
     isActive: false,
+    notReady: null,
+    deviceFocusRequested: false,
     freshLoginNext: false
   })
   useRecorderStore.setState({ isRunning: false })
@@ -230,21 +240,58 @@ describe('Overview Page', (): void => {
     expect(mockNavigate).toHaveBeenCalledWith('/start-project')
   })
 
-  it('shows only the unsupported message for a mobile project', async (): Promise<void> => {
-    useProjectStore.setState({ layout: mobileLayout })
-    await act(async () => {
-      render(
-        <MemoryRouter>
-          <Overview />
-        </MemoryRouter>
-      )
+  describe('a mobile project', () => {
+    beforeEach(() => useProjectStore.setState({ layout: mobileLayout }))
+    const open = async (): Promise<void> => {
+      await act(async () => {
+        render(
+          <MemoryRouter>
+            <Overview />
+          </MemoryRouter>
+        )
+      })
+    }
+
+    it('opens on its tests, without schedules or recording settings', async (): Promise<void> => {
+      await open()
+      expect(screen.getByText('overview.tabs.dashboard')).toBeInTheDocument()
+      expect(screen.queryByTestId('schedules-toggle')).not.toBeInTheDocument()
+      expect(screen.queryByText('settings.recording.title')).not.toBeInTheDocument()
+      expect(mockApi.schedulesStatus).not.toHaveBeenCalled()
     })
 
-    expect(screen.getByRole('alert')).toBe(screen.getByTestId('mobile-project-unsupported'))
-    expect(screen.queryByText('overview.tabs.tests')).not.toBeInTheDocument()
-    expect(screen.queryByText('overview.tabs.files')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'mobileUnsupported.openAnother' }))
-    expect(mockNavigate).toHaveBeenCalledWith('/start-project')
+    it('has device settings in place of the website ones', async (): Promise<void> => {
+      await open()
+      await openFilesTab()
+      fireEvent.click(screen.getByTestId('overview-more-options'))
+      expect(screen.getByTestId('device-settings')).toBeInTheDocument()
+      expect(screen.getByTestId('folder')).toBeInTheDocument()
+      expect(screen.getByTestId('overview-quarantined-fails-toggle')).toBeInTheDocument()
+      for (const id of [
+        'overview-url-input',
+        'overview-browser-select',
+        'overview-headless-toggle',
+        'overview-parallel-toggle',
+        'overview-workers-input',
+        'overview-reuse-logins',
+        'overview-fresh-login'
+      ]) {
+        expect(screen.queryByTestId(id)).not.toBeInTheDocument()
+      }
+      expect(screen.queryByLabelText('settings.timeout.label')).not.toBeInTheDocument()
+      expect(
+        screen.queryByLabelText('settings.recording.implicitWait.label')
+      ).not.toBeInTheDocument()
+    })
+
+    it('a device focus request opens the Files tab, unfolds the settings and focuses the app file', async () => {
+      localStorage.setItem('filesSettingsCollapsed', '1')
+      await open()
+      await act(async () => useRunStore.getState().setDeviceFocusRequested(true))
+      expect(document.getElementById('overview-settings-body')).toBeVisible()
+      expect(screen.getByTestId('device-ios-app')).toHaveFocus()
+      expect(useRunStore.getState().deviceFocusRequested).toBe(false)
+    })
   })
 
   it('opens on the Tests tab first', async (): Promise<void> => {
@@ -458,7 +505,7 @@ describe('Overview Settings Toolbar', (): void => {
     expect(localStorage.getItem('browserUrl')).toBeNull()
     expect(localStorage.getItem('selectedBrowser')).toBeNull()
     expect(localStorage.getItem('headless')).toBeNull()
-    expect(screen.getByTestId('mobile-project-unsupported')).toBeInTheDocument()
+    expect(screen.getByTestId('device-settings')).toBeInTheDocument()
   })
 
   it('settings toolbar is not visible on the Dashboard tab', async () => {

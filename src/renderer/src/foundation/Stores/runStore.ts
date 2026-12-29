@@ -7,6 +7,7 @@ import { loadRunSettings, loginStateFor, workersFor } from '@foundation/run/runS
 import { notifyRunFinished } from '@foundation/run/notifyRunFinished'
 import { reduceRun, viewFromActiveRun, type RunView } from '@foundation/run/runModel'
 import type { RunEvent, RunScope, StartRunResult } from '@shared/types/runEvents'
+import type { MobileCheck } from '@shared/types/mobile'
 import type { GemCliError } from '@shared/types/schedules'
 
 /** Where a run was started from, so the panel can link back to it. */
@@ -15,10 +16,24 @@ export interface RunOrigin {
   label: string
 }
 
+/** A mobile run that didn't start because something it needs is missing, kept to try again */
+export interface MobileNotReady {
+  checks: MobileCheck[]
+  scope: RunScope
+  origin: RunOrigin
+}
+
 interface RunStore {
   run: RunView | null
   origin: RunOrigin | null
   isActive: boolean
+  /** A start is on its way: main checks a mobile project first, which can take a moment */
+  isStarting: boolean
+  notReady: MobileNotReady | null
+  dismissNotReady: () => void
+  /** Asks Overview to show the device settings, with the app file focused */
+  deviceFocusRequested: boolean
+  setDeviceFocusRequested: (v: boolean) => void
   freshLoginNext: boolean
   /** The run panel shows only its summary line; kept for the app session, never saved */
   resultsCollapsed: boolean
@@ -29,7 +44,11 @@ interface RunStore {
   setFreshLoginNext: (v: boolean) => void
   ingest: (e: RunEvent) => void
   restore: () => Promise<void>
-  start: (scope: RunScope, origin: RunOrigin) => Promise<StartOutcome>
+  start: (
+    scope: RunScope,
+    origin: RunOrigin,
+    opts?: { skipMobileCheck?: boolean }
+  ) => Promise<StartOutcome>
   /** Run now: runs the schedule's tests as a normal run; main reads the schedule itself */
   startSchedule: (name: string, origin: RunOrigin) => Promise<StartOutcome>
   cancel: () => Promise<void>
@@ -98,6 +117,7 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
       toast.error(i18n.t('recorder.noRuby'))
       return 'error'
     }
+    set({ isStarting: true, notReady: null })
     try {
       const settings = loadRunSettings(projectPath)
       const defaults = await window.api.getRunDefaults()
@@ -111,12 +131,21 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
         set({ origin, freshLoginNext: false })
         return 'started'
       }
+      if (result.error === 'mobileNotReady' && 'checks' in result) {
+        // The answer is about a project that may no longer be open
+        if (useProjectStore.getState().projectPath === projectPath) {
+          set({ notReady: { checks: result.checks, scope, origin } })
+        }
+        return 'error'
+      }
       const { text, busy } = refusal(result)
       toast.error(text)
       return busy ? 'busy' : 'error'
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
       return 'error'
+    } finally {
+      set({ isStarting: false })
     }
   }
 
@@ -124,6 +153,11 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
     run: null,
     origin: null,
     isActive: false,
+    isStarting: false,
+    notReady: null,
+    dismissNotReady: (): void => set({ notReady: null }),
+    deviceFocusRequested: false,
+    setDeviceFocusRequested: (v: boolean): void => set({ deviceFocusRequested: v }),
     freshLoginNext: false,
     resultsCollapsed: false,
     scheduledRunAt: null,
@@ -157,9 +191,18 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
         console.error('Restoring the active run failed:', error)
       }
     },
-    start: (scope: RunScope, origin: RunOrigin): Promise<StartOutcome> =>
+    start: (
+      scope: RunScope,
+      origin: RunOrigin,
+      { skipMobileCheck = false }: { skipMobileCheck?: boolean } = {}
+    ): Promise<StartOutcome> =>
       launch(origin, scope, async (rubyCommand, fields) =>
-        window.api.startRun({ scope, rubyCommand, ...fields })
+        window.api.startRun({
+          scope,
+          rubyCommand,
+          ...fields,
+          ...(skipMobileCheck ? { skipMobileCheck } : {})
+        })
       ),
     startSchedule: (name: string, origin: RunOrigin): Promise<StartOutcome> =>
       // Workers as for a whole-project run; main runs a one-file schedule serially
@@ -184,6 +227,12 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
     }
   }
 })
+
+// Why a run didn't start belongs to one project, so it never outlives a switch
+useProjectStore.subscribe(
+  (state) => state.projectPath,
+  () => useRunStore.setState({ notReady: null, deviceFocusRequested: false })
+)
 
 /**
  * Feeds run events (and scheduled runs that finished) into the store once, then restores a run

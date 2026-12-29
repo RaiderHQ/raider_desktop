@@ -304,3 +304,32 @@ describe('ProjectDashboard after a live run', () => {
     expect(resultsReads(readDirectory)).toBe(1)
   })
 })
+
+describe('ProjectDashboard of a mobile project', () => {
+  it('leaves out the browser: no saved logins, and its own first steps', async () => {
+    const listSavedLogins = vi.fn().mockResolvedValue({ logins: [], unsupportedReason: null })
+    window.api = {
+      setActiveProject: vi.fn().mockResolvedValue({ success: true }),
+      readDirectory: vi.fn().mockResolvedValue([]),
+      listSavedLogins
+    } as unknown as typeof window.api
+    useProjectStore.setState({ projectPath: '/mobile' })
+    await act(async () => {})
+    useProjectStore.setState({
+      layout: {
+        framework: 'rspec',
+        automation: 'appium',
+        specPath: 'spec',
+        featurePath: 'features',
+        helperPath: 'helpers',
+        recordable: false,
+        unsupportedReason: 'mobile'
+      }
+    })
+    await act(async () => {
+      render(<ProjectDashboard />)
+    })
+    expect(await screen.findByText('dashboard.noResults.step2Mobile')).toBeInTheDocument()
+    expect(listSavedLogins).not.toHaveBeenCalled()
+  })
+})
