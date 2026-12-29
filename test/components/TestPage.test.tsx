@@ -248,20 +248,18 @@ describe('TestPage', () => {
     )
   })
 
-  it('says why Record is off in a mobile project', async () => {
-    useProjectStore.setState({
-      layout: { ...unrecordableLayout, automation: 'appium', unsupportedReason: 'mobile' }
-    })
+  it('does not run again while a run is being started', async () => {
     renderPage()
     await opened()
-    const record = screen.getByRole('button', { name: 'testPage.record' })
-    expect(record).toBeDisabled()
-    expect(record).toHaveAttribute('title', 'recorder.unsupported.mobile')
+    act(() => useRunStore.setState({ isStarting: true }))
+    expect(screen.getByRole('button', { name: 'testPage.run' })).toBeDisabled()
+    act(() => useRunStore.setState({ isStarting: false }))
+    expect(screen.getByRole('button', { name: 'testPage.run' })).toBeEnabled()
   })
 
-  it('has no new-test form in a mobile project, only the reason', async () => {
+  it('asks only for a name in a mobile project: an app has no address', async () => {
     useProjectStore.setState({
-      layout: { ...unrecordableLayout, automation: 'appium', unsupportedReason: 'mobile' }
+      layout: { ...unrecordableLayout, automation: 'appium', recordable: true }
     })
     render(
       <MemoryRouter initialEntries={['/overview/tests/new']}>
@@ -270,8 +268,8 @@ describe('TestPage', () => {
         </Routes>
       </MemoryRouter>
     )
-    expect(await screen.findByText('recorder.unsupported.mobile')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(await screen.findAllByRole('textbox')).toHaveLength(1)
+    expect(screen.getByRole('textbox', { name: 'testPage.name' })).toBeInTheDocument()
   })
 
   it('shows a tooltip on focus for Record, with its shortcut', async () => {
@@ -1767,5 +1765,49 @@ describe('TestPage tags', () => {
     )
     await screen.findByDisplayValue('Quick')
     expect(screen.queryByPlaceholderText('testPage.tags.placeholder')).not.toBeInTheDocument()
+  })
+})
+
+describe('a test recorded on a phone', () => {
+  const phoneTest: Test = {
+    id: 't3',
+    name: 'Buys a phone',
+    url: '',
+    steps: [{ id: 'o', kind: 'openApp', os: 'ios' }]
+  }
+  const getDeviceSettings = vi.fn()
+
+  beforeEach(() => {
+    api.getTests.mockResolvedValue([phoneTest])
+    Object.assign(window.api, { getDeviceSettings })
+    useProjectStore.setState({
+      projectPath: '/p',
+      layout: { ...unrecordableLayout, automation: 'appium', recordable: true }
+    })
+    spies.run.mockClear()
+  })
+
+  const pressRun = async (): Promise<void> => {
+    renderPage(phoneTest)
+    await act(async () => {})
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'testPage.run' }))
+    })
+  }
+
+  it('asks before it runs on the other kind of phone', async () => {
+    getDeviceSettings.mockResolvedValue({ platform: 'cross_platform', runOn: 'android' })
+    await pressRun()
+    expect(spies.run).not.toHaveBeenCalled()
+    expect(screen.getByText('phoneRecorder.otherPhone.ios')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'mobileRun.runAnyway' }))
+    expect(spies.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('just runs on its own, and shows no address', async () => {
+    getDeviceSettings.mockResolvedValue({ platform: 'cross_platform', runOn: 'ios' })
+    await pressRun()
+    expect(spies.run).toHaveBeenCalledTimes(1)
+    expect(screen.queryByLabelText('testPage.url')).not.toBeInTheDocument()
   })
 })

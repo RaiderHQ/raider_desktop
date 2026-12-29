@@ -8,6 +8,7 @@ import useProjectStore from '@foundation/Stores/projectStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import { useRunStore } from '@foundation/Stores/runStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import { handleSaveResult } from '@foundation/saveResult'
 import { testKeyOf, toRouteParam } from '@foundation/testKey'
@@ -16,7 +17,9 @@ import { activeProjectPath } from '@foundation/activeProject'
 import type { Test } from '@foundation/Types/test'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 import type { PickResult } from '@shared/types/pick'
-import type { ElementTarget } from '@shared/types/step'
+import type { ElementTarget, Step } from '@shared/types/step'
+import { testOs } from '@shared/types/step'
+import type { StartRecordingResult } from '@shared/types/mobileScreen'
 import { canRePick } from '@shared/stepFixes'
 import { useTestsSync } from './useTestsSync'
 import { traceSavedOnStop, useRecordingIPC } from './useRecordingIPC'
@@ -102,9 +105,66 @@ async function saveTraceOf(projectPath: string, test: Test): Promise<Test> {
 /** The recording started for `target` was left (saved or dropped) while it was starting */
 const leftDuringStart = (target: RecordingTarget): boolean => store().recordingTarget !== target
 
-// Why a recording didn't start: no address at all, or one the recorder can't open
-const startFailedKey = (result: { reason?: 'unsupportedUrl' }): string =>
-  result.reason === 'unsupportedUrl' ? 'recorder.unsupportedUrl' : 'recorder.noStartUrl'
+const isMobileProject = (): boolean =>
+  useProjectStore.getState().layout?.automation === 'appium'
+
+/** Says why a recording didn't start */
+function sayWhyNotStarted(t: Translate, result: StartRecordingResult): void {
+  if (result.checks) {
+    useMobileStore.setState({ recordingNotReady: result.checks })
+    return
+  }
+  // Cancelled: the user knows
+  if (result.phoneError === 'cancelled') return
+  if (result.phoneError) {
+    toast.error(t(`phoneRecorder.notStarted.${result.phoneError}`))
+    return
+  }
+  // No address at all, or one the recorder can't open
+  toast.error(
+    t(result.reason === 'unsupportedUrl' ? 'recorder.unsupportedUrl' : 'recorder.noStartUrl')
+  )
+}
+
+/**
+ * Opens what the test is about, a website or an app on a phone, for `target`. `kept` are the
+ * steps that stay. False when it didn't start, or the user left meanwhile.
+ */
+async function openRecorder(
+  t: Translate,
+  test: Test,
+  target: RecordingTarget,
+  kept: Step[]
+): Promise<boolean> {
+  useMobileStore.setState({ recordingNotReady: null })
+  const mobile = isMobileProject()
+  // An empty URL clears any earlier one, so main falls back to the project base URL
+  if (!mobile) await window.api.loadUrlRequest(test.url ?? '')
+  // The user may have left while this was starting: leaving already saved what there was
+  if (leftDuringStart(target)) return false
+  const os = testOs(kept)
+  const result = await (kept.length > 0 && (mobile || os)
+    ? window.api.startRecordingMain(os)
+    : window.api.startRecordingMain())
+  if (leftDuringStart(target)) {
+    if (result.success) stopAbandonedRecording()
+    return false
+  }
+  if (!result.success) {
+    store().setRecordingTarget(null)
+    sayWhyNotStarted(t, result)
+    return false
+  }
+  if (!mobile) {
+    store().setRecordingBrowser({ url: result.url, preloadPath: result.preloadPath })
+  }
+  return true
+}
+
+/** Waits briefly for the webview to mount and register its webContentsId; a phone is there */
+const recorderShown = async (): Promise<void> => {
+  if (!isMobileProject()) await new Promise((resolve) => setTimeout(resolve, 1500))
+}
 
 /** Stops a recording main started after the user left it, unless another one took its place */
 function stopAbandonedRecording(): void {
@@ -155,22 +215,8 @@ async function openAndPick(
   index: number,
   target: RecordingTarget
 ): Promise<ElementTarget | RePickOutcome> {
-  await window.api.loadUrlRequest(test.url ?? '')
-  if (leftDuringStart(target)) return { kind: 'notStarted' }
-  const started = await window.api.startRecordingMain()
-  if (leftDuringStart(target)) {
-    if (started.success) stopAbandonedRecording()
-    return { kind: 'notStarted' }
-  }
-  if (!started.success) {
-    store().setRecordingTarget(null)
-    toast.error(t(startFailedKey(started)))
-    return { kind: 'notStarted' }
-  }
-  store().setRecordingBrowser({ url: started.url, preloadPath: started.preloadPath })
-
-  // Wait briefly for the webview to mount and register its webContentsId
-  await new Promise((resolve) => setTimeout(resolve, 1500))
+  if (!(await openRecorder(t, test, target, test.steps))) return { kind: 'notStarted' }
+  await recorderShown()
   if (leftDuringStart(target)) return { kind: 'notStarted' }
 
   if (index > 0) {
@@ -186,7 +232,10 @@ async function openAndPick(
 
   const pick = waitForPick()
   // Main starts picking once the page has settled: a step that navigates lands first
-  const on = await window.api.setPickMode(true)
+  const { kind } = test.steps[index]
+  const on = await (isMobileProject() && (kind === 'assert' || kind === 'wait')
+    ? window.api.setPickMode(true, 'repickCheck')
+    : window.api.setPickMode(true))
   if (!on.success && !leftDuringStart(target)) return { kind: 'notStarted' }
   if (!leftDuringStart(target)) store().setPickingStep(index + 1)
   const result = await pick
@@ -214,7 +263,8 @@ async function saveFix(t: Translate, test: Test): Promise<boolean> {
 
 /** Only the start page was recorded: there is nothing worth keeping */
 export const isEmptyRecording = (test: Test): boolean =>
-  test.steps.length === 0 || (test.steps.length === 1 && test.steps[0].kind === 'navigate')
+  test.steps.length === 0 ||
+  (test.steps.length === 1 && ['navigate', 'openApp'].includes(test.steps[0].kind))
 
 /** The draft as it is now: its steps live on the active test while it is open */
 export const currentDraft = (): Test | null => {
@@ -561,21 +611,7 @@ export function useTestRecording(): TestRecording {
     const test = store().activeTest
     if (!test) return
     store().setRecordingTarget(target)
-    // An empty URL clears any earlier one, so main falls back to the project base URL
-    await window.api.loadUrlRequest(test.url ?? '')
-    // The user may have left while this was starting: leaving already saved what there was
-    if (leftDuringStart(target)) return
-    const result = await window.api.startRecordingMain()
-    if (leftDuringStart(target)) {
-      if (result.success) stopAbandonedRecording()
-      return
-    }
-    if (result.success) {
-      store().setRecordingBrowser({ url: result.url, preloadPath: result.preloadPath })
-    } else {
-      store().setRecordingTarget(null)
-      toast.error(t(startFailedKey(result)))
-    }
+    await openRecorder(t, test, target, [])
   }, [])
 
   const recordFromHere = useCallback(
@@ -591,26 +627,18 @@ export function useTestRecording(): TestRecording {
       setIsReplayingToBreakpoint(true)
 
       // Start recording to show the embedded webview immediately
-      await window.api.loadUrlRequest(test.url ?? '')
-      // The user may have left while this was starting: leaving already saved what there was
-      if (leftDuringStart(target)) return
-      const recResult = await window.api.startRecordingMain()
-      if (leftDuringStart(target)) {
-        if (recResult.success) stopAbandonedRecording()
+      if (!(await openRecorder(t, test, target, stepsToReplay))) {
+        // Another recording, started after this one was left, has its own
+        if (store().recordingTarget === null) {
+          setIsReplayingToBreakpoint(false)
+          setBreakpointIndex(null)
+        }
         return
       }
-      if (!recResult.success) {
-        setIsReplayingToBreakpoint(false)
-        setBreakpointIndex(null)
-        store().setRecordingTarget(null)
-        toast.error(t(startFailedKey(recResult)))
-        return
-      }
-      store().setRecordingBrowser({ url: recResult.url, preloadPath: recResult.preloadPath })
-
-      // Wait briefly for the webview to mount and register its webContentsId
-      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await recorderShown()
       if (leftDuringStart(target)) return
+      // On a phone it takes a while, and nothing may be tapped meanwhile
+      if (isMobileProject()) setIsReplayingToBreakpoint(true)
 
       // Replay steps directly in the embedded webview
       const result = await window.api.replayInWebview(stepsToReplay)

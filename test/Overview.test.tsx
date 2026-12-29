@@ -165,8 +165,7 @@ const webLayout = {
 const mobileLayout = {
   ...webLayout,
   automation: 'appium',
-  recordable: false,
-  unsupportedReason: 'mobile'
+  recordable: true
 } as const
 
 beforeEach(async () => {
@@ -259,6 +258,20 @@ describe('Overview Page', (): void => {
       expect(screen.queryByTestId('schedules-toggle')).not.toBeInTheDocument()
       expect(screen.queryByText('settings.recording.title')).not.toBeInTheDocument()
       expect(mockApi.schedulesStatus).not.toHaveBeenCalled()
+    })
+
+    it('starts nothing while a run is being started', async (): Promise<void> => {
+      await open()
+      await openFilesTab()
+      act(() => useRunStore.setState({ isStarting: true }))
+      expect(screen.getByTestId('overview-rerun-failed-btn')).toBeDisabled()
+      const start = vi.spyOn(useRunStore.getState(), 'start')
+      await act(async () => dispatchMenuCommand('run'))
+      expect(start).not.toHaveBeenCalled()
+      act(() => useRunStore.setState({ isStarting: false }))
+      await act(async () => dispatchMenuCommand('run'))
+      expect(start).toHaveBeenCalledTimes(1)
+      start.mockRestore()
     })
 
     it('has device settings in place of the website ones', async (): Promise<void> => {
@@ -1256,6 +1269,9 @@ describe('Overview live runs', (): void => {
       const dialog = await screen.findByRole('dialog')
       expect(dialog).toHaveTextContent('schedules.scheduleModal.title')
       expect(screen.getByTestId('schedule-files')).toHaveTextContent('spec/login_spec.rb')
+      // A phone's tests can't be scheduled
+      act(() => useProjectStore.setState({ layout: mobileLayout }))
+      expect(screen.queryByRole('button', { name: 'tests.scheduleTicked' })).toBeNull()
     } finally {
       delete (window.api as unknown as Record<string, unknown>).listSchedules
       mockApi.listProjectTests.mockResolvedValue([])
@@ -1567,6 +1583,7 @@ describe('Overview live runs', (): void => {
           onRecordingStarted: vi.fn(() => vi.fn()),
           onRecordingStopped: vi.fn(() => vi.fn()),
           onReplayFailed: vi.fn(() => vi.fn()),
+          onMobileEvent: vi.fn(() => vi.fn()),
           onRecorderPicked: vi.fn(() => vi.fn()),
           setRecordingState: vi.fn(),
           setMenuRecording: vi.fn(),

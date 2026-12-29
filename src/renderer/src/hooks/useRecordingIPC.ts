@@ -4,6 +4,7 @@ import { activeProjectPath } from '@foundation/activeProject'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import type { Test } from '@foundation/Types/test'
 import type { TraceStep } from '@foundation/Types/traceStep'
+import type { MobileEvent, MobileOs } from '@shared/types/mobile'
 import type { Step } from '@shared/types/step'
 import { nameSecretStep } from '@shared/secretSteps'
 import { isPendingAssertion } from '@shared/types/pendingAssertion'
@@ -46,7 +47,7 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       }))
     }
 
-    const handleRecordingStarted = (loadedUrl: string): void => {
+    const handleRecordingStarted = (loadedUrl: string, os?: MobileOs): void => {
       const {
         recordingTarget,
         setIsRecording,
@@ -72,8 +73,11 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
           setBreakpointIndex(null)
           setIsReplayingToBreakpoint(false)
         } else {
-          const navigate: Step = { id: crypto.randomUUID(), kind: 'navigate', url: loadedUrl }
-          setActiveTest({ ...activeTest, steps: [navigate], trace: [] })
+          const id = crypto.randomUUID()
+          const first: Step = os
+            ? { id, kind: 'openApp', os }
+            : { id, kind: 'navigate', url: loadedUrl }
+          setActiveTest({ ...activeTest, steps: [first], trace: [] })
         }
       }
       setRunOutput('')
@@ -137,6 +141,20 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
       }
     }
 
+    // Swipes that only brought an element into view become one step to it. When the user has
+    // deleted them, there is nothing to replace
+    const handleMobileEvent = (event: MobileEvent): void => {
+      if (event.type !== 'scrolledTo' || picking()) return
+      const { swipes, step } = event
+      forRecordedTest((prev) => {
+        const at = prev.steps.findIndex(({ id }) => swipes.includes(id))
+        if (at === -1) return prev
+        const kept = prev.steps.filter(({ id }) => !swipes.includes(id))
+        return { ...prev, steps: [...kept.slice(0, at), step, ...kept.slice(at)] }
+      })
+    }
+
+    const mobileCleanup = window.api.onMobileEvent(handleMobileEvent)
     const startCleanup = window.api.onRecordingStarted(handleRecordingStarted)
     const stopCleanup = window.api.onRecordingStopped(handleRecordingStopped)
     const stepCleanup = window.api.onNewRecordedStep(handleNewStep)
@@ -146,6 +164,7 @@ export function useRecordingIPC({ setAssertionInfo }: RecordingIPCOptions): void
     const pickedCleanup = window.api.onRecorderPicked(handleRecorderPicked)
 
     return (): void => {
+      mobileCleanup()
       pickedCleanup()
       startCleanup()
       stopCleanup()

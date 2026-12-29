@@ -324,6 +324,14 @@ const TestsList: React.FC<TestsListProps> = ({
                   </span>
                 )}
                 <span className="flex-1 min-w-0 truncate text-neutral-dark">{row.name}</span>
+                {row.os && (
+                  <span
+                    data-testid="row-os"
+                    className="text-xs px-2 py-0.5 rounded-full bg-neutral-lt text-neutral-dk font-medium whitespace-nowrap"
+                  >
+                    {t(`phoneRecorder.recordedOn.${row.os}`)}
+                  </span>
+                )}
                 {editedInCode && !row.missingFile && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-lt text-neutral-dk font-medium whitespace-nowrap">
                     {t('tests.editedInCode')}

@@ -322,8 +322,7 @@ describe('ProjectDashboard of a mobile project', () => {
         specPath: 'spec',
         featurePath: 'features',
         helperPath: 'helpers',
-        recordable: false,
-        unsupportedReason: 'mobile'
+        recordable: true
       }
     })
     await act(async () => {

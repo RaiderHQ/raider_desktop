@@ -1,0 +1,218 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import MobilePreparing from '@components/MobilePreparing'
+import useRecorderStore from '@foundation/Stores/recorderStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
+import {
+  elementAt,
+  type ChosenField,
+  type MobileAction,
+  type MobileHint,
+  type MobileScreen,
+  type Rect
+} from '@shared/types/mobileScreen'
+import TypingBar from './TypingBar'
+
+const buttonClass =
+  'text-xs px-2.5 py-1 rounded border border-neutral-bdr text-neutral-dk bg-white hover:bg-neutral-50 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed'
+
+// Less than this, in the window's pixels, is a click with an unsteady hand
+const DRAG_PX = 10
+// One turn of a wheel or trackpad is many events: one swipe once they stop
+const WHEEL_PAUSE_MS = 150
+const WHEEL_MIN_PX = 20
+
+const percent = (part: number, whole: number): string => `${(part / whole) * 100}%`
+
+const outlineStyle = (rect: Rect, screen: MobileScreen): React.CSSProperties => ({
+  left: percent(rect.x, screen.width),
+  top: percent(rect.y, screen.height),
+  width: percent(rect.width, screen.width),
+  height: percent(rect.height, screen.height)
+})
+
+interface Point {
+  x: number
+  y: number
+}
+
+interface PhoneRecorderProps {
+  /** Ends getting the phone ready */
+  onCancel: () => void
+}
+
+/**
+ * The phone's screen as a picture. What the user does on it is done on the phone; the picture
+ * then shows the result. While that takes, nothing can be done, so no tap lands on a screen the
+ * user hasn't seen.
+ */
+const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel }) => {
+  const { t } = useTranslation()
+  const screen = useMobileStore((s) => s.screen)
+  const [busy, setBusy] = useState(false)
+  const [hint, setHint] = useState<MobileHint | null>(null)
+  const [field, setField] = useState<ChosenField | null>(null)
+  const [pointer, setPointer] = useState<Point | null>(null)
+  const pressed = useRef<Point | null>(null)
+  const wheel = useRef<{ timer: number; at: Point; x: number; y: number } | null>(null)
+  const isRecording = useRecorderStore((s) => s.isRecording)
+  const assertPicking = useRecorderStore((s) => s.assertPicking)
+  // Picking a new element for a step that checks something looks for words too
+  const picksCheck = useRecorderStore((s) => {
+    const stepId = s.recordingTarget?.kind === 'pick' ? s.recordingTarget.stepId : null
+    const step = s.activeTest?.steps.find(({ id }) => id === stepId)
+    return step?.kind === 'assert' || step?.kind === 'wait'
+  })
+  const purpose = assertPicking || picksCheck ? 'check' : 'tap'
+
+  // A new screen has no chosen field, and what was said about the last one is over
+  useEffect(() => setField(null), [screen?.revision, purpose])
+  useEffect(
+    () => (): void => {
+      if (wheel.current) window.clearTimeout(wheel.current.timer)
+    },
+    []
+  )
+
+  if (!screen && isRecording) {
+    return (
+      <p role="alert" className="p-6 text-sm text-neutral-dark">
+        {t('phoneRecorder.ended')}
+      </p>
+    )
+  }
+  if (!screen) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center p-6 gap-3">
+        <MobilePreparing onCancel={onCancel} />
+        <p className="text-xs text-neutral-md">{t('mobileRun.firstTime')}</p>
+      </div>
+    )
+  }
+
+  const act = async (action: MobileAction): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    setHint(null)
+    try {
+      const result = await window.api.actOnPhone(screen.revision, action)
+      setHint(result.hint ?? null)
+      if (action.kind === 'tap') setField(result.field ?? null)
+    } catch (error) {
+      console.error('The phone did not take the action:', error)
+      setHint('failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Where the pointer is, in the screen's own units */
+  const pointOf = (e: { currentTarget: Element; clientX: number; clientY: number }): Point => {
+    const box = e.currentTarget.getBoundingClientRect()
+    return {
+      x: ((e.clientX - box.left) / box.width) * screen.width,
+      y: ((e.clientY - box.top) / box.height) * screen.height
+    }
+  }
+
+  const swipe = (from: Point, to: Point): void => {
+    // A swipe has no meaning while an element is being picked
+    if (purpose === 'check') return
+    void act({ kind: 'swipe', fromX: from.x, fromY: from.y, toX: to.x, toY: to.y })
+  }
+
+  const onPointerUp = (e: React.PointerEvent): void => {
+    const from = pressed.current
+    pressed.current = null
+    if (!from || e.button !== 0) return
+    const to = pointOf(e)
+    const scale = e.currentTarget.getBoundingClientRect().width / screen.width
+    const moved = Math.hypot(to.x - from.x, to.y - from.y) * scale
+    if (moved >= DRAG_PX) swipe(from, to)
+    else void act({ kind: 'tap', x: from.x, y: from.y })
+  }
+
+  const onWheel = (e: React.WheelEvent): void => {
+    if (busy) return
+    const { x, y, at, timer } = wheel.current ?? { x: 0, y: 0, at: pointOf(e), timer: 0 }
+    window.clearTimeout(timer)
+    const turned = { x: x + e.deltaX, y: y + e.deltaY }
+    wheel.current = {
+      ...turned,
+      at,
+      timer: window.setTimeout(() => {
+        wheel.current = null
+        if (Math.max(Math.abs(turned.x), Math.abs(turned.y)) < WHEEL_MIN_PX) return
+        // The page follows the finger, so down the page is a finger going up
+        swipe(at, { x: at.x - turned.x, y: at.y - turned.y })
+      }, WHEEL_PAUSE_MS)
+    }
+  }
+
+  const hovered =
+    pointer && !busy ? elementAt(screen.elements, pointer.x, pointer.y, purpose) : null
+
+  return (
+    <div data-testid="phone-recorder" className="h-full flex flex-col gap-2 p-3">
+      <div className="flex items-center gap-2 min-h-[1.75rem]">
+        {screen.os === 'android' && (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={busy || purpose === 'check'}
+            onClick={() => void act({ kind: 'back' })}
+          >
+            {t('phoneRecorder.back')}
+          </button>
+        )}
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={busy}
+          onClick={() => void act({ kind: 'refresh' })}
+        >
+          {t('phoneRecorder.refresh')}
+        </button>
+        <p role="status" className="flex-1 text-xs text-neutral-dk">
+          {busy ? t('phoneRecorder.busy') : t(`phoneRecorder.hint.${hint ?? 'none'}`)}
+        </p>
+      </div>
+      {field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />}
+      <div className="flex-1 min-h-0 flex justify-center">
+        <div
+          data-testid="phone-screen"
+          aria-busy={busy}
+          className={`relative h-full max-w-full select-none touch-none ${busy ? 'cursor-progress' : 'cursor-pointer'}`}
+          style={{ aspectRatio: `${screen.width} / ${screen.height}` }}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || busy) return
+            pressed.current = pointOf(e)
+            e.currentTarget.setPointerCapture?.(e.pointerId)
+          }}
+          onPointerMove={(e) => setPointer(pointOf(e))}
+          onPointerLeave={() => setPointer(null)}
+          onPointerCancel={() => (pressed.current = null)}
+          onPointerUp={onPointerUp}
+          onWheel={onWheel}
+        >
+          <img
+            src={screen.image}
+            alt={t('phoneRecorder.picture')}
+            draggable={false}
+            className={`w-full h-full border border-neutral-bdr rounded-lg ${busy ? 'opacity-60' : ''}`}
+          />
+          {hovered && (
+            <div
+              data-testid="phone-outline"
+              aria-hidden
+              className="absolute border-2 border-ruby rounded-sm pointer-events-none"
+              style={outlineStyle(hovered.rect, screen)}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default PhoneRecorder

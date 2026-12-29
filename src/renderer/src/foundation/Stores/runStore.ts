@@ -78,6 +78,7 @@ function refusal(result: { error: string; name?: string; message?: string }): {
   busy: boolean
 } {
   if (result.error === 'busy') return { text: i18n.t('run.busy'), busy: true }
+  if (result.error === 'recording') return { text: i18n.t('mobileRun.recording'), busy: true }
   if (result.error === 'runningWriteFailed')
     return { text: i18n.t('schedules.errors.runningWrite'), busy: false }
   if (result.error === 'scheduleBusy') {

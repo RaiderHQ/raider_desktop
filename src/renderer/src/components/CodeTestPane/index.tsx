@@ -15,6 +15,7 @@ import {
 } from '@components/TestPage/AssertPick'
 import RunPanel from '@components/RunPanel'
 import RecordingLayout from '@components/TestPage/RecordingLayout'
+import PhoneNotReady from '@components/PhoneRecorder/NotReady'
 import { removeStepWithUndo } from '@foundation/removeStepWithUndo'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import useProjectStore from '@foundation/Stores/projectStore'
@@ -24,6 +25,7 @@ import { buildAssertionStep, assertionModalType } from '@foundation/assertionSte
 import type { TestRow } from '@foundation/testKey'
 import type { CodeTestView } from '@shared/types/projectTest'
 import type { Step } from '@shared/types/step'
+import { useRecorderOpen } from '../../hooks/useRecorderOpen'
 import { useTestRecording } from '../../hooks/useTestRecording'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 
@@ -57,9 +59,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
   const showCode = useRecorderStore((s) => s.showCode)
   const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
   const recordingDisabled = useProjectStore((s) => s.layout?.recordable === false)
-  // A mobile project says why Record is off
-  const mobile = useProjectStore((s) => s.layout?.unsupportedReason === 'mobile')
-  const recordingDisabledReason = mobile ? t('recorder.unsupported.mobile') : undefined
+  const recorderOpen = useRecorderOpen(recording)
   const projectPath = useProjectStore((s) => s.projectPath)
   const { updateActiveTest, setShowCode } = useRecorderStore.getState()
   const file = row.file ?? ''
@@ -195,7 +195,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
     recording.isRecording || (!!activeTest && unsavedExample?.testId === activeTest.id)
   )
 
-  const browserOpen = (recording.recordingUrl && recording.preloadPath) || isReplaying
+  const browserOpen = recorderOpen || isReplaying
   // Code switches the recording's steps while one is shown, else the selected test's view
   const showingRecording = !!browserOpen || !!(recordedTest && unsavedExample)
   const codePressed = showingRecording ? showCode : exampleAsCode
@@ -241,14 +241,12 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
               <Tooltip
                 content={t('tooltips.testPage.record')}
                 shortcut="record"
-                disabledReason={recordingDisabledReason}
                 position="bottom"
               >
                 <button
                   onClick={() => setConfirmingRecord(true)}
                   // Not over steps that aren't saved yet: they'd be lost
                   disabled={!selected || busy || recordingDisabled || !!recordedTest}
-                  title={recordingDisabledReason}
                   className={`${toolbarButton} text-red-600 hover:bg-red-50`}
                 >
                   {t('testPage.record')}
@@ -292,6 +290,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
           </div>
 
           <AssertPickBanner />
+          <PhoneNotReady />
 
           {browserOpen ? (
             <RecordingLayout

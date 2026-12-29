@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import StyledPanel from '@components/StyledPanel'
 import { RECORDER_PARTITION } from '@shared/recorderSession'
 import RecordingGuide from '@components/RecordingGuide'
+import PhoneRecorder from '@components/PhoneRecorder'
+import useProjectStore from '@foundation/Stores/projectStore'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { hasSeenGuide } from '@foundation/recordingGuideSeen'
 import type { TestRecording } from '../../hooks/useTestRecording'
@@ -16,7 +18,7 @@ interface RecordingLayoutProps {
   focusBrowser?: boolean
 }
 
-/** While recording: the steps on the left, the embedded website being recorded on the right. */
+/** While recording: the steps on the left, the website or phone being recorded on the right. */
 const RecordingLayout: React.FC<RecordingLayoutProps> = ({
   steps,
   recording,
@@ -24,6 +26,7 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
   focusBrowser = false
 }) => {
   const { t } = useTranslation()
+  const mobile = useProjectStore((state) => state.layout?.automation === 'appium')
   const guideOpen = useRecorderStore((state) => state.guideOpen)
   const isPicking = useRecorderStore((state) => state.recordingTarget?.kind === 'pick')
   const isReplayingToBreakpoint = useRecorderStore((state) => state.isReplayingToBreakpoint)
@@ -43,15 +46,19 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
         </div>
       </div>
       <div className="w-[60%] border border-neutral-bdr rounded-lg overflow-hidden bg-white relative">
-        <RecordingBrowser
-          url={recording.recordingUrl}
-          preloadPath={recording.preloadPath}
-          focus={focusBrowser}
-        />
+        {mobile ? (
+          <PhoneRecorder onCancel={() => void recording.cancelReplay()} />
+        ) : (
+          <RecordingBrowser
+            url={recording.recordingUrl}
+            preloadPath={recording.preloadPath}
+            focus={focusBrowser}
+          />
+        )}
         {isReplaying && (
           <div className="absolute inset-0 bg-amber-50/60 flex flex-col items-center justify-center gap-3 z-10">
             <p className="text-sm font-medium text-amber-700">
-              {t('recorder.mainRecorderPanel.replaying')}
+              {t(mobile ? 'phoneRecorder.replaying' : 'recorder.mainRecorderPanel.replaying')}
             </p>
             <button
               onClick={() => void recording.cancelReplay()}

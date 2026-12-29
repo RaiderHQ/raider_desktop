@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { useRunStore } from '@foundation/Stores/runStore'
+import type { MobileScreen } from '@shared/types/mobileScreen'
 import type { AppiumSetupError, MobileCheck, MobileEvent, PrepareStep } from '@shared/types/mobile'
 
 interface MobileStore {
@@ -18,6 +19,10 @@ interface MobileStore {
   setUpAppium: (projectPath: string) => Promise<void>
   /** After a reload: takes up a setup that is still going on */
   resumeSetup: () => void
+  /** The phone's screen while recording */
+  screen: MobileScreen | null
+  /** What was missing when a recording was asked for */
+  recordingNotReady: MobileCheck[] | null
   ingest: (event: MobileEvent) => void
 }
 
@@ -58,6 +63,7 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
       // The panel of a run that didn't start shows the same list
       const { notReady } = useRunStore.getState()
       if (checks && notReady) useRunStore.setState({ notReady: { ...notReady, checks } })
+      if (checks && get().recordingNotReady) set({ recordingNotReady: checks })
     },
     isStale: (): boolean => asking === 0 && performance.now() - answeredAt > FRESH_MS,
     preparing: null,
@@ -77,6 +83,8 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
     resumeSetup: (): void => {
       if (!get().setup) set({ setup: { packages: 0 } })
     },
+    screen: null,
+    recordingNotReady: null,
     ingest: (event): void => {
       switch (event.type) {
         case 'prepare':
@@ -84,6 +92,9 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
           break
         case 'prepared':
           set({ preparing: null })
+          break
+        case 'screen':
+          set({ screen: event.screen })
           break
         case 'setup':
           if (get().setup) set({ setup: { packages: event.packages } })
@@ -98,7 +109,13 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
 
 useProjectStore.subscribe(
   (state) => state.projectPath,
-  () => useMobileStore.setState({ readiness: null, setupError: null })
+  () =>
+    useMobileStore.setState({
+      readiness: null,
+      setupError: null,
+      screen: null,
+      recordingNotReady: null
+    })
 )
 
 export const subscribeMobileEvents = (): (() => void) =>

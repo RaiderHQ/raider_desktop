@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react'
 import ReactDOM from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import DocsLink from '@components/DocsLink'
+import useProjectStore from '@foundation/Stores/projectStore'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { markGuideSeen } from '@foundation/recordingGuideSeen'
 import { platformFrom, shortcutLabel } from '@shared/shortcuts'
@@ -17,8 +18,8 @@ interface RecordingGuideProps {
  * call `showModal`. Main calls this once the 'recording-guide' menu command lands.
  */
 export function openRecordingGuide(showModal: () => void): void {
-  const { recordingUrl, setGuideOpen } = useRecorderStore.getState()
-  if (recordingUrl) setGuideOpen(true)
+  const { recordingUrl, isRecording, setGuideOpen } = useRecorderStore.getState()
+  if (recordingUrl || isRecording) setGuideOpen(true)
   else showModal()
 }
 
@@ -31,6 +32,7 @@ const Chip: React.FC<{ id: 'stop' | 'run' }> = ({ id }) => (
 const RecordingGuide: React.FC<RecordingGuideProps> = ({ variant, onClose }) => {
   const { t } = useTranslation()
   const setGuideOpen = useRecorderStore((state) => state.setGuideOpen)
+  const mobile = useProjectStore((state) => state.layout?.automation === 'appium')
 
   const close = (): void => {
     markGuideSeen()
@@ -68,8 +70,8 @@ const RecordingGuide: React.FC<RecordingGuideProps> = ({ variant, onClose }) => 
         {t('guide.title')}
       </h2>
       <ol className="list-decimal pl-5 space-y-1.5 text-sm text-neutral-dark">
-        <li>{t('guide.step1')}</li>
-        <li>{t('guide.step2')}</li>
+        <li>{t(mobile ? 'guide.phoneStep1' : 'guide.step1')}</li>
+        <li>{t(mobile ? 'guide.phoneStep2' : 'guide.step2')}</li>
         <li>
           {t('guide.step3Before')}
           <Chip id="stop" />

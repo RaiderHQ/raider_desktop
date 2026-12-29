@@ -10,10 +10,12 @@ import useProjectStore from '@foundation/Stores/projectStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import { useRunStore } from '@foundation/Stores/runStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import { toRouteParam } from '@foundation/testKey'
 import type { Test } from '@foundation/Types/test'
 import type { ElementTarget } from '@shared/types/step'
+import type { ProjectLayout } from '@shared/types/projectLayout'
 import type { PickResult } from '@shared/types/pick'
 
 vi.mock('react-i18next', () => ({
@@ -1132,5 +1134,50 @@ describe('useTestRecording', () => {
       })
       expect(api.saveRecording).toHaveBeenCalledTimes(1)
     })
+  })
+})
+
+describe('recording on a phone', () => {
+  const phoneSteps: Test['steps'] = [
+    { id: 'o', kind: 'openApp', os: 'ios' },
+    { id: 'b', kind: 'swipe', os: 'ios', direction: 'up' }
+  ]
+  beforeEach(() => {
+    useProjectStore.setState({
+      layout: { automation: 'appium', recordable: true } as ProjectLayout
+    })
+    useRecorderStore.setState({ activeTest: { ...test1, steps: phoneSteps } })
+    api.startRecordingMain.mockResolvedValue({ success: true, url: '', preloadPath: '', os: 'ios' })
+  })
+
+  it('has no address, and names the system of the steps that stay', async () => {
+    const rec = await mount()
+    await act(() => rec.start({ kind: 'test' }))
+    expect(api.loadUrlRequest).not.toHaveBeenCalled()
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith()
+    act(() => useRecorderStore.getState().setRecordingTarget(null))
+    await act(() => rec.recordFromHere(1, { kind: 'test' }))
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith('ios')
+    expect(api.replayInWebview).toHaveBeenCalledWith(phoneSteps)
+  })
+
+  it('shows what is missing on this computer', async () => {
+    const checks = [{ id: 'java', ok: false, detail: '', problem: 'missing' }]
+    api.startRecordingMain.mockResolvedValue({ success: false, url: '', preloadPath: '', checks })
+    const rec = await mount()
+    await act(() => rec.start({ kind: 'test' }))
+    expect(useMobileStore.getState().recordingNotReady).toEqual(checks)
+    expect(useRecorderStore.getState().recordingTarget).toBeNull()
+  })
+
+  it.each([
+    ['otherPlatform', 1],
+    ['cancelled', 0]
+  ])('%s: %i message', async (phoneError, messages) => {
+    api.startRecordingMain.mockResolvedValue({ success: false, url: '', preloadPath: '', phoneError })
+    const rec = await mount()
+    await act(() => rec.start({ kind: 'test' }))
+    expect(mockToast.error).toHaveBeenCalledTimes(messages)
+    expect(useRecorderStore.getState().recordingTarget).toBeNull()
   })
 })

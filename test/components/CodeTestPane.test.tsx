@@ -186,13 +186,13 @@ describe('CodeTestPane', () => {
     expect(record).not.toHaveAttribute('title')
   })
 
-  it('says why Record is off in a mobile project', async () => {
-    useProjectStore.setState({
-      layout: { ...unrecordableLayout, automation: 'appium', unsupportedReason: 'mobile' }
-    })
+  it('does not run again while a run is being started', async () => {
     renderPane()
-    const record = await screen.findByRole('button', { name: 'testPage.record' })
-    expect(record).toHaveAttribute('title', 'recorder.unsupported.mobile')
+    const run = await screen.findByRole('button', { name: 'testPage.run' })
+    act(() => useRunStore.setState({ isStarting: true }))
+    expect(run).toBeDisabled()
+    act(() => useRunStore.setState({ isStarting: false }))
+    expect(run).toBeEnabled()
   })
 
   it('lists the examples and selects the first one', async () => {
