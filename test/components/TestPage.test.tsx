@@ -962,12 +962,14 @@ describe('TestPage after a failed run', () => {
           })
         })
         const notReady = screen.getByTestId('mobile-not-ready')
+        expect(screen.queryByTestId('step-failed')).toBeNull()
         expect(order(notReady, screen.getByText('testPage.autosaved'))).toBe(true)
         expect(shown).toEqual(
           expect.arrayContaining([preparing.parentElement, notReady.parentElement])
         )
         act(() => useRunStore.getState().dismissNotReady())
         expect(screen.getByTestId('failed-step-panel')).toBeInTheDocument()
+        expect(screen.getByTestId('step-failed')).toBeInTheDocument()
       } finally {
         Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
       }

@@ -10,6 +10,7 @@ import { useTestClipboardStore } from '@foundation/Stores/testClipboardStore'
 import { dispatchMenuCommand } from '@foundation/menuCommands'
 import { onTestTrashed } from '@foundation/testFileActions'
 import type { TestRow } from '@foundation/testKey'
+import type { RunScope } from '@shared/types/runEvents'
 
 vi.mock('react-i18next', () => ({
   useTranslation: (): { t: (key: string) => string } => ({ t: (key: string): string => key })
@@ -167,6 +168,31 @@ describe('TestsList', () => {
     expect(slots[0]).toHaveTextContent('run.state.failed')
     expect(slots[1]).toHaveTextContent('run.state.started')
     expect(slots[2]).toBeEmptyDOMElement()
+  })
+
+  it('leaves out the status of a test that could not run since', () => {
+    const run = runWith([
+      runTest('a', 'spec/login_spec.rb', 'failed'),
+      runTest('c', 'spec/cart_spec.rb', 'failed')
+    ])
+    const origin = { route: '/overview/tests/x', label: 'x' }
+    const statusAfter = (scope: RunScope): (string | null)[] => {
+      act(() => useRunStore.setState({ run, notReady: { checks: [], scope, origin } }))
+      const shown = screen.getAllByTestId('row-status').map(({ textContent }) => textContent)
+      return shown.slice(0, 2)
+    }
+    const failed = 'run.state.failed'
+    setup()
+    try {
+      expect(statusAfter({ kind: 'files', files: ['spec/login_spec.rb'] })).toEqual(['', failed])
+      expect(statusAfter({ kind: 'locations', locations: ['spec/cart_spec.rb:3'] })).toEqual([
+        failed,
+        ''
+      ])
+      expect(statusAfter({ kind: 'all' })).toEqual(['', ''])
+    } finally {
+      act(() => useRunStore.setState({ notReady: null }))
+    }
   })
 
   it('shows no status from a run in another project', () => {

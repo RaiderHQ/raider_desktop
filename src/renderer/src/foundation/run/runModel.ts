@@ -199,6 +199,20 @@ export function progress(view: RunView): { done: number; total: number } {
   return { done, total: finished.counts.total }
 }
 
+/** Whether a run of `scope` has the file's tests in it, as far as that says */
+export function runsFile(scope: RunScope, file: string): boolean {
+  switch (scope.kind) {
+    case 'all':
+      return true
+    case 'files':
+      return scope.files.includes(file)
+    case 'locations':
+      return scope.locations.some((location) => location.replace(/:\d+$/, '') === file)
+    case 'tags':
+      return false
+  }
+}
+
 /** The state of a file's tests in the current run, or null when the run has none in it. */
 export function fileStatus(
   view: RunView | null,

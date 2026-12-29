@@ -252,6 +252,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
   // The step (1-based) a replay for Re-pick couldn't get past
   const [replayFailedStep, setReplayFailedStep] = useState<number | null>(null)
   const failedIndex = failedStep.status === 'mapped' ? failedStep.index : null
+  const outdatedFailure = runNotice || (mobile && newerRun)
   useEffect(() => {
     setEditingValue(false)
     setReplayFailedStep(null)
@@ -496,7 +497,7 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
       }
       readOnly={readOnly}
       markLatest={recording.isRecording}
-      failedIndex={failedIndex}
+      failedIndex={outdatedFailure ? null : failedIndex}
       belowStep={(index) =>
         editingValue && !picking && failedStep.status === 'mapped' && index === failedStep.index ? (
           <EditValueForm
@@ -517,7 +518,6 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
   ) : null
 
   const browserOpen = recorderOpen || isReplaying
-  const outdatedFailure = runNotice || (mobile && newerRun)
   const runPanel = (
     <RunPanel routeKey={location.pathname} onRunAgain={() => void recording.run()} />
   )

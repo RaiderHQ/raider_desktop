@@ -9,7 +9,7 @@ import useProjectStore from '@foundation/Stores/projectStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import { useRunStore } from '@foundation/Stores/runStore'
 import { useTickedTestsStore } from '@foundation/Stores/tickedTestsStore'
-import { fileStatus } from '@foundation/run/runModel'
+import { fileStatus, runsFile } from '@foundation/run/runModel'
 import { activeProjectPath } from '@foundation/activeProject'
 import { useTestClipboardStore } from '@foundation/Stores/testClipboardStore'
 import { onMenuCommand } from '@foundation/menuCommands'
@@ -61,6 +61,8 @@ const TestsList: React.FC<TestsListProps> = ({
   const projectPath = useProjectStore((s) => s.projectPath)
   // Only a run of this project says anything about its files
   const starting = useRunStore((s) => s.isStarting)
+  // A newer run of these tests couldn't start, so what the last one says is over
+  const notRun = useRunStore((s) => s.notReady?.scope)
   const run = useRunStore((s) => (s.run && s.run.projectPath === projectPath ? s.run : null))
   const clipboard = useTestClipboardStore((s) => s.item)
   // The whole list, not just the rows a tag filter shows: the selection may be filtered out
@@ -282,7 +284,7 @@ const TestsList: React.FC<TestsListProps> = ({
             const selected = key === selectedKey
             const editedInCode =
               row.ownership === 'code' || row.ownership === 'codeOwnedWasRecorded'
-            const status = row.file ? fileStatus(run, row.file) : null
+            const status = row.file && !(notRun && runsFile(notRun, row.file)) ? fileStatus(run, row.file) : null
             const isTicked = !!row.file && tickedSet.has(row.file)
             return (
               <li
