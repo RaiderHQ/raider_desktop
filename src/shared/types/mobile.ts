@@ -103,6 +103,8 @@ export type StartRecordingError =
   | 'running'
   /** The test's steps were recorded on the other system, or on a website */
   | 'otherPlatform'
+  /** A project for both systems whose settings don't say which one to test on */
+  | 'noPlatform'
   /** BrowserStack, or settings that name no phone */
   | 'noPhone'
   /** Appium couldn't open the app on the phone */

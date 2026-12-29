@@ -288,13 +288,9 @@ describe('against a phone that answers as told', () => {
 
   it('asks the phone a few times only, however many elements fill one box', async () => {
     const many = Array.from({ length: 4000 }, (_, i) => view(`resource-id="r${i}" text="t${i}"`))
-    const { locator, asked } = await locateIn(
-      screenOf(...many),
-      ({ parent }) => parent === null,
-      {
-        findAll: async ({ using }) => (using === 'xpath' ? ['e'] : [])
-      }
-    )
+    const { locator, asked } = await locateIn(screenOf(...many), ({ parent }) => parent === null, {
+      findAll: async ({ using }) => (using === 'xpath' ? ['e'] : [])
+    })
     expect(asked.length).toBeLessThanOrEqual(13)
     expect(locator).toMatchObject({ by: 'xpath' })
   })

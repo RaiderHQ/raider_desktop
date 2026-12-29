@@ -4,7 +4,12 @@ import { setTimeout as sleep } from 'timers/promises'
 import type { MobileOs } from '@shared/types/mobile'
 import type { MobileDirection, Rect } from '../../../../shared/types/mobileScreen'
 import type { ElementTarget } from '../../../../shared/types/step'
-import { mobileQuery, scrollQuery, type MobileQuery } from '../../../../shared/mobileLocators'
+import {
+  containerQuery,
+  mobileQuery,
+  scrollQuery,
+  type MobileQuery
+} from '../../../../shared/mobileLocators'
 import type { LivePhone } from './locate'
 import { readTree, type ScreenTree } from './tree'
 import { call, WebDriverError, type CallOptions } from './webdriver'
@@ -32,7 +37,8 @@ const queryOf = (target: ElementTarget): MobileQuery => {
 export class Phone implements LivePhone {
   private constructor(
     readonly os: MobileOs,
-    private readonly id: string
+    private readonly id: string,
+    private readonly signal?: AbortSignal
   ) {}
 
   static async open(os: MobileOs, capabilities: Record<string, unknown>): Promise<Phone> {
@@ -43,13 +49,19 @@ export class Phone implements LivePhone {
     return new Phone(os, sessionId)
   }
 
+  /** The same phone, whose commands are given up as soon as `signal` says so */
+  until(signal: AbortSignal): Phone {
+    return new Phone(this.os, this.id, signal)
+  }
+
   private send(
     method: 'GET' | 'POST' | 'DELETE',
     path: string,
     body?: object,
     options?: CallOptions
   ): Promise<unknown> {
-    return call(method, `/session/${encodeURIComponent(this.id)}${path}`, body, options)
+    const session = `/session/${encodeURIComponent(this.id)}`
+    return call(method, session + path, body, { signal: this.signal, ...options })
   }
 
   private element(id: string, path: string): string {
@@ -79,10 +91,14 @@ export class Phone implements LivePhone {
     return readTree(last, this.os)
   }
 
-  async picture(): Promise<string> {
+  async picture(): Promise<{ image: string; width: number; height: number }> {
     const png = String(await this.send('GET', '/screenshot')).replace(/\s/g, '')
     if (!/^[A-Za-z0-9+/]+=*$/.test(png)) throw new WebDriverError('unknown error', 'No picture')
-    return `data:image/png;base64,${png}`
+    // A PNG starts with its size
+    const start = Buffer.from(png.slice(0, 32), 'base64')
+    if (start.length < 24) throw new WebDriverError('unknown error', 'No picture')
+    const [width, height] = [start.readUInt32BE(16), start.readUInt32BE(20)]
+    return { image: `data:image/png;base64,${png}`, width, height }
   }
 
   async findAll({ using, value }: MobileQuery): Promise<string[]> {
@@ -137,14 +153,21 @@ export class Phone implements LivePhone {
     }
   }
 
-  async scrollTo(target: ElementTarget): Promise<void> {
+  async scrollTo(target: ElementTarget, container?: ElementTarget): Promise<void> {
     if (this.os === 'ios') {
       await this.run('mobile: scrollToElement', { elementId: await this.find(target) })
       return
     }
     const query = scrollQuery(target)
     if (!query) throw new WebDriverError('invalid selector', 'Cannot scroll to this')
-    await this.run('mobile: scroll', { strategy: query.using, selector: query.value })
+    const list = container && containerQuery(container)
+    const [found] = list ? await this.findAll(list) : []
+    if (container && !found) throw new WebDriverError('no such element', 'No list to scroll')
+    await this.run('mobile: scroll', {
+      ...(found && { elementId: found }),
+      strategy: query.using,
+      selector: query.value
+    })
   }
 
   async back(): Promise<void> {

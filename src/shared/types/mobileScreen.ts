@@ -1,4 +1,5 @@
-import type { MobileCheck, MobileOs, StartRecordingError } from './mobile'
+import type { MobileCheck, MobileEvent, MobileOs, StartRecordingError } from './mobile'
+import type { Step } from './step'
 
 /** In the tree's own units: points on iOS, pixels on Android */
 export interface Rect {
@@ -59,9 +60,16 @@ export type MobileHint =
   | 'keyboard'
   | 'noText'
   | 'notScrollable'
+  /** Only the picture could be read, not what is on it */
+  | 'unreadable'
   | 'failed'
   /** The session is over: the app or the phone was closed */
   | 'ended'
+
+/** What an action recorded, in order. Each is also pushed, which can arrive later than an answer. */
+export type PhoneRecorded =
+  | { type: 'step'; step: Step }
+  | Extract<MobileEvent, { type: 'scrolledTo' }>
 
 /** The new screen comes as a 'mobile-event', which can arrive after this answer */
 export interface MobileActionResult {

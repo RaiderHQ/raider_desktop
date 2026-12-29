@@ -71,7 +71,8 @@ export type Step =
   | { id: string; kind: 'openApp'; os: MobileOs }
   /** `element` is what is swiped; without one the whole screen (iOS only) */
   | { id: string; kind: 'swipe'; os: MobileOs; direction: MobileDirection; element?: ElementTarget }
-  | { id: string; kind: 'scrollTo'; element: ElementTarget }
+  /** `container` is the list that is scrolled on Android; without one the first on the screen */
+  | { id: string; kind: 'scrollTo'; element: ElementTarget; container?: ElementTarget }
   | { id: string; kind: 'back' }
 
 const STRATEGIES = ['id', 'css', 'xpath']
@@ -219,7 +220,13 @@ export function isStep(value: unknown): value is Step {
         (value.element === undefined ? value.os === 'ios' : value.element.os === value.os)
       )
     case 'scrollTo':
-      return isElementTarget(value.element) && value.element.os !== undefined
+      return (
+        isElementTarget(value.element) &&
+        value.element.os !== undefined &&
+        isOptionalElement(value.container) &&
+        (value.container === undefined ||
+          (value.container.os === 'android' && value.element.os === 'android'))
+      )
     case 'back':
       return true
     default:
@@ -245,9 +252,12 @@ export function stepOs(step: Step): MobileOs | null | undefined {
   }
 }
 
-/** The system a test's steps were recorded on; null for a website's test, or one without steps */
-export const testOs = (steps: Step[]): MobileOs | null =>
-  steps.map(stepOs).find((os) => os !== undefined) ?? null
+/**
+ * The system a test's steps were recorded on: null for a website, undefined when no step says
+ * (custom code only, or none at all).
+ */
+export const testOs = (steps: Step[]): MobileOs | null | undefined =>
+  steps.map(stepOs).find((os) => os !== undefined)
 
 /** Whether a project of this kind can run the steps: an app on a phone, or a website */
 export const stepsFitProject = (steps: Step[], automation: 'selenium' | 'appium'): boolean =>

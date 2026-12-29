@@ -33,7 +33,7 @@ const doubleQuoted = (text: string): string =>
 const needsXPath = (os: MobileOs, text: string): boolean =>
   CONTROL.test(text) || (os === 'android' && text.includes('\\'))
 
-const uiSelector = (method: 'text' | 'resourceId', text: string): MobileQuery => ({
+const uiSelector = (method: 'text' | 'resourceId' | 'description', text: string): MobileQuery => ({
   using: '-android uiautomator',
   value: `new UiSelector().${method}(${doubleQuoted(text)})`
 })
@@ -96,4 +96,14 @@ export function scrollQuery(target: ElementTarget): MobileQuery | null {
   return query?.using === 'accessibility id' || query?.using === '-android uiautomator'
     ? query
     : null
+}
+
+/**
+ * The query that finds the list to scroll on Android: its scroll command only takes one that a
+ * UiSelector found. Null when the list can't be asked for that way.
+ */
+export function containerQuery(target: ElementTarget): MobileQuery | null {
+  const query = scrollQuery(target)
+  if (query?.using !== 'accessibility id') return query
+  return needsXPath('android', query.value) ? null : uiSelector('description', query.value)
 }

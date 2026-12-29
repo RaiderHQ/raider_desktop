@@ -8,16 +8,18 @@ import type { MobileCheck, MobileEvent, MobileOs, StartRecordingError } from '@s
 import type {
   MobileAction,
   MobileActionResult,
-  MobileHint
+  MobileHint,
+  PhoneRecorded
 } from '../../../../shared/types/mobileScreen'
 import { elementAt } from '../../../../shared/types/mobileScreen'
-import { scrollQuery } from '../../../../shared/mobileLocators'
+import { containerQuery, scrollQuery } from '../../../../shared/mobileLocators'
 import type { AssertionMessage } from '../../../../shared/types/pendingAssertion'
 import type { PickResult } from '../../../../shared/types/pick'
 import { isStep, type ElementTarget, type Step } from '../../../../shared/types/step'
 import { safeWarn } from '../../../utils/safeLog'
 import { appState } from '../../appState'
 import { isRunActive } from '../../run/runner'
+import { ownsAppium } from '../appiumServer'
 import {
   activeDevice,
   capabilitiesPath,
@@ -37,6 +39,13 @@ import { WebDriverError } from './webdriver'
 /** What the next click is for, when it isn't a tap: an element for a step, or one to check */
 export type PhonePick = 'repick' | 'repickCheck' | 'assert'
 
+interface Swiped {
+  id: string
+  list: ElementTarget | null
+  /** Android's scroll command takes this list when it isn't told which */
+  isFirstList: boolean
+}
+
 interface Recording {
   phone: Phone
   tree: ScreenTree
@@ -45,9 +54,13 @@ interface Recording {
   busy: boolean
   field: { target: ElementTarget; secret: boolean } | null
   pick: PhonePick | null
+  /** False when only the picture could be read: the tree is empty then */
+  readable: boolean
   /** The swipes since the last other step, and the screen before them */
-  swipes: string[]
+  swipes: Swiped[]
   beforeSwipes: ScreenTree | null
+  /** What the running action has recorded, or the last one did */
+  action: { said: PhoneRecorded[]; recorded: Promise<void>; end: () => void } | null
   replay: AbortController | null
 }
 
@@ -59,6 +72,8 @@ export type StartResult =
 const MAX_TEXT = 10_000
 // Quitting doesn't wait longer than this for the session's end
 const QUIT_MS = 5000
+// Nor than this for an app that is just being opened by an Appium that isn't this app's own
+const QUIT_OPENING_MS = 40_000
 
 let current: Recording | null = null
 /** Changes with each start and stop: a start that finds another one was given up */
@@ -66,13 +81,22 @@ let generation = 0
 let starting = false
 /** The last session's end. A phone has one at a time, so the next one waits for it. */
 let closing: Promise<void> = Promise.resolve()
+/** A session that Appium is making, until it is there and, when nobody wants it, ended again */
+let opening: Promise<void> | null = null
 
 const send = (channel: string, ...args: unknown[]): void => {
   const win = appState.mainWindow
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
 }
 const sendEvent = (event: MobileEvent): void => send('mobile-event', event)
-const sendStep = (step: Step): void => send('new-recorded-step', step)
+
+/** Says what was recorded. The step itself comes last, after what it changes. */
+function say(recording: Recording, event: PhoneRecorded): void {
+  recording.action?.said.push(event)
+  if (event.type === 'scrolledTo') return sendEvent(event)
+  send('new-recorded-step', event.step)
+  recording.action?.end()
+}
 
 function closePhone(phone: Phone, timeoutMs?: number): Promise<void> {
   const ended = phone.close(timeoutMs).catch((error) => {
@@ -88,10 +112,16 @@ const messageOf = (error: unknown): string =>
 
 async function readScreen(recording: Recording): Promise<void> {
   const { phone } = recording
-  const tree = await phone.settledTree()
-  const image = await phone.picture()
+  const read = await phone.settledTree().catch((error) => {
+    if (isOver(error)) throw error
+    safeWarn("Reading the phone's screen failed:", messageOf(error))
+    return null
+  })
+  const { image, width, height } = await phone.picture()
   if (current !== recording) return
+  const tree = read ?? { os: phone.os, width, height, nodes: [] }
   recording.tree = tree
+  recording.readable = read !== null
   recording.revision++
   recording.field = null
   sendEvent({
@@ -112,14 +142,17 @@ async function readScreen(recording: Recording): Promise<void> {
   })
 }
 
-/** What the project's next run would use, as capabilities; null when it names no phone here */
+/** What the project's next run would use, as capabilities */
 async function sessionFor(
   project: string
-): Promise<{ os: MobileOs; capabilities: Record<string, unknown> } | null> {
-  if (process.env.TEST_ENV === 'browserstack') return null
+): Promise<
+  { os: MobileOs; capabilities: Record<string, unknown> } | { error: 'noPhone' | 'noPlatform' }
+> {
+  if (process.env.TEST_ENV === 'browserstack') return { error: 'noPhone' }
   const settings = await readDeviceSettings(project)
-  const device = settings && activeDevice(settings)
-  if (!device) return null
+  if (!settings) return { error: 'noPhone' }
+  const device = activeDevice(settings)
+  if (!device) return { error: 'noPlatform' }
   const text = (await readSettingsFile(capabilitiesPath(project))) ?? ''
   const block = settings.platform === 'cross_platform' ? device.os : 'top'
   const passed = passedOptions(text, block)
@@ -127,6 +160,33 @@ async function sessionFor(
     os: device.os,
     capabilities: recordingCapabilities({ ...device, passed }, project, homedir())
   }
+}
+
+/**
+ * Asks Appium for a session, after the last one ended. Null when it was given up meanwhile:
+ * Appium goes on opening it, so it is ended as soon as it is there, and the next one waits.
+ */
+async function openPhone(
+  { os, capabilities }: { os: MobileOs; capabilities: Record<string, unknown> },
+  givenUp: () => boolean
+): Promise<Phone | null> {
+  await closing
+  if (givenUp()) return null
+  const opened = Phone.open(os, capabilities).then(async (phone) => {
+    if (!givenUp()) return phone
+    await closePhone(phone)
+    return null
+  })
+  const over = opened.then(
+    () => undefined,
+    () => undefined
+  )
+  opening = over
+  closing = over
+  void over.then(() => {
+    if (opening === over) opening = null
+  })
+  return opened
 }
 
 /**
@@ -139,6 +199,8 @@ export async function startPhoneRecording(
 ): Promise<StartResult> {
   if (isRunActive()) return { success: false, error: 'running' }
   await stopPhoneRecording()
+  // A run may have started while the last session ended
+  if (isRunActive()) return { success: false, error: 'running' }
   const own = ++generation
   starting = true
   const givenUp = (): boolean => own !== generation
@@ -149,7 +211,7 @@ export async function startPhoneRecording(
   }
   try {
     const session = await sessionFor(project)
-    if (!session) return failed('noPhone')
+    if ('error' in session) return failed(session.error)
     if (testOs !== undefined && testOs !== session.os) return failed('otherPlatform')
     if (givenUp()) return failed('cancelled')
     const ready: PrepareResult = await ensureReady(project)
@@ -161,14 +223,8 @@ export async function startPhoneRecording(
         : { success: false, error: ready.error }
     }
     sendEvent({ type: 'prepare', step: 'openingApp', device: '' })
-    await closing
-    if (givenUp()) return failed('cancelled')
-    const phone = await Phone.open(session.os, session.capabilities)
-    // Appium goes on opening a session that nobody waits for any more, so it is ended here
-    if (givenUp()) {
-      await closePhone(phone)
-      return failed('cancelled')
-    }
+    const phone = await openPhone(session, givenUp)
+    if (!phone) return failed('cancelled')
     const recording: Recording = {
       phone,
       tree: { os: session.os, width: 0, height: 0, nodes: [] },
@@ -176,8 +232,10 @@ export async function startPhoneRecording(
       busy: false,
       field: null,
       pick: null,
+      readable: true,
       swipes: [],
       beforeSwipes: null,
+      action: null,
       replay: null
     }
     current = recording
@@ -190,15 +248,21 @@ export async function startPhoneRecording(
     await stopPhoneRecording()
     return failed('sessionFailed')
   } finally {
-    if (!givenUp()) starting = false
-    sendEvent({ type: 'prepared' })
+    if (!givenUp()) {
+      starting = false
+      sendEvent({ type: 'prepared' })
+    }
   }
 }
 
 /** Ends the recording, or the start of one. Resolves once the phone is free again. */
 export async function stopPhoneRecording(timeoutMs?: number): Promise<void> {
   const recording = current
-  if (starting) cancelPrepare()
+  if (starting) {
+    cancelPrepare()
+    // The start itself says nothing any more: another one may be going on by then
+    sendEvent({ type: 'prepared' })
+  }
   starting = false
   generation++
   current = null
@@ -212,9 +276,17 @@ export async function stopPhoneRecording(timeoutMs?: number): Promise<void> {
 
 /** For quitting: true when something still has to be ended, which `done` then tells */
 export function stopPhoneOnQuit(done: () => void): boolean {
-  if (!current) return false
-  const wait = new Promise<void>((resolve) => setTimeout(resolve, QUIT_MS))
-  void Promise.race([stopPhoneRecording(QUIT_MS), wait]).finally(done)
+  // Its own Appium ends every session when it stops, right after this
+  const pending = ownsAppium() ? null : opening
+  if (!current && !pending) return false
+  const wait = new Promise<void>((resolve) =>
+    setTimeout(resolve, pending ? QUIT_OPENING_MS : QUIT_MS)
+  )
+  const ended = Promise.all([stopPhoneRecording(QUIT_MS), pending])
+  void Promise.race([ended, wait]).finally(() => {
+    opening = null
+    done()
+  })
   return true
 }
 
@@ -259,6 +331,30 @@ export function setPhonePick(pick: PhonePick | null): boolean {
 }
 
 /**
+ * How a test scrolls to the element that these swipes brought into view; null when only the
+ * same swipes get there.
+ */
+function scrollStep(
+  target: ElementTarget,
+  swipes: Swiped[],
+  before: ScreenTree
+): Extract<Step, { kind: 'scrollTo' }> | null {
+  // Its place says nothing about where it was before
+  if (!target.locator || target.locator.by === 'xpath') return null
+  const found = findInTree(before, target.locator)
+  if (found.some(({ visible }) => visible)) return null
+  const step = { id: randomUUID(), kind: 'scrollTo', element: target } as const
+  // iOS scrolls to an element it can find already, and many lists make their rows only when needed
+  if (target.os === 'ios') return found.length > 0 ? step : null
+  // Android looks for it while it scrolls, in one list
+  if (!scrollQuery(target)) return null
+  const [{ list, isFirstList }] = swipes
+  if (!list || swipes.some((swipe) => swipe.list?.value !== list.value)) return null
+  if (containerQuery(list)) return { ...step, container: list }
+  return isFirstList ? step : null
+}
+
+/**
  * Swipes that only brought an element into view become one step to it: how far a swipe goes
  * depends on the phone's size.
  */
@@ -266,13 +362,9 @@ function foldSwipes(recording: Recording, target: ElementTarget): void {
   const { swipes, beforeSwipes } = recording
   recording.swipes = []
   recording.beforeSwipes = null
-  if (swipes.length === 0 || !beforeSwipes || !target.locator) return
-  // Its place says nothing about where it was before
-  if (target.locator.by === 'xpath') return
-  if (target.os === 'android' && !scrollQuery(target)) return
-  if (findInTree(beforeSwipes, target.locator).some(({ visible }) => visible)) return
-  const step: Step = { id: randomUUID(), kind: 'scrollTo', element: target }
-  sendEvent({ type: 'scrolledTo', swipes, step })
+  if (swipes.length === 0 || !beforeSwipes) return
+  const step = scrollStep(target, swipes, beforeSwipes)
+  if (step) say(recording, { type: 'scrolledTo', swipes: swipes.map(({ id }) => id), step })
 }
 
 function record(recording: Recording, step: Step): void {
@@ -282,8 +374,26 @@ function record(recording: Recording, step: Step): void {
     recording.swipes = []
     recording.beforeSwipes = null
   }
-  sendStep(step)
+  say(recording, { type: 'step', step })
 }
+
+// The key that sends what was typed, by the words iOS has for it. The others only help typing
+const SUBMIT_KEYS = [
+  'return',
+  'go',
+  'google',
+  'join',
+  'next',
+  'route',
+  'search',
+  'send',
+  'yahoo',
+  'done',
+  'emergency call',
+  'continue'
+]
+const isTypingKey = ({ key, tag, accessibilityId }: TreeNode): boolean =>
+  key && !(tag.endsWith('Button') && SUBMIT_KEYS.includes(accessibilityId.trim().toLowerCase()))
 
 const isInWebView = (node: TreeNode): boolean =>
   node.webView || [...ancestors(node)].some(({ webView }) => webView)
@@ -295,7 +405,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   if (!node) return { hint: purpose === 'check' ? 'noText' : 'nothingHere' }
   if (isInWebView(node)) return { hint: 'webView' }
   // Keys come and go with the phone's keyboard, and would be the letters of a password
-  if (node.key && node.accessibilityId !== 'Return') return { hint: 'keyboard' }
+  if (isTypingKey(node)) return { hint: 'keyboard' }
   const located = await locate(tree, node, phone)
   if (!located) {
     await readScreen(recording)
@@ -305,6 +415,8 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const { field, secret } = node
   if (pick === 'assert') {
     const text = secret ? '' : await phone.text(element)
+    // Stopped, or no longer picking: a menu would come from nowhere
+    if (current !== recording || recording.pick !== pick) return {}
     endPick(recording, { cancelled: true, reason: 'asserted' })
     showCheckMenu({ target, text, field, secret }, (message: AssertionMessage) => {
       if (current !== recording) return
@@ -360,8 +472,12 @@ async function swipe(
   }
   if (vertical) {
     recording.beforeSwipes ??= tree
-    recording.swipes.push(step.id)
-    sendStep(step)
+    recording.swipes.push({
+      id: step.id,
+      list: located?.target ?? null,
+      isFirstList: under === tree.nodes.find(({ scrollable }) => scrollable)
+    })
+    say(recording, { type: 'step', step })
   } else {
     record(recording, step)
   }
@@ -418,9 +534,27 @@ function perform(recording: Recording, action: MobileAction): Promise<MobileActi
   }
 }
 
-/** The session is gone, with the app or the phone; anything else may work the next time */
+/** The session is gone, or Appium is; anything else may work the next time */
 const isOver = (error: unknown): boolean =>
-  !(error instanceof WebDriverError) || error.code === 'invalid session id'
+  error instanceof WebDriverError
+    ? error.code === 'invalid session id'
+    : typeof (error as NodeJS.ErrnoException)?.syscall === 'string' ||
+      (error as NodeJS.ErrnoException)?.code === 'ECONNRESET'
+
+/** What stands in the way of an action when the screen couldn't be read */
+const hintFor = (recording: Recording, hint?: MobileHint): MobileHint | undefined =>
+  recording.readable ? hint : 'unreadable'
+
+/**
+ * 'finish-phone-action': what the running action records, or the last one did. Stopping asks
+ * this first, so the step the phone is just doing isn't lost.
+ */
+export async function finishPhoneAction(): Promise<PhoneRecorded[]> {
+  const action = current?.action
+  if (!action) return []
+  await action.recorded
+  return action.said
+}
 
 /** 'mobile-recording-action': does it on the phone, says the step, and shows the new screen */
 export async function actOnPhone(
@@ -433,17 +567,25 @@ export async function actOnPhone(
   if (!action || recording.busy) return {}
   if (action.kind !== 'refresh' && revision !== recording.revision) return { hint: 'changed' }
   recording.busy = true
+  let end = (): void => {}
+  const recorded = new Promise<void>((resolve) => (end = resolve))
+  recording.action = { said: [], recorded, end }
   try {
-    const result = await perform(recording, action)
-    return { ...result, revision: recording.revision }
+    const { hint, ...result } = await perform(recording, action)
+    const said = hintFor(recording, hint)
+    return { ...result, ...(said && { hint: said }), revision: recording.revision }
   } catch (error) {
     if (current !== recording) return {}
     safeWarn('An action on the phone failed:', action.kind, messageOf(error))
     const hint: MobileHint = isOver(error) ? 'ended' : 'failed'
     if (hint === 'ended') await stopPhoneRecording()
     else await readScreen(recording).catch(() => undefined)
-    return { hint, revision: recording.revision }
+    return {
+      hint: hint === 'ended' ? hint : hintFor(recording, hint),
+      revision: recording.revision
+    }
   } finally {
+    end()
     recording.busy = false
   }
 }
@@ -455,14 +597,16 @@ export async function replayStepsOnPhone(steps: unknown): Promise<ReplayResult> 
   if (!Array.isArray(steps) || !steps.every(isStep)) return { success: false, error: 'No steps' }
   recording.busy = true
   recording.replay = new AbortController()
+  const { signal } = recording.replay
   try {
-    const result = await replayOnPhone(recording.phone, steps, {
+    const result = await replayOnPhone(recording.phone.until(signal), steps, {
       timeoutMs: appState.recorderSettings.explicitWait * 1000,
-      signal: recording.replay.signal,
+      signal,
       onProgress: (done, skipped) =>
         send('replay-progress', { current: done, total: steps.length, skipped })
     })
-    if (current === recording) await readScreen(recording)
+    // Cancelling ends the recording: nobody waits for another picture
+    if (current === recording && !result.cancelled) await readScreen(recording)
     return result
   } catch (error) {
     safeWarn('Running the steps on the phone failed:', messageOf(error))

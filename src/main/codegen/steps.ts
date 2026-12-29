@@ -1,5 +1,5 @@
 import type { ElementTarget, Locator, Step } from '../../shared/types/step'
-import { mobileQuery, QUERY_KEYS, scrollQuery } from '../../shared/mobileLocators'
+import { containerQuery, mobileQuery, QUERY_KEYS, scrollQuery } from '../../shared/mobileLocators'
 import { rubyString } from './ruby'
 import { isValidSecretName } from '../../shared/secretSteps'
 import { englishText } from '../../shared/describeStepEnglish'
@@ -138,12 +138,20 @@ function secretVariable(step: Extract<Step, { kind: 'type' }>): string {
 }
 
 /** The command that brings an element of a phone's screen into view, wherever it is */
-function scrollTo(el: ElementTarget, driver: string, find: string): string {
+function scrollTo(
+  { element: el, container }: Extract<Step, { kind: 'scrollTo' }>,
+  driver: string,
+  find: string
+): string {
   if (el.os === 'ios') {
     return `${driver}.execute_script('mobile: scrollToElement', { elementId: ${find}.id })`
   }
   const { using, value } = need(scrollQuery(el) ?? undefined, 'an id or words', 'scrollTo')
-  return `${driver}.execute_script('mobile: scroll', { strategy: ${rubyString(using)}, selector: ${rubyString(value)} })`
+  const list = container && need(containerQuery(container) ?? undefined, 'an id or words', 'scrollTo')
+  const inside = list
+    ? `elementId: ${driver}.find_element(${QUERY_KEYS[list.using]}: ${rubyString(list.value)}).id, `
+    : ''
+  return `${driver}.execute_script('mobile: scroll', { ${inside}strategy: ${rubyString(using)}, selector: ${rubyString(value)} })`
 }
 
 const WAIT_MATCHERS = { visible: 'be_visible', hidden: 'be_hidden', enabled: 'be_enabled' }
@@ -187,7 +195,7 @@ export function renderStep(step: Step, opts: RenderOptions = {}): string {
         ? `swipe('${step.direction}', ${find(step.element)})`
         : `swipe('${step.direction}')`
     case 'scrollTo':
-      return scrollTo(step.element, driver, find(step.element))
+      return scrollTo(step, driver, find(step.element))
     case 'back':
       return `${driver}.back`
   }

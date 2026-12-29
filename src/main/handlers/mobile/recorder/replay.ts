@@ -108,7 +108,7 @@ export async function replayOnPhone(
         await phone.swipe(step.direction, step.element ? await ready(step.element) : null)
         return true
       case 'scrollTo':
-        await phone.scrollTo(step.element)
+        await phone.scrollTo(step.element, step.container)
         return true
       case 'back':
         await phone.back()

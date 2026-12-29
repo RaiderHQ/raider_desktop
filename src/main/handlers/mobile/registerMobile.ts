@@ -9,7 +9,12 @@ import { chooseAppFileHandler } from './chooseAppFile'
 import { getDeviceSettingsHandler, saveDeviceSettingsHandler } from './deviceSettingsIpc'
 import { listMobileDevicesHandler } from './devices'
 import { cancelPrepare } from './ensureReady'
-import { actOnPhone, stopPhoneOnQuit, stopPhoneRecording } from './recorder/recorder'
+import {
+  actOnPhone,
+  finishPhoneAction,
+  stopPhoneOnQuit,
+  stopPhoneRecording
+} from './recorder/recorder'
 import { cancelSetup, killSetupOnQuit } from './setupAppium'
 import { appiumSetupHandler, setUpAppiumHandler } from './setupIpc'
 
@@ -28,6 +33,7 @@ export function registerMobile(ipcMain: IpcMain): void {
   handle('cancel-appium-setup', () => cancelSetup())
   handle('cancel-mobile-prepare', () => cancelPrepare())
   handle('mobile-recording-action', (revision, action) => actOnPhone(revision, action))
+  handle('finish-phone-action', () => finishPhoneAction())
 
   // Getting a phone ready, and recording on it, is for the project that asked
   onActiveProjectChange(() => {

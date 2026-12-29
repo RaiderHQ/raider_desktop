@@ -30,10 +30,23 @@ describe('parseXml', () => {
     ['nothing', ''],
     ['no quotes', '<a b=1/>'],
     ['cut off in a value', '<a b="1'],
-    ['too deep', '<a>'.repeat(500)],
     ['too many', `<a>${'<b/>'.repeat(20_001)}</a>`]
   ])('refuses text that is %s', (_why, xml) => {
     expect(() => parseXml(xml)).toThrow(XmlError)
+  })
+
+  const nested = (depth: number): string => '<a>'.repeat(depth) + '</a>'.repeat(depth)
+  const wide = (count: number): string =>
+    `<a ${Array.from({ length: count }, (_, i) => `b${i}="1"`).join(' ')}/>`
+
+  it('reads no deeper, wider or longer than a screen can be', () => {
+    expect(() => parseXml(nested(400))).not.toThrow()
+    expect(() => parseXml(nested(401))).toThrow('too deep')
+    expect(() => parseXml(wide(100))).not.toThrow()
+    expect(() => parseXml(wide(101))).toThrow('too many attributes')
+    expect(() => parseXml(`<a>${'<b/>'.repeat(19_999)}</a>`)).not.toThrow()
+    expect(() => parseXml(`<a>${'<b/>'.repeat(20_000)}</a>`)).toThrow('too many elements')
+    expect(() => parseXml(`<a>${' '.repeat(20 * 1024 * 1024)}</a>`)).toThrow('too long')
   })
 
   it('takes no longer for text made to be slow', () => {

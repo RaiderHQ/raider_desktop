@@ -20,7 +20,9 @@ const PASSED: Record<string, 'boolean' | 'string'> = {
   udid: 'string',
   bundleId: 'string',
   appPackage: 'string',
-  appActivity: 'string'
+  appActivity: 'string',
+  appWaitPackage: 'string',
+  appWaitActivity: 'string'
 }
 const PLAIN = /^[\w.:/$-]{1,200}$/
 

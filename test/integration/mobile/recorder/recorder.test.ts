@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MobileEvent } from '@shared/types/mobile'
 import type { MobileAction, MobileActionResult, MobileScreen } from '@shared/types/mobileScreen'
 import type { Step } from '@shared/types/step'
-import { DEMO, fixture, startFakeAppium, type FakeAppium } from '../../../helpers/fakeAppium'
+import {
+  DEMO,
+  fixture,
+  NotFound,
+  startFakeAppium,
+  type FakeAppium
+} from '../../../helpers/fakeAppium'
 
 interface MenuItem {
   label: string
@@ -19,6 +25,8 @@ const mocks = vi.hoisted(() => ({
   running: false,
   ready: { ready: true } as object,
   cancelPrepare: vi.fn(),
+  ownsAppium: false,
+  warn: vi.fn(),
   send: vi.fn()
 }))
 vi.mock('electron', () => ({
@@ -34,10 +42,14 @@ vi.mock('../../../../src/main/handlers/mobile/ensureReady', () => ({
   ensureReady: async () => mocks.ready,
   cancelPrepare: mocks.cancelPrepare
 }))
+vi.mock('../../../../src/main/handlers/mobile/appiumServer', () => ({
+  ownsAppium: () => mocks.ownsAppium
+}))
+vi.mock('../../../../src/main/utils/safeLog', () => ({ safeWarn: mocks.warn }))
 vi.mock('../../../../src/main/handlers/appState', () => ({
   appState: {
     mainWindow: { isDestroyed: () => false, webContents: { send: mocks.send } },
-    recorderSettings: { explicitWait: 1 }
+    recorderSettings: { explicitWait: 0.3 }
   }
 }))
 
@@ -46,12 +58,16 @@ import {
   actionFrom,
   actOnPhone,
   cancelPhoneReplay,
+  finishPhoneAction,
   replayStepsOnPhone,
   setPhonePick,
   startPhoneRecording,
   stopPhoneOnQuit,
   stopPhoneRecording
 } from '../../../../src/main/handlers/mobile/recorder/recorder'
+
+import type { Phone } from '../../../../src/main/handlers/mobile/recorder/phone'
+import { replayOnPhone } from '../../../../src/main/handlers/mobile/recorder/replay'
 
 let fake: FakeAppium
 let project: string
@@ -83,7 +99,8 @@ const open = async (os: 'ios' | 'android', first?: string): Promise<void> => {
 beforeEach(async () => {
   project = await mkdtemp(join(tmpdir(), 'phone-recorder-'))
   await mkdir(join(project, 'config'))
-  Object.assign(mocks, { running: false, ready: { ready: true }, menu: [] })
+  Object.assign(mocks, { running: false, ready: { ready: true }, menu: [], ownsAppium: false })
+  mocks.warn.mockClear()
   mocks.send.mockClear()
   mocks.cancelPrepare.mockClear()
   process.defaultApp = true
@@ -144,6 +161,89 @@ describe('starting', () => {
     fake.delayMs = 0
     expect(await startPhoneRecording(project)).toEqual({ success: true, os: 'ios' })
     expect(fake.sessions).toBe(1)
+  })
+
+  it('says when a project for both does not say which one', async () => {
+    await open('ios')
+    await writeFile(
+      join(project, 'config', 'capabilities.yml'),
+      'ios:\n  appium:options:\n    deviceName: A\nandroid:\n  appium:options:\n    deviceName: B\n'
+    )
+    expect(await startPhoneRecording(project)).toEqual({ success: false, error: 'noPlatform' })
+  })
+
+  it('has one session at a time when the user stops it and records again', async () => {
+    await open('ios')
+    let opened = (): void => {}
+    const wait = new Promise<void>((resolve) => (opened = resolve))
+    fake.answer = async ({ path, method }) => {
+      if (path === '/session' && method === 'POST') await wait
+      return undefined
+    }
+    const first = startPhoneRecording(project)
+    await vi.waitFor(() => expect(fake.received).toHaveLength(1))
+    await stopPhoneRecording()
+    const events = (): string[] => sent<MobileEvent>('mobile-event').map(({ type }) => type)
+    // What the first one said about getting ready is over
+    expect(events()).toEqual(['prepare', 'prepared'])
+    const second = startPhoneRecording(project)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // It waits: the phone isn't free yet
+    expect(fake.received).toHaveLength(1)
+    opened()
+    expect(await first).toEqual({ success: false, error: 'cancelled' })
+    expect(await second).toEqual({ success: true, os: 'ios' })
+    expect(fake.mostSessions).toBe(1)
+    expect(fake.sessions).toBe(1)
+    // The late end of the first one doesn't take the second one's status away
+    expect(events()).toEqual(['prepare', 'prepared', 'prepare', 'screen', 'prepared'])
+  })
+
+  it('waits for the end of the last session', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.answer = async ({ method }) => {
+      if (method === 'DELETE') await new Promise((resolve) => setTimeout(resolve, 100))
+      return undefined
+    }
+    void stopPhoneRecording()
+    expect(await startPhoneRecording(project)).toMatchObject({ success: true })
+    expect(fake.mostSessions).toBe(1)
+  })
+
+  it('is refused when a run started while the last session ended', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.answer = ({ method }) => {
+      if (method === 'DELETE') mocks.running = true
+      return undefined
+    }
+    expect(await startPhoneRecording(project)).toEqual({ success: false, error: 'running' })
+    expect(isPhoneRecording()).toBe(false)
+  })
+
+  it('ends a session that is still opening before the app quits', async () => {
+    await open('ios')
+    fake.delayMs = 100
+    const started = startPhoneRecording(project)
+    await vi.waitFor(() => expect(fake.sessions).toBe(1))
+    const done = vi.fn(() => expect(fake.sessions).toBe(0))
+    expect(stopPhoneOnQuit(done)).toBe(true)
+    await vi.waitFor(() => expect(done).toHaveBeenCalled())
+    expect(done).toHaveReturned()
+    await started
+    expect(stopPhoneOnQuit(done)).toBe(false)
+  })
+
+  it("leaves that to this app's own Appium, which ends with it", async () => {
+    await open('ios')
+    mocks.ownsAppium = true
+    fake.delayMs = 50
+    const started = startPhoneRecording(project)
+    await vi.waitFor(() => expect(fake.sessions).toBe(1))
+    expect(stopPhoneOnQuit(vi.fn())).toBe(false)
+    await stopPhoneRecording()
+    await started
   })
 
   it('says so when the app does not open', async () => {
@@ -256,13 +356,278 @@ describe('what does not reach the phone', () => {
   })
 })
 
+const keyboard = (name: string, type = 'XCUIElementTypeButton'): string =>
+  fixture('ios-login-typed').replace(
+    /<XCUIElementTypeButton name="Return"([^>]*)\/>/,
+    `<${type} name="${name}"$1/>`
+  )
+
+describe("the phone's keyboard", () => {
+  // The place of Return in the fixture
+  const tapKey = async (xml: string): Promise<MobileActionResult> => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.show(xml)
+    await act({ kind: 'refresh' })
+    return tapAt(348, 776)
+  }
+
+  it.each(['Return', 'Search', 'Go', 'Done', 'Next', 'Send', 'Join'])(
+    'can be sent off with %s',
+    async (name) => {
+      expect(await tapKey(keyboard(name))).toEqual({})
+      expect(steps()).toMatchObject([{ kind: 'click' }])
+    }
+  )
+
+  it.each([
+    ['shift'],
+    ['delete'],
+    ['dictation'],
+    ['Next keyboard'],
+    ['Go', 'XCUIElementTypeKey'],
+    ['g', 'XCUIElementTypeKey']
+  ])('is not for typing: %s %s', async (name, type?: string) => {
+    expect(await tapKey(keyboard(name, type))).toEqual({ hint: 'keyboard' })
+    expect(steps()).toEqual([])
+  })
+})
+
+describe('a screen that is hard to read', () => {
+  it('keeps the recording, shows the picture, and says so', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    const many = '<XCUIElementTypeOther/>'.repeat(20_001)
+    fake.answer = ({ path }) => (path === '/source' ? `<AppiumAUT>${many}</AppiumAUT>` : undefined)
+    // The tap itself was done, and stays a step
+    expect(await tapAt(200, 440)).toEqual({ hint: 'unreadable' })
+    expect(steps()).toHaveLength(1)
+    expect(screen()).toMatchObject({ revision: 2, elements: [], width: 1, height: 1 })
+    expect(await tapAt(0, 0)).toEqual({ hint: 'unreadable' })
+    expect(isPhoneRecording()).toBe(true)
+    fake.answer = () => undefined
+    expect(await act({ kind: 'refresh' })).toEqual({})
+    expect(screen().elements.length).toBeGreaterThan(5)
+  })
+
+  it('waits until it stays the same', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    const screens = [fixture('ios-login'), fixture('ios-login-typed'), fixture('ios-catalog')]
+    fake.answer = ({ path }) =>
+      path === '/source' ? (screens.length > 1 ? screens.shift() : screens[0]) : undefined
+    await act({ kind: 'refresh' })
+    expect(screens).toHaveLength(1)
+    fake.answer = () => undefined
+    fake.show(fixture('ios-catalog'))
+    await tapAt(100, 222)
+    expect(steps()).toMatchObject([{ element: { locator: { value: 'product-item-1' } } }])
+  })
+
+  it('shows the screen again after something failed, without what Appium said', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.answer = ({ path }) => {
+      if (path.endsWith('/click')) throw new NotFound('unknown error', 'hunter2 is not clickable')
+      return undefined
+    }
+    expect(await tapAt(200, 440)).toEqual({ hint: 'failed' })
+    expect(steps()).toEqual([])
+    expect(screen().revision).toBe(2)
+    expect(mocks.warn).toHaveBeenCalledWith(expect.any(String), 'tap', 'unknown error')
+    expect(JSON.stringify(mocks.warn.mock.calls)).not.toContain('hunter2')
+  })
+})
+
+describe('stopping while the phone works', () => {
+  it('gets the step it is just doing', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    expect(await finishPhoneAction()).toEqual([])
+    let clicked = (): void => {}
+    const click = new Promise<void>((resolve) => (clicked = resolve))
+    fake.answer = async ({ path }) => {
+      if (path.endsWith('/click')) await click
+      return undefined
+    }
+    const tap = tapAt(200, 440)
+    await vi.waitFor(() => expect(fake.received.at(-1)?.path).toMatch(/click$/))
+    const finished = finishPhoneAction()
+    clicked()
+    const [event] = await finished
+    expect(event).toEqual({ type: 'step', step: steps()[0] })
+    await tap
+    // Also when it was done by then
+    expect(await finishPhoneAction()).toEqual([event])
+    // Nothing comes of an action that records nothing
+    await act({ kind: 'refresh' })
+    expect(await finishPhoneAction()).toEqual([])
+  })
+})
+
+describe('on Android', () => {
+  const swipeAt = (y: number, toX = 500, toY = y - 300): Promise<MobileActionResult> =>
+    act({ kind: 'swipe', fromX: 500, fromY: y, toX, toY })
+
+  const view = (attributes: string, bounds: string, inside = ''): string =>
+    `<android.view.View class="android.view.View" ${attributes} bounds="${bounds}">${inside}</android.view.View>`
+  const lists = (rows: string, first = '', second = 'resource-id="second"'): string =>
+    `<hierarchy width="1000" height="2000">${view(
+      '',
+      '[0,0][1000,2000]',
+      view(`scrollable="true" ${first}`, '[0,0][1000,900]') +
+        view(`scrollable="true" ${second}`, '[0,1000][1000,2000]', rows)
+    )}</hierarchy>`
+  const row = view('resource-id="row-40" clickable="true"', '[0,1500][1000,1600]')
+
+  const openLists = async (first?: string, second?: string): Promise<void> => {
+    await open('android')
+    await startPhoneRecording(project)
+    fake.show(lists('', first, second))
+    await act({ kind: 'refresh' })
+  }
+  const showRow = async (first?: string, second?: string): Promise<void> => {
+    fake.show(lists(row, first, second))
+    await act({ kind: 'refresh' })
+    await tapAt(500, 1550)
+  }
+  const scrolled = (): object[] =>
+    sent<MobileEvent>('mobile-event').filter(({ type }) => type === 'scrolledTo')
+
+  it('scrolls the list that was swiped to a row that was not there yet', async () => {
+    await openLists()
+    await swipeAt(1700)
+    await showRow()
+    expect(scrolled()).toMatchObject([
+      {
+        step: {
+          element: { locator: { by: 'resourceId', value: 'row-40' } },
+          container: { locator: { by: 'resourceId', value: 'second' } }
+        }
+      }
+    ])
+    // And does it like that itself
+    const { step } = scrolled()[0] as { step: Step }
+    fake.received.length = 0
+    expect(await replayStepsOnPhone([step])).toMatchObject({ success: true })
+    expect(fake.received.find(({ path }) => path === '/execute/sync')?.body).toEqual({
+      script: 'mobile: scroll',
+      args: [
+        {
+          elementId: expect.stringMatching(/^element-/),
+          strategy: '-android uiautomator',
+          selector: 'new UiSelector().resourceId("row-40")'
+        }
+      ]
+    })
+    // Not in some other list when that one isn't there
+    fake.show(fixture('and-login'))
+    expect(await replayStepsOnPhone([step])).toMatchObject({ success: false })
+  })
+
+  it('keeps the swipes of two lists', async () => {
+    await openLists('resource-id="first"')
+    await swipeAt(800)
+    await swipeAt(1700)
+    await showRow('resource-id="first"')
+    expect(scrolled()).toEqual([])
+  })
+
+  it('names no list that has no name: the first one is what Android takes', async () => {
+    await openLists('', '')
+    await swipeAt(1700)
+    await showRow('', '')
+    expect(scrolled()).toEqual([])
+    await stopPhoneRecording()
+    await startPhoneRecording(project)
+    const only = (rows: string): string => lists(rows, '', '').replace('scrollable="true"', '')
+    fake.show(only(''))
+    await act({ kind: 'refresh' })
+    await swipeAt(1700)
+    fake.show(only(row))
+    await act({ kind: 'refresh' })
+    await tapAt(500, 1550)
+    expect(scrolled()).toHaveLength(1)
+    expect(scrolled()[0]).not.toHaveProperty('step.container')
+  })
+
+  it('has nothing to swipe where nothing scrolls, and does not leave the app', async () => {
+    await open('android', 'and-alert')
+    await startPhoneRecording(project)
+    expect(await swipeAt(1300)).toEqual({ hint: 'notScrollable' })
+    expect(steps()).toEqual([])
+    expect(fake.received.some(({ path }) => path === '/execute/sync')).toBe(false)
+  })
+
+  it('swipes sideways, in the direction the finger went', async () => {
+    await openLists()
+    await swipeAt(1700, 100, 1690)
+    await swipeAt(1700, 900, 1710)
+    await swipeAt(1200, 510, 1900)
+    expect(steps().map((step) => 'direction' in step && step.direction)).toEqual([
+      'left',
+      'right',
+      'down'
+    ])
+    const told = fake.received.filter(({ path }) => path === '/execute/sync')
+    expect(told.map(({ body }) => body)).toMatchObject(
+      ['left', 'right', 'down'].map((direction) => ({
+        script: 'mobile: swipeGesture',
+        args: [{ direction, elementId: expect.any(String) }]
+      }))
+    )
+  })
+
+  it('does not swipe a web page in the app', async () => {
+    await openLists('', 'resource-id="second"')
+    fake.show(lists('').replaceAll('android.view.View', 'android.webkit.WebView'))
+    await act({ kind: 'refresh' })
+    expect(await swipeAt(1700)).toEqual({ hint: 'webView' })
+    expect(steps()).toEqual([])
+  })
+
+  it('goes back, which an iPhone can not', async () => {
+    await open('android', 'and-catalog')
+    await startPhoneRecording(project)
+    await act({ kind: 'back' })
+    expect(steps()).toMatchObject([{ kind: 'back' }])
+    expect(fake.received.filter(({ path }) => path === '/back')).toHaveLength(1)
+    await stopPhoneRecording()
+    await fake.close()
+    await open('ios')
+    await startPhoneRecording(project)
+    await act({ kind: 'back' })
+    expect(steps()).toHaveLength(1)
+    expect(fake.received.some(({ path }) => path === '/back')).toBe(false)
+  })
+})
+
 describe('swipes', () => {
+  const hidden = (xml: string): string =>
+    xml.replaceAll(/<[^>]* name="product-item-1"[^>]*>/g, (element) =>
+      element.replace('visible="true"', 'visible="false"')
+    )
+
+  it('stay when the element was not there at all before: iOS has nothing to scroll to', async () => {
+    await open('ios', 'ios-catalog')
+    await startPhoneRecording(project)
+    const shown = fixture('ios-catalog')
+    fake.show(shown.replaceAll('product-item-1"', 'something-else"'))
+    await act({ kind: 'refresh' })
+    await act({ kind: 'swipe', fromX: 200, fromY: 600, toX: 200, toY: 300 })
+    fake.show(shown)
+    await act({ kind: 'refresh' })
+    await tapAt(100, 222)
+    expect(sent<MobileEvent>('mobile-event').some(({ type }) => type === 'scrolledTo')).toBe(false)
+    expect(steps().map(({ kind }) => kind)).toEqual(['swipe', 'click'])
+  })
+
   it('become one step to what they brought into view', async () => {
     await open('ios', 'ios-catalog')
     await startPhoneRecording(project)
     const shown = fixture('ios-catalog')
-    // It wasn't there before the swipes
-    fake.show(shown.replaceAll('product-item-1"', 'something-else"'))
+    // There before the swipes, further down
+    fake.show(hidden(shown))
     await act({ kind: 'refresh' })
     const up = { kind: 'swipe', fromX: 200, fromY: 600, toX: 200, toY: 300 } as const
     await act(up)
@@ -315,6 +680,31 @@ describe('checks', () => {
     ])
     // Clicks are taps again
     expect((await tapAt(200, 280)).field).toBeDefined()
+  })
+
+  it.each([
+    ['the recording was stopped', (): unknown => stopPhoneRecording()],
+    ['picking was ended', (): unknown => setPhonePick(null)]
+  ])('opens no menu when %s meanwhile', async (_when, stop) => {
+    await open('ios')
+    await startPhoneRecording(project)
+    setPhonePick('assert')
+    fake.answer = ({ path }) => {
+      if (path.endsWith('/text')) void stop()
+      return undefined
+    }
+    await actOnPhone(screen().revision, { kind: 'tap', x: 100, y: 242 })
+    expect(mocks.menu).toEqual([])
+  })
+
+  it('looks for words when a check gets another element', async () => {
+    await open('ios', 'ios-catalog')
+    await startPhoneRecording(project)
+    setPhonePick('repickCheck')
+    await tapAt(100, 222)
+    expect(sent('recorder-picked')).toMatchObject([
+      { element: { locator: { value: 'product-title-1' } } }
+    ])
   })
 
   it('never reads a password', async () => {
@@ -393,5 +783,80 @@ describe('running the earlier steps', () => {
     const replay = replayStepsOnPhone([login[4]])
     setTimeout(cancelPhoneReplay, 50)
     expect(await replay).toEqual({ success: false, cancelled: true })
+  })
+
+  it('stops at once, though the phone does not answer', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.answer = ({ path }) => (path.endsWith('/displayed') ? new Promise(() => {}) : undefined)
+    const replay = replayStepsOnPhone([{ ...login[4], element: on('login-button') } as Step])
+    await vi.waitFor(() => expect(fake.received.at(-1)?.path).toMatch(/displayed$/))
+    const before = Date.now()
+    cancelPhoneReplay()
+    expect(await replay).toEqual({ success: false, cancelled: true })
+    expect(Date.now() - before).toBeLessThan(1000)
+  })
+
+  const sentTo = (part: string): unknown[] =>
+    fake.received.filter(({ path }) => path.endsWith(part)).map(({ body }) => body)
+
+  it('swipes, scrolls, and empties a field before it types', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    fake.received.length = 0
+    const result = await replayStepsOnPhone([
+      { id: '1', kind: 'swipe', os: 'ios', direction: 'left' },
+      { id: '2', kind: 'scrollTo', element: on('login-button') },
+      { id: '3', kind: 'type', element: on('username-input'), text: 'bob' }
+    ])
+    expect(result).toMatchObject({ success: true })
+    expect(sentTo('/execute/sync')).toEqual([
+      { script: 'mobile: swipe', args: [{ direction: 'left' }] },
+      { script: 'mobile: scrollToElement', args: [{ elementId: expect.any(String) }] }
+    ])
+    const order = fake.received.map(({ path }) => path.replace(/.*\//, ''))
+    expect(order.indexOf('clear')).toBeGreaterThan(-1)
+    expect(order.indexOf('clear')).toBeLessThan(order.indexOf('value'))
+  })
+
+  it('tells "is" from "contains", and shown from hidden', async () => {
+    await open('ios')
+    await startPhoneRecording(project)
+    const element = {
+      ...on(''),
+      locator: { by: 'mobileText' as const, text: 'Username' }
+    }
+    const ends = async (step: object): Promise<boolean> =>
+      (await replayStepsOnPhone([{ id: 'x', element, ...step } as Step])).success
+    const text = (check: string, expected: string): object => ({ kind: 'assert', check, expected })
+    expect(await ends(text('textEquals', 'Username'))).toBe(true)
+    expect(await ends(text('textEquals', 'User'))).toBe(false)
+    expect(await ends(text('textIncludes', 'User'))).toBe(true)
+    expect(await ends({ kind: 'assert', check: 'notDisplayed' })).toBe(false)
+    expect(await ends({ kind: 'wait', until: 'hidden', element: on('not-there') })).toBe(true)
+    fake.answer = ({ path }) => (path.endsWith('/displayed') ? false : undefined)
+    expect(await ends({ kind: 'assert', check: 'notDisplayed' })).toBe(true)
+    expect(await ends({ kind: 'assert', check: 'displayed' })).toBe(false)
+    // Nor is a hidden element tapped
+    expect(await ends({ kind: 'click' })).toBe(false)
+    expect(sentTo('/click')).toEqual([])
+  })
+
+  it('reads no variable that is not for a test', async () => {
+    await open('ios')
+    vi.stubEnv('GITHUB_TOKEN', 'ghp_x')
+    await startPhoneRecording(project)
+    const step = { ...login[2], secretName: 'GITHUB_TOKEN' }
+    expect(await replayStepsOnPhone([step])).toMatchObject({ success: false })
+    expect(sentTo('/value')).toEqual([])
+    const { phone, options } = {
+      phone: { find: vi.fn() } as unknown as Phone,
+      options: { timeoutMs: 10, signal: new AbortController().signal, onProgress: vi.fn() }
+    }
+    // The reader of the steps refuses it already; the runner does too
+    const result = await replayOnPhone(phone, [step as Step], options)
+    expect(result).toMatchObject({ success: false, failedStepId: '3' })
+    expect(result.error).toContain('GITHUB_TOKEN')
+    expect(phone.find).not.toHaveBeenCalled()
   })
 })

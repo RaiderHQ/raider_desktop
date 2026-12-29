@@ -35,11 +35,23 @@ export interface FakeAppium {
   /** Every answer waits for this long */
   delayMs: number
   sessions: number
+  /** The most there were at once: a phone has room for one */
+  mostSessions: number
+  /** Asked first: what it answers is sent, and nothing (undefined) leaves it to the fake */
+  answer: (request: Received) => unknown
 }
 
 type Os = 'ios' | 'android'
 
-class NotFound extends Error {}
+/** An answer with an error; the message is WebDriver's word for it, unless `details` say more */
+export class NotFound extends Error {
+  constructor(
+    readonly code: string,
+    details = code
+  ) {
+    super(details)
+  }
+}
 
 export async function startFakeAppium(
   os: Os,
@@ -181,24 +193,30 @@ export async function startFakeAppium(
     received: [],
     delayMs: 0,
     sessions: 0,
+    mostSessions: 0,
+    answer: () => undefined,
     show,
     close: () => {
       server.closeAllConnections()
       return new Promise((resolve) => server.close(() => resolve()))
     }
   }
-  const answer = (request: IncomingMessage, text: string): unknown => {
+  const answer = async (request: IncomingMessage, text: string): Promise<unknown> => {
     const { method = '', url = '' } = request
     if (url === '/status') return { ready: true, build: { version: '3.9.1' } }
     const body = (text ? JSON.parse(text) : {}) as Record<string, unknown>
     const path = url.replace(/^\/session\/[^/]+/, '')
     const sensitive = request.headers['x-appium-is-sensitive'] === 'true'
-    fake.received.push({ method, path, body, sensitive })
+    const received = { method, path, body, sensitive }
+    fake.received.push(received)
+    const told = await fake.answer(received)
+    if (told !== undefined) return told
     if (url === '/session') {
       // Every session starts the app afresh
       typed = {}
       show(fixture(first))
       fake.sessions++
+      fake.mostSessions = Math.max(fake.mostSessions, fake.sessions)
       return { sessionId: 'session-1', capabilities: {} }
     }
     if (method === 'DELETE' && path === '') {
@@ -212,15 +230,15 @@ export async function startFakeAppium(
     let text = ''
     request.setEncoding('utf8')
     request.on('data', (chunk: string) => (text += chunk))
-    request.on('end', () => {
+    request.on('end', async () => {
       let status = 200
       let value: unknown
       try {
-        value = answer(request, text)
+        value = await answer(request, text)
       } catch (error) {
         status = error instanceof NotFound ? 404 : 500
         const { message } = error as Error
-        value = { error: error instanceof NotFound ? message : 'unknown error', message }
+        value = { error: error instanceof NotFound ? error.code : 'unknown error', message }
       }
       setTimeout(() => {
         response.statusCode = status

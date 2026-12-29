@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { findRuby } from './rubyBin'
 import { renderStep } from '../../../src/main/codegen/steps'
 import { generateProjectSpecFile } from '../../../src/main/codegen/testFile'
-import { mobileQuery, scrollQuery } from '../../../src/shared/mobileLocators'
+import { containerQuery, mobileQuery, scrollQuery } from '../../../src/shared/mobileLocators'
 import { describeStepEnglish } from '../../../src/shared/describeStepEnglish'
 import {
   isStep,
@@ -58,6 +58,14 @@ describe('Ruby for a phone', () => {
     [
       { kind: 'scrollTo', element: byId('android') },
       "driver.execute_script('mobile: scroll', { strategy: 'accessibility id', selector: 'login-button' })"
+    ],
+    [
+      {
+        kind: 'scrollTo',
+        element: byId('android'),
+        container: on('android', { by: 'resourceId', value: 'list' })
+      },
+      `driver.execute_script('mobile: scroll', { elementId: driver.find_element(uiautomator: 'new UiSelector().resourceId("list")').id, strategy: 'accessibility id', selector: 'login-button' })`
     ],
     [{ kind: 'back' }, 'driver.back'],
     [
@@ -141,6 +149,26 @@ ${line}`
   })
 })
 
+describe('the type of an element', () => {
+  const typed = (os: MobileOs, type: string, text = 'Buy'): string =>
+    mobileQuery(on(os, { by: 'mobileText', text, type }))!.value
+
+  it('goes into the query', () => {
+    expect(typed('ios', 'XCUIElementTypeButton')).toBe(
+      'type == "XCUIElementTypeButton" AND label == "Buy"'
+    )
+    expect(typed('android', 'a.B$Tab')).toBe('new UiSelector().text("Buy").className("a.B$Tab")')
+  })
+
+  it('is left out when it could be more than a type', () => {
+    for (const type of ['a" OR 1 == 1 OR "', 'a] | //*[1', 'a b', '']) {
+      expect(typed('ios', type)).toBe('label == "Buy"')
+      expect(typed('android', type)).toBe('new UiSelector().text("Buy")')
+      expect(typed('android', type, 'two\nlines')).toBe('//*[@text="two\nlines"]')
+    }
+  })
+})
+
 describe('steps of one test', () => {
   const tap = (os: MobileOs): Step => ({ id: 't', kind: 'click', element: byId(os) })
   const web: Step = { id: 'w', kind: 'click', element: { strategy: 'css', value: 'a' } }
@@ -151,6 +179,9 @@ describe('steps of one test', () => {
     expect(stepsFitTogether([tap('ios'), tap('android')])).toBe(false)
     expect(stepsFitTogether([tap('ios'), web])).toBe(false)
     expect(testOs([custom, tap('android')])).toBe('android')
+    // Custom code fits both; that isn't the same as a website's
+    expect(testOs([custom])).toBeUndefined()
+    expect(testOs([custom, web])).toBeNull()
     expect(stepsFitProject([tap('ios')], 'selenium')).toBe(false)
     expect(stepsFitProject([web], 'appium')).toBe(false)
     expect(stepsFitProject([custom], 'appium')).toBe(true)
@@ -166,6 +197,17 @@ describe('steps of one test', () => {
 
   it('scrolls on Android only to what its scroll command can look for', () => {
     expect(scrollQuery(on('android', { by: 'xpath', value: '//a' }))).toBeNull()
+    // And only in a list that a UiSelector finds
+    expect(containerQuery(byId('android', 'Items'))).toEqual({
+      using: '-android uiautomator',
+      value: 'new UiSelector().description("Items")'
+    })
+    expect(containerQuery(byId('android', 'a\\b'))).toBeNull()
+    expect(containerQuery(on('android', { by: 'xpath', value: '//a' }))).toBeNull()
+    const step = { id: 'x', kind: 'scrollTo', element: byId('android') }
+    expect(isStep({ ...step, container: byId('android') })).toBe(true)
+    expect(isStep({ ...step, container: byId('ios') })).toBe(false)
+    expect(isStep({ ...step, container: 'list' })).toBe(false)
   })
 })
 
