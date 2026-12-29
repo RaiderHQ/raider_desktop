@@ -969,6 +969,22 @@ describe('runner', () => {
       expect(deps.spawnCommand).not.toHaveBeenCalled()
     })
 
+    it('does not run when a project switch began while the phone was starting', async () => {
+      appState.layout = MOBILE
+      let settle!: () => void
+      deps.prepareMobile = vi.fn(async () => {
+        activation = new Promise<void>((resolve) => (settle = resolve))
+        setTimeout(() => {
+          appState.projectPath = '/another'
+          settle()
+        }, 10)
+        return { ready: true as const }
+      })
+      expect(await startRun(ALL, deps)).toHaveProperty('error')
+      activation = Promise.resolve()
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
     it('refuses a run anyway option that is not a boolean', async () => {
       appState.layout = MOBILE
       const request = { ...ALL, skipMobileCheck: 'yes' } as unknown as RunRequest

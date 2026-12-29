@@ -18,7 +18,8 @@ export type DeviceEdit = Partial<DeviceFields>
 export interface DeviceSettings {
   platform: MobilePlatform
   /** The platform a run uses: `platform` itself, or a cross-platform project's choice */
-  runOn: MobileOs
+  /** Null when a cross-platform project's settings don't say */
+  runOn: MobileOs | null
   ios?: DeviceFields
   android?: DeviceFields
 }

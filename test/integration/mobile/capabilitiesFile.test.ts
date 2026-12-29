@@ -93,9 +93,16 @@ describe('readRunOn', () => {
     expect(readRunOn('platform: :android')).toBe('android')
   })
 
-  it('defaults to ios when the file or line is missing', () => {
-    expect(readRunOn(null)).toBe('ios')
-    expect(readRunOn('timeout: 10\n')).toBe('ios')
+  it('gives null when the file, the line or a known platform is missing', () => {
+    expect(readRunOn(null)).toBeNull()
+    expect(readRunOn('timeout: 10\n')).toBeNull()
+    expect(readRunOn('platform: windows\n')).toBeNull()
+  })
+
+  it('refuses to write when the platform is there twice, and reads the one Ruby uses', () => {
+    const text = 'platform: :ios\nplatform: :android\n'
+    expect(readRunOn(text)).toBe('android')
+    expect(() => writeRunOn(text, 'ios')).toThrow('duplicate')
   })
 
   it('reads the generated cross-platform configs', () => {
@@ -103,6 +110,24 @@ describe('readRunOn', () => {
     expect(readRunOn(fixture('cross_platform-3.12.config.yml'))).toBe('ios')
     expect(readRunOn(fixture('cross_platform-4.3.config.yml'))).toBe('ios')
   })
+})
+
+describe('a key that is there twice', () => {
+  const text = "appium:options:\n  app: 'a.app'\n  deviceName: 'X'\n  app: 'b.app'\n"
+
+  it('reads the last one, as Ruby does', () => {
+    expect(readDeviceFields(text, 'top')?.app).toBe('b.app')
+  })
+
+  it('is not edited; another key still is', () => {
+    expect(() => writeDeviceFields(text, 'top', { app: 'c.app' })).toThrow('duplicate')
+    expect(writeDeviceFields(text, 'top', { deviceName: 'Y' })).toContain("deviceName: 'Y'")
+  })
+})
+
+it.each(['\ufffe', '\uffff'])('refuses %j, which Ruby cannot load', (character) => {
+  const text = "appium:options:\n  app: 'a.app'\n"
+  expect(() => writeDeviceFields(text, 'top', { app: `a${character}` })).toThrow('character')
 })
 
 describe('reader details', () => {

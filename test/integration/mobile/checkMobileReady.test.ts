@@ -17,6 +17,7 @@ import {
   checkMobileReadyHandler,
   type ReadyOptions
 } from '../../../src/main/handlers/mobile/checkMobileReady'
+import { queueConfigWrite } from '../../../src/main/handlers/config/projectSettings'
 import { fakeTools, installed, nodeFolder, program } from './fakePrograms'
 
 const fields = (device: string, version: string, app: string, indent = '  '): string =>
@@ -159,8 +160,10 @@ describe('checkMobileReady', () => {
     await writeCaps(ios('gone.app'))
     expect(await problems()).toEqual(['app: missing !'])
     await writeCaps(ios(''))
-    expect(await problems()).toEqual(['app: notChosen !'])
+    expect(await problems()).toEqual(['app: notChosen'])
     await writeCaps(ios(join(project, 'Shop.app')))
+    expect(await problems()).toEqual([])
+    await writeCaps(ios('~/my project/Shop.app'))
     expect(await problems()).toEqual([])
   })
 
@@ -172,6 +175,15 @@ describe('checkMobileReady', () => {
     await writeFile(join(project, 'config', 'config.yml'), 'platform: android\n')
     expect(await problems()).toContain('app: missing !')
     await writeFile(join(project, 'config', 'config.yml'), 'platform: ios\n')
+    expect(await problems()).toEqual([])
+  })
+
+  it('waits for a save that is still being written', async () => {
+    await writeCaps(ios('old.app'))
+    void queueConfigWrite(project, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      await writeCaps(ios())
+    })
     expect(await problems()).toEqual([])
   })
 

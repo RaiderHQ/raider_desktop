@@ -14,9 +14,10 @@ import type {
 
 const FIELDS: Array<keyof DeviceFields> = ['deviceName', 'platformVersion', 'app']
 
-// Line breaks (YAML 1.1 has five) and control characters can't stand in a quoted scalar
+// Line breaks (YAML 1.1 has five) and control characters can't stand in a quoted scalar, and
+// Ruby can't load a file with U+FFFE or U+FFFF in it
 // eslint-disable-next-line no-control-regex
-const UNWRITABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/
+const UNWRITABLE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff]/
 
 /** Why an edit was refused; nothing was written */
 export class DeviceFileError extends Error {}
@@ -116,24 +117,24 @@ export function readDeviceFields(capsText: string, block: DeviceBlock): DeviceFi
   const { own } = childLines(all, at)
   for (const key of FIELDS) {
     for (const i of own) {
-      const value = readScalar(all[i], key)
-      if (value === null) continue
-      fields[key] = value
-      break
+      // Of two lines with the same key, Ruby uses the last
+      fields[key] = readScalar(all[i], key) ?? fields[key]
     }
   }
   return fields
 }
 
-/** The platform a cross-platform project runs on; the generated file says `:ios` */
-export function readRunOn(configText: string | null): MobileOs {
+/** The platform a cross-platform project runs on, or null when it names none of the two */
+export function readRunOn(configText: string | null): MobileOs | null {
+  let runOn: MobileOs | null = null
   for (const line of configText?.split('\n') ?? []) {
     const value = readScalar(line, 'platform')
-    if (value !== null && indentOf(line) === 0) {
-      return value.replace(/^:/, '') === 'android' ? 'android' : 'ios'
-    }
+    if (value === null || indentOf(line) !== 0) continue
+    // The generated file says `:ios`
+    const name = value.replace(/^:/, '')
+    runOn = name === 'ios' || name === 'android' ? name : null
   }
-  return 'ios'
+  return runOn
 }
 
 /** A value that goes on over the next lines can't be replaced on its own line */
@@ -184,7 +185,9 @@ export function writeDeviceFields(capsText: string, block: DeviceBlock, edit: De
   for (const [key, value] of entries) {
     const quoted = `'${value.replace(/'/g, "''")}'`
     const { own, last } = childLines(all, at)
-    const target = own.find((i) => readScalar(all[i], key) !== null)
+    const matches = own.filter((i) => readScalar(all[i], key) !== null)
+    if (matches.length > 1) throw new DeviceFileError('duplicate')
+    const [target] = matches
     if (target !== undefined) {
       const line = splitScalar(all[target], key) as Scalar
       assertOneLine(all, target)
@@ -216,10 +219,12 @@ export function writeDeviceFields(capsText: string, block: DeviceBlock, edit: De
 export function writeRunOn(configText: string | null, runOn: MobileOs): string {
   if (configText === null) return `platform: ${runOn}\n`
   const all = configText.split('\n')
-  const target = all.findIndex(
-    (line) => indentOf(line) === 0 && readScalar(line, 'platform') !== null
+  const matches = all.flatMap((line, i) =>
+    indentOf(line) === 0 && readScalar(line, 'platform') !== null ? [i] : []
   )
-  if (target !== -1) {
+  if (matches.length > 1) throw new DeviceFileError('duplicate')
+  const [target] = matches
+  if (target !== undefined) {
     const line = splitScalar(all[target], 'platform') as Scalar
     assertOneLine(all, target)
     all[target] = `${line.head} ${runOn}${line.tail}`

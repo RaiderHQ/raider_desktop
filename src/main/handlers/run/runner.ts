@@ -289,6 +289,8 @@ export async function startRun(
           : { error: 'mobileNotStarted', reason: result.error }
       }
     }
+    // Getting a phone ready can take minutes: a switch may be on its way by now
+    await activationSettled()
     // The files were checked against the project open now; run only if it's still the same one
     if (appState.projectPath !== projectPath) throw new Error(PROJECT_CHANGED)
     const { command, workers } = buildRunCommand({

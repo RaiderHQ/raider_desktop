@@ -40,8 +40,11 @@ export async function readDeviceSettings(project: string): Promise<DeviceSetting
   return { platform, runOn: readRunOn(await readSettingsFile(configPath(project))), ios, android }
 }
 
-/** The device a run uses: the platform it runs on, and that platform's settings */
-export function activeDevice(settings: DeviceSettings): { os: MobileOs; fields: DeviceFields } {
+/** The device a run uses: the platform it runs on, and that platform's settings; null without one */
+export function activeDevice(
+  settings: DeviceSettings
+): { os: MobileOs; fields: DeviceFields } | null {
+  if (!settings.runOn) return null
   const fields = settings[settings.runOn]
   return { os: settings.runOn, fields: fields ?? { deviceName: '', platformVersion: '', app: '' } }
 }

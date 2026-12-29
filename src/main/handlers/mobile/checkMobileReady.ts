@@ -11,6 +11,7 @@ import type {
   MobileReadiness
 } from '@shared/types/mobile'
 import { safeError } from '../../utils/safeLog'
+import { queueConfigWrite } from '../config/projectSettings'
 import { activeProject } from '../project/activeProject'
 import { ownsAppium } from './appiumServer'
 import { appiumStatus, type PortState } from './appiumStatus'
@@ -66,7 +67,8 @@ interface Check<Id extends MobileCheckId> {
 
 // Whether Run anyway is offered: a project's own code can use an Appium on another computer,
 // which has its own tools and phones, and a real phone is in no list. So everything about this
-// computer can be skipped. What the project itself lacks can't: no Appium can test without it.
+// computer can be skipped. A device without a name or an app file that is gone can't: those are
+// the project's own settings, and no Appium anywhere can test with them.
 const skippable = <P>(problem: P | null): { problem: P; canSkip: boolean } | null =>
   problem && { problem, canSkip: true }
 
@@ -118,10 +120,12 @@ const device: Check<'device'> = {
 const appFile: Check<'app'> = {
   id: 'app',
   detail: ({ fields }) => fields.app,
-  problem: async ({ project, fields }) => {
-    if (fields.app === '') return { problem: 'notChosen', canSkip: false }
-    // An iOS .app is a folder, so any kind of entry counts
-    const found = await stat(resolve(project, fields.app)).catch(() => null)
+  problem: async ({ project, fields, tools }) => {
+    // Tests can start an app that is on the phone already, by its id
+    if (fields.app === '') return skippable('notChosen')
+    // An iOS .app is a folder, so any kind of entry counts. Ruby expands ~/ too.
+    const path = fields.app.replace(/^~(?=\/)/, tools.home)
+    const found = await stat(resolve(project, path)).catch(() => null)
     return found ? null : { problem: 'missing', canSkip: false }
   }
 }
@@ -155,9 +159,11 @@ export async function inspectMobile(
 ): Promise<MobileReadiness & { found: MobileFindings | null }> {
   const nothing = { ready: true, checks: [], found: null }
   if ((overrides?.env ?? process.env).TEST_ENV === 'browserstack') return nothing
-  const settings = await readDeviceSettings(project)
-  if (!settings) return nothing
-  const { os, fields } = activeDevice(settings)
+  // After a save that is still being written, which can name another device or app
+  const settings = await queueConfigWrite(project, () => readDeviceSettings(project))
+  const active = settings && activeDevice(settings)
+  if (!active) return nothing
+  const { os, fields } = active
   const tools = await deviceTools(overrides)
   const [port, node, appiumFound, devices] = await Promise.all([
     portState(),

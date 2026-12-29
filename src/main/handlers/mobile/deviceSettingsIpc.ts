@@ -22,7 +22,8 @@ export async function getDeviceSettingsHandler(
   const project = await activeProject(projectPath)
   if (!project) return { error: NOT_OPEN }
   try {
-    return (await readDeviceSettings(project)) ?? { error: NOT_READ }
+    const settings = await queueConfigWrite(project, () => readDeviceSettings(project))
+    return settings ?? { error: NOT_READ }
   } catch (error) {
     safeError('get-device-settings failed:', error)
     return { error: NOT_READ }
@@ -38,7 +39,9 @@ function parseChange(change: unknown): DeviceSettingsChange | null {
   const clean: DeviceEdit = {}
   for (const [key, value] of Object.entries(edit)) {
     if (!EDITABLE.includes(key as keyof DeviceEdit) || typeof value !== 'string') return null
-    if (value.trim() === '' || value.length > MAX_VALUE) return null
+    // An emulator can have no version that is known: then the old device's must go
+    if (value.trim() === '' && key !== 'platformVersion') return null
+    if (value.length > MAX_VALUE) return null
     clean[key as keyof DeviceEdit] = value
   }
   return Object.keys(clean).length > 0 ? { block, edit: clean } : null

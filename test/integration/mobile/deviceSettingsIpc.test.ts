@@ -87,9 +87,9 @@ describe('get-device-settings', () => {
     })
   })
 
-  it('defaults runOn to ios without a config file', async () => {
+  it('says that runOn is not chosen without a config file', async () => {
     await openProject(fixture('cross_platform-3.12.capabilities.yml'))
-    expect(await getDeviceSettingsHandler(project)).toMatchObject({ runOn: 'ios' })
+    expect(await getDeviceSettingsHandler(project)).toMatchObject({ runOn: null })
   })
 
   it('returns an error for a missing capabilities file', async () => {
@@ -237,6 +237,13 @@ describe('save-device-settings', () => {
     } finally {
       await rm(other, { recursive: true, force: true })
     }
+  })
+
+  it('clears the version of a device that has none known', async () => {
+    await openProject(fixture('ios-3.12.capabilities.yml'))
+    const edit = { deviceName: 'Bare', platformVersion: '' }
+    expect(await saveDeviceSettingsHandler(project, { block: 'top', edit })).toEqual({ ok: true })
+    expect(await getDeviceSettingsHandler(project)).toMatchObject({ ios: edit })
   })
 
   it('refuses non-string values, unknown keys, bad shapes and newlines', async () => {
