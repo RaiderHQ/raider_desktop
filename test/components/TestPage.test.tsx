@@ -10,6 +10,7 @@ import { testKeyOf, toRouteParam } from '@foundation/testKey'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import { useRunStore } from '@foundation/Stores/runStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import { dispatchMenuCommand } from '@foundation/menuCommands'
 import useTitleStore from '@foundation/Stores/titleStore'
 import type { RunView } from '@foundation/run/runModel'
@@ -247,6 +248,30 @@ describe('TestPage', () => {
     expect(en.recorder.unsupported.gemTooOld).toBe(
       "This project uses a ruby_raider older than 4.0, so Raider can't record into it or run it. Use Update ruby_raider beside the tests list."
     )
+  })
+
+  it('does not run again while a run is being started', async () => {
+    renderPage()
+    await opened()
+    act(() => useRunStore.setState({ isStarting: true }))
+    expect(screen.getByRole('button', { name: 'testPage.run' })).toBeDisabled()
+    act(() => useRunStore.setState({ isStarting: false }))
+    expect(screen.getByRole('button', { name: 'testPage.run' })).toBeEnabled()
+  })
+
+  it('asks only for a name in a mobile project: an app has no address', async () => {
+    useProjectStore.setState({
+      layout: { ...unrecordableLayout, automation: 'appium', recordable: true }
+    })
+    render(
+      <MemoryRouter initialEntries={['/overview/tests/new']}>
+        <Routes>
+          <Route path="/overview/tests/new" element={<TestPage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+    expect(await screen.findAllByRole('textbox')).toHaveLength(1)
+    expect(screen.getByRole('textbox', { name: 'testPage.name' })).toBeInTheDocument()
   })
 
   it('shows a tooltip on focus for Record, with its shortcut', async () => {
@@ -895,6 +920,87 @@ describe('TestPage after a failed run', () => {
     expect(api.mapFailedStep).toHaveBeenCalledTimes(1)
   })
 
+  describe('while a run on a phone is on its way', () => {
+    const here = { route: '/overview/tests/x', label: 'x' }
+    const order = (first: HTMLElement, second: HTMLElement): boolean =>
+      !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+    beforeEach(() =>
+      useProjectStore.setState({ layout: { automation: 'appium', recordable: true } as never })
+    )
+    afterEach(() => {
+      useProjectStore.setState({ layout: null })
+      useMobileStore.setState({ preparing: null })
+      useRunStore.setState({ run: null, origin: null, notReady: null, startingFrom: null })
+    })
+    const showFailed = async (): Promise<void> => {
+      renderPage(withFile)
+      await opened()
+      await screen.findByTestId('failed-step-panel')
+    }
+
+    it('says so above the steps, instead of the older failure', async () => {
+      const shown: Element[] = []
+      Element.prototype.scrollIntoView = function (): void {
+        shown.push(this)
+      }
+      try {
+        await showFailed()
+        act(() => {
+          useRunStore.setState({ startingFrom: here })
+          useMobileStore.setState({ preparing: { step: 'startingDevice', device: 'Pixel' } })
+        })
+        const preparing = screen.getByTestId('mobile-preparing')
+        expect(order(preparing, screen.getByText('testPage.autosaved'))).toBe(true)
+        expect(screen.queryByTestId('failed-step-panel')).toBeNull()
+
+        const scope = { kind: 'all' } as const
+        act(() => {
+          useMobileStore.setState({ preparing: null })
+          useRunStore.setState({
+            startingFrom: null,
+            notReady: { checks: [], scope, origin: here }
+          })
+        })
+        const notReady = screen.getByTestId('mobile-not-ready')
+        expect(screen.queryByTestId('step-failed')).toBeNull()
+        expect(order(notReady, screen.getByText('testPage.autosaved'))).toBe(true)
+        expect(shown).toEqual(
+          expect.arrayContaining([preparing.parentElement, notReady.parentElement])
+        )
+        act(() => useRunStore.getState().dismissNotReady())
+        expect(screen.getByTestId('failed-step-panel')).toBeInTheDocument()
+        expect(screen.getByTestId('step-failed')).toBeInTheDocument()
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+      }
+    })
+
+    it.each(['appium', 'selenium'])(
+      'leaves the older failure out while it runs, or could not run, on a phone only (%s)',
+      async (automation) => {
+        useProjectStore.setState({ layout: { automation, recordable: true } as never })
+      await showFailed()
+      const run = {
+        runId: 'r9',
+        projectPath: '/p',
+        scope: { kind: 'all' },
+        startedAt: '2026-11-03T10:00:00Z',
+        tests: {},
+        order: [],
+        output: [],
+        phase: 'running',
+        finished: null
+      } as unknown as RunView
+      act(() => useRunStore.setState({ run, origin: here }))
+      expect(!!screen.queryByTestId('failed-step-panel')).toBe(automation === 'selenium')
+      const counts = { total: 0, passed: 0, failed: 0, quarantined: 0, pending: 0, skipped: 0 }
+      const finished = { status: 'errored', counts, exitCode: 1, finishedAt: run.startedAt }
+      act(() => useRunStore.setState({ run: { ...run, finished } as RunView }))
+      expect(!!screen.queryByTestId('failed-step-panel')).toBe(automation === 'selenium')
+      }
+    )
+  })
+
   it('shows no panel when the last run passed', async () => {
     status = 'passed'
     renderPage(withFile)
@@ -1126,6 +1232,14 @@ describe('TestPage re-record from the failed step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
     expect(spies.recordFromHere).toHaveBeenCalledWith(1, { kind: 'test' })
     expect(spies.start).not.toHaveBeenCalled()
+  })
+
+  it('names one step when it is the last', async () => {
+    api.mapFailedStep.mockResolvedValue({ stepId: 'e', index: 4 })
+    renderPage(five)
+    await opened()
+    fireEvent.click(await screen.findByRole('button', { name: 'failedStep.reRecord' }))
+    expect(screen.getByText('failedStep.reRecordConfirmBodyOne')).toBeInTheDocument()
   })
 
   it('starts over when the failed step is the first', async () => {
@@ -1788,5 +1902,55 @@ describe('TestPage tags', () => {
     )
     await screen.findByDisplayValue('Quick')
     expect(screen.queryByPlaceholderText('testPage.tags.placeholder')).not.toBeInTheDocument()
+  })
+})
+
+describe('a test recorded on a phone', () => {
+  const phoneTest: Test = {
+    id: 't3',
+    name: 'Buys a phone',
+    url: '',
+    steps: [{ id: 'o', kind: 'openApp', os: 'ios' }]
+  }
+  const getDeviceSettings = vi.fn()
+
+  beforeEach(() => {
+    api.getTests.mockResolvedValue([phoneTest])
+    Object.assign(window.api, { getDeviceSettings })
+    useProjectStore.setState({
+      projectPath: '/p',
+      layout: { ...unrecordableLayout, automation: 'appium', recordable: true }
+    })
+    spies.run.mockClear()
+  })
+
+  const pressRun = async (): Promise<void> => {
+    renderPage(phoneTest)
+    await act(async () => {})
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'testPage.run' }))
+    })
+  }
+
+  it('blocks nothing twice: the question about another phone is on top of the page', async () => {
+    renderPage(phoneTest)
+    await act(async () => {})
+    act(() =>
+      useRunStore.setState({
+        otherPhone: { recordedOn: 'ios', count: 1, scope: { kind: 'all' }, go: vi.fn() }
+      })
+    )
+    act(() => void dispatchMenuCommand('run'))
+    expect(spies.run).not.toHaveBeenCalled()
+    act(() => useRunStore.setState({ otherPhone: null }))
+    act(() => void dispatchMenuCommand('run'))
+    expect(spies.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('just runs on its own, and shows no address', async () => {
+    getDeviceSettings.mockResolvedValue({ platform: 'cross_platform', runOn: 'ios' })
+    await pressRun()
+    expect(spies.run).toHaveBeenCalledTimes(1)
+    expect(screen.queryByLabelText('testPage.url')).not.toBeInTheDocument()
   })
 })

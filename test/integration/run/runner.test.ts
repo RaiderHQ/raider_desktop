@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { RunEvent, RunRequest } from '../../../src/shared/types/runEvents'
+import type { MobileCheck } from '../../../src/shared/types/mobile'
 import type { ProjectLayout } from '../../../src/shared/types/projectLayout'
 
 vi.mock('electron', () => ({ app: { getPath: vi.fn(() => os.tmpdir()) } }))
@@ -15,6 +16,14 @@ vi.mock('../../../src/main/handlers/longship/pushToLongship', () => ({
 let activation: Promise<void> = Promise.resolve()
 vi.mock('../../../src/main/handlers/project/setActiveProject', () => ({
   activationSettled: vi.fn(() => activation)
+}))
+const mobile = vi.hoisted(() => ({ ensureReady: vi.fn(), endRunAppium: vi.fn(async () => {}) }))
+vi.mock('../../../src/main/handlers/mobile/ensureReady', () => ({
+  ensureReady: mobile.ensureReady
+}))
+vi.mock('../../../src/main/handlers/mobile/appiumServer', async (original) => ({
+  ...(await original<object>()),
+  endRunAppium: mobile.endRunAppium
 }))
 const LISTED = ['spec/a_spec.rb', 'spec/b_spec.rb']
 vi.mock('../../../src/main/handlers/tests/projectTestIpc', () => ({
@@ -32,7 +41,7 @@ import { appState } from '../../../src/main/handlers/appState'
 import { pushToLongship } from '../../../src/main/handlers/longship/pushToLongship'
 import { shellQuote } from '../../../src/main/utils/shellCommand'
 import { listedFiles } from '../../../src/main/handlers/tests/projectTestIpc'
-import { MOBILE_UNSUPPORTED } from '../../../src/main/handlers/project/projectLayout'
+import { setPhoneRecording } from '../../../src/main/handlers/mobile/recorder/active'
 import {
   cancelRun,
   getActiveRun,
@@ -142,29 +151,6 @@ describe('runner', () => {
     }
     fs.rmSync(project, { recursive: true, force: true })
     fs.rmSync(tempRoot, { recursive: true, force: true })
-  })
-
-  it('waits for a project switch, then refuses the mobile project it lands on', async () => {
-    let settle!: () => void
-    activation = new Promise<void>((resolve) => (settle = resolve))
-    appState.layout = LAYOUT
-    const pending = startRun(ALL, deps)
-    // Main still holds the previous web project while the switch is in flight
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(deps.spawnCommand).not.toHaveBeenCalled()
-    appState.layout = { ...LAYOUT, recordable: false, unsupportedReason: 'mobile' }
-    settle()
-    activation = Promise.resolve()
-    expect(await pending).toEqual({ error: MOBILE_UNSUPPORTED })
-    expect(deps.spawnCommand).not.toHaveBeenCalled()
-  })
-
-  it('refuses to run a mobile (Appium) project and spawns nothing', async () => {
-    appState.layout = { ...LAYOUT, recordable: false, unsupportedReason: 'mobile' }
-    expect(await startRun(ALL, deps)).toEqual({ error: MOBILE_UNSUPPORTED })
-    expect(deps.spawnCommand).not.toHaveBeenCalled()
-    expect(events).toEqual([])
-    expect(getActiveRun()).toBeNull()
   })
 
   it('refuses to run a project on a ruby_raider below 4.0 and spawns nothing', async () => {
@@ -302,6 +288,15 @@ describe('runner', () => {
     expect(stderr.map((e) => (e.type === 'run:output' ? e.chunk : '')).join('')).toContain(
       'LoadError'
     )
+  })
+
+  it('starts nothing while a phone is recorded', async () => {
+    setPhoneRecording(true)
+    try {
+      expect(await startRun(ALL, deps)).toEqual({ error: 'recording' })
+    } finally {
+      setPhoneRecording(false)
+    }
   })
 
   it("second startRun while running returns {error:'busy'}", async () => {
@@ -920,5 +915,161 @@ describe('runner', () => {
         expect(readFile().run_id).toBe('theirs')
       }
     )
+  })
+
+  describe('mobile projects', () => {
+    const MOBILE: ProjectLayout = {
+      ...LAYOUT,
+      automation: 'appium',
+      recordable: false,
+      unsupportedReason: 'mobile'
+    }
+    const missing: MobileCheck[] = [
+      { id: 'appium', ok: false, detail: '', problem: 'notInstalled' }
+    ]
+
+    it('waits for a project switch, then checks the mobile project it lands on', async () => {
+      let settle!: () => void
+      activation = new Promise<void>((resolve) => (settle = resolve))
+      appState.layout = LAYOUT
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, checks: missing }))
+      const pending = startRun(ALL, deps)
+      // Main still holds the previous web project while the switch is in flight
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+      appState.layout = MOBILE
+      settle()
+      activation = Promise.resolve()
+      expect(await pending).toEqual({ error: 'mobileNotReady', checks: missing })
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('says what is missing, starts nothing and stays free for the next run', async () => {
+      appState.layout = MOBILE
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, checks: missing }))
+      expect(await startRun(ALL, deps)).toEqual({ error: 'mobileNotReady', checks: missing })
+      expect(deps.prepareMobile).toHaveBeenCalledWith(project, { skip: false })
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+      expect(events).toEqual([])
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      await finishedEvent(await run())
+    })
+
+    it('runs when ready, one test at a time and without the website options', async () => {
+      appState.layout = MOBILE
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      const id = await run({
+        ...ALL,
+        workers: 4,
+        headed: true,
+        loginState: 'refresh',
+        quarantinedFails: true
+      })
+      expect(ofRun(id)[0]).toMatchObject({ type: 'run:started', workers: 1 })
+      expect(getActiveRun()?.request).not.toMatchObject({ headed: true })
+      expect(getActiveRun()?.request.loginState).toBeUndefined()
+      await finishedEvent(id)
+    })
+
+    it("puts the run's Appium away once, after the run and when it didn't start", async () => {
+      appState.layout = MOBILE
+      const endMobile = vi.fn(async () => {})
+      deps.endMobile = endMobile
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      const id = await run()
+      expect(endMobile).not.toHaveBeenCalled()
+      await finishedEvent(id)
+      await vi.waitFor(() => expect(endMobile).toHaveBeenCalledTimes(1))
+      deps.prepareMobile = vi.fn(async () => {
+        appState.projectPath = '/another'
+        return { ready: true as const }
+      })
+      expect(await startRun(ALL, deps)).toHaveProperty('error')
+      expect(endMobile).toHaveBeenCalledTimes(2)
+      appState.projectPath = project
+      appState.layout = LAYOUT
+      await finishedEvent(await run())
+      expect(endMobile).toHaveBeenCalledTimes(2)
+    })
+
+    it('says that it is for a run, so that it can only be on the chosen device', async () => {
+      appState.layout = MOBILE
+      mobile.endRunAppium.mockClear()
+      mobile.ensureReady.mockResolvedValue({ ready: true })
+      delete deps.prepareMobile
+      delete deps.endMobile
+      await finishedEvent(await run())
+      expect(mobile.ensureReady).toHaveBeenCalledWith(project, { skip: false, forRun: true })
+      await vi.waitFor(() => expect(mobile.endRunAppium).toHaveBeenCalledTimes(1))
+    })
+
+    it('does not run when the check itself fails, not even with Run anyway', async () => {
+      // Then it isn't known which phone the tests would use
+      appState.layout = MOBILE
+      deps.prepareMobile = vi.fn(async () => {
+        throw new Error('EACCES')
+      })
+      const answer = await startRun({ ...ALL, skipMobileCheck: true }, deps)
+      expect(answer).toEqual({ error: "Couldn't check this project." })
+      expect(deps.prepareMobile).toHaveBeenCalledWith(project, { skip: true })
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('says why the phone could not be started, or that it was cancelled', async () => {
+      appState.layout = MOBILE
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, error: 'cancelled' as const }))
+      expect(await startRun(ALL, deps)).toEqual({ error: 'mobileNotStarted', reason: 'cancelled' })
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('says which connected devices the tests could run on', async () => {
+      appState.layout = MOBILE
+      const devices = ['R58M']
+      deps.prepareMobile = vi.fn(async () => ({
+        ready: false as const,
+        error: 'otherPhone' as const,
+        devices
+      }))
+      const answer = { error: 'mobileNotStarted', reason: 'otherPhone', devices }
+      expect(await startRun(ALL, deps)).toEqual(answer)
+    })
+
+    it('does not run when a project switch began while the phone was starting', async () => {
+      appState.layout = MOBILE
+      let settle!: () => void
+      deps.prepareMobile = vi.fn(async () => {
+        activation = new Promise<void>((resolve) => (settle = resolve))
+        setTimeout(() => {
+          appState.projectPath = '/another'
+          settle()
+        }, 10)
+        return { ready: true as const }
+      })
+      expect(await startRun(ALL, deps)).toHaveProperty('error')
+      activation = Promise.resolve()
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('refuses a run anyway option that is not a boolean', async () => {
+      appState.layout = MOBILE
+      const request = { ...ALL, skipMobileCheck: 'yes' } as unknown as RunRequest
+      expect(await startRun(request, deps)).toHaveProperty('error')
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('says the project could not be checked when the check fails', async () => {
+      appState.layout = MOBILE
+      deps.prepareMobile = vi.fn(async () => {
+        throw new Error('EACCES')
+      })
+      expect(await startRun(ALL, deps)).toEqual({ error: "Couldn't check this project." })
+    })
+
+    it('never checks a web project', async () => {
+      appState.layout = LAYOUT
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, checks: missing }))
+      await finishedEvent(await run())
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+    })
   })
 })

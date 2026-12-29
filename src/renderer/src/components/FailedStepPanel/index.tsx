@@ -6,7 +6,7 @@ import ScreenshotComparison from '@components/ScreenshotComparison'
 import { describeStep } from '@shared/describeStep'
 import { canRePick, editableValue } from '@shared/stepFixes'
 import type { Test } from '@shared/types/test'
-import type { FailedStepState } from '../../hooks/useFailedStep'
+import { shownFailure, type FailedStepState } from '../../hooks/useFailedStep'
 import StepPicture from './StepPicture'
 
 interface FailedStepPanelProps {
@@ -71,6 +71,8 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
 }) => {
   const { t } = useTranslation()
   const mapped = state.status === 'mapped' ? state : null
+  // The app never opened: running again may help, recording again won't
+  const neverOpened = state.status === 'unmapped' ? state.reason : undefined
   const recordedPicture = useRecordedPicture(test.id, mapped?.step.id ?? null)
   if (state.status === 'none') return null
 
@@ -106,6 +108,13 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
         )}
       </>
     )
+  } else if (neverOpened) {
+    heading = (
+      <>
+        <h2 className="text-sm font-semibold text-red-700">{t('failedStep.beforeFirst')}</h2>
+        <p className="text-sm text-neutral-dark">{t(neverOpened.key, neverOpened.params)}</p>
+      </>
+    )
   } else {
     heading = (
       <h2 className="text-sm font-semibold text-red-700">
@@ -135,7 +144,7 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
         {/* A lone picture keeps the size it has beside another */}
         {!mapped && <div className="flex-1" />}
       </div>
-      {!readOnly && fixed && onRunAgain && (
+      {!readOnly && (fixed || neverOpened) && onRunAgain && (
         <div className="flex flex-wrap gap-2">
           <Tooltip content={t('tooltips.failedStep.runAgain')} position="bottom">
             <button type="button" className={ACTION} onClick={onRunAgain}>
@@ -144,45 +153,63 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
           </Tooltip>
         </div>
       )}
-      {!readOnly && !fixed && (actions || offerRePick || canEditValue || onReRecord) && (
-        <div className="flex flex-wrap gap-2">
-          {offerRePick && (
-            <Tooltip content={t('tooltips.failedStep.rePick')} position="bottom">
-              <button type="button" className={ACTION} onClick={onRePick}>
-                {t('failedStep.rePick')}
-              </button>
-            </Tooltip>
-          )}
-          {canEditValue && (
-            <Tooltip content={t('tooltips.failedStep.editValue')} position="bottom">
-              <button type="button" className={ACTION} onClick={onEditValue}>
-                {t('failedStep.editValue')}
-              </button>
-            </Tooltip>
-          )}
-          {onReRecord && (
-            <Tooltip content={t('tooltips.failedStep.reRecord')} position="bottom">
-              <button
-                type="button"
-                className={ACTION}
-                onClick={() => onReRecord(mapped?.index ?? 0)}
+      {!readOnly &&
+        !fixed &&
+        !neverOpened &&
+        (actions || offerRePick || canEditValue || onReRecord) && (
+          <div className="flex flex-wrap gap-2">
+            {offerRePick && (
+              <Tooltip
+                content={t(
+                  mapped && 'element' in mapped.step && mapped.step.element?.os
+                    ? 'tooltips.failedStep.rePickPhone'
+                    : 'tooltips.failedStep.rePick'
+                )}
+                position="bottom"
               >
-                {t('failedStep.reRecord')}
-              </button>
-            </Tooltip>
-          )}
-          {replayFailed !== null && onReRecord && (
-            <Tooltip content={t('tooltips.failedStep.reRecord')} position="bottom">
-              <button type="button" className={ACTION} onClick={() => onReRecord(replayFailed - 1)}>
-                {t('failedStep.reRecordFrom', { m: replayFailed })}
-              </button>
-            </Tooltip>
-          )}
-          {actions}
-        </div>
-      )}
+                <button type="button" className={ACTION} onClick={onRePick}>
+                  {t('failedStep.rePick')}
+                </button>
+              </Tooltip>
+            )}
+            {canEditValue && (
+              <Tooltip content={t('tooltips.failedStep.editValue')} position="bottom">
+                <button type="button" className={ACTION} onClick={onEditValue}>
+                  {t('failedStep.editValue')}
+                </button>
+              </Tooltip>
+            )}
+            {onReRecord && (
+              <Tooltip content={t('tooltips.failedStep.reRecord')} position="bottom">
+                <button
+                  type="button"
+                  className={ACTION}
+                  onClick={() => onReRecord(mapped?.index ?? 0)}
+                >
+                  {t('failedStep.reRecord')}
+                </button>
+              </Tooltip>
+            )}
+            {replayFailed !== null && onReRecord && (
+              <Tooltip content={t('tooltips.failedStep.reRecord')} position="bottom">
+                <button
+                  type="button"
+                  className={ACTION}
+                  onClick={() => onReRecord(replayFailed - 1)}
+                >
+                  {t('failedStep.reRecordFrom', { m: replayFailed })}
+                </button>
+              </Tooltip>
+            )}
+            {actions}
+          </div>
+        )}
       {result.failure && (
-        <FailureDetails collapsed failure={result.failure} projectPath={projectPath} />
+        <FailureDetails
+          collapsed
+          failure={shownFailure(result.failure, state, test.steps)}
+          projectPath={projectPath}
+        />
       )}
       {!!result.comparisons?.length && (
         <ScreenshotComparison comparisons={result.comparisons} runId={result.finishedAt} />

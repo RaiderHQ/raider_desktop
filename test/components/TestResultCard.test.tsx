@@ -1,6 +1,9 @@
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import TestResultCard from '@components/TestResultCard'
 import '@testing-library/jest-dom'
+import { foundText, type FoundText } from '@shared/foundText'
+import type { Step } from '@shared/types/step'
+import type { TestResult } from '@foundation/Types/testResult'
 import { readFileSync } from 'fs'
 import { loadRaiderResults } from '@foundation/raiderResults'
 
@@ -37,7 +40,7 @@ describe('TestResultCard', () => {
   })
 
   it('shows failure message when expanded and message provided', () => {
-    render(<TestResultCard name="fail test" status="failed" message="expected true got false" />)
+    render(<TestResultCard name="fail test" status="failed" message={foundText('expected true got false')} />)
     fireEvent.click(screen.getByText('fail test'))
     expect(screen.getByText('expected true got false')).toBeInTheDocument()
   })
@@ -71,7 +74,7 @@ describe('TestResultCard', () => {
         <TestResultCard
           name="flaky"
           status="quarantined"
-          message="Net::ReadTimeout"
+          message={foundText('Net::ReadTimeout')}
           backtrace={['a.rb:1']}
         />
       )
@@ -107,6 +110,27 @@ describe('TestResultCard', () => {
     expect(screen.getByText('testResults.video')).toBeInTheDocument()
   })
 
+  it('asks for the video of this run, and says so when it cannot be played', () => {
+    const video = '/proj/raider-results/attachments/1-video.mp4'
+    const card = (finishedAt: string): React.JSX.Element => (
+      <TestResultCard
+        name="vid test"
+        status="failed"
+        video={video}
+        result={{ ...({} as TestResult), finishedAt }}
+      />
+    )
+    const { rerender } = render(card('10:00'))
+    fireEvent.click(screen.getByText('vid test'))
+    const src = screen.getByTestId('result-video').getAttribute('src')
+    fireEvent.error(screen.getByTestId('result-video'))
+    expect(screen.queryByTestId('result-video')).not.toBeInTheDocument()
+    expect(screen.getByText('testResults.videoUnplayable')).toBeInTheDocument()
+    // The next run has another one
+    rerender(card('10:05'))
+    expect(screen.getByTestId('result-video').getAttribute('src')).not.toBe(src)
+  })
+
   it('renders no video element when video is absent', () => {
     render(<TestResultCard name="vid test" status="failed" />)
     fireEvent.click(screen.getByText('vid test'))
@@ -114,8 +138,44 @@ describe('TestResultCard', () => {
   })
 })
 
+describe('TestResultCard for a test that is code', () => {
+  const seen = foundText('expected the block to have value "x", last seen "hunter2" after 10.0s')
+  const compared = foundText('\nexpected: "x"\n     got: "hunter2"\n')
+  const exceptionClass = 'RSpec::Expectations::ExpectationNotMetError'
+  const typed: Step = {
+    id: 't',
+    kind: 'type',
+    element: { strategy: 'css', value: '#password' },
+    text: '',
+    secret: true
+  }
+  const cardText = (message: FoundText, knownSteps: Step[] = [], asFailure = true): string => {
+    const failure = asFailure ? { message, exceptionClass, backtrace: [] } : undefined
+    const { container, unmount } = render(
+      <TestResultCard {...{ name: 'Login', status: 'failed', message, failure, knownSteps }} />
+    )
+    fireEvent.click(screen.getByText('Login'))
+    const text = container.textContent ?? ''
+    unmount()
+    return text
+  }
+
+  it('never shows what a field holds: nothing says that it is no password', () => {
+    for (const text of [cardText(seen), cardText(seen, [], false)]) {
+      expect(text).not.toContain('hunter2')
+      expect(text).toContain('failedStep.messageHidden')
+    }
+  })
+
+  it('shows no other comparison either when the test is known to type a password', () => {
+    expect(cardText(compared, [typed])).not.toContain('hunter2')
+    expect(cardText(compared)).toContain('got: "hunter2"')
+    expect(cardText(foundText('boom'), [typed])).toContain('boom')
+  })
+})
+
 describe('TestResultCard failure details', () => {
-  const failure = { message: 'boom', backtrace: [] as string[] }
+  const failure = { message: foundText('boom'), backtrace: [] as string[] }
 
   it.each(['failed', 'broken', 'quarantined'])(
     'renders failure-details for %s with failure',
@@ -134,7 +194,7 @@ describe('TestResultCard failure details', () => {
 
   it('keeps the old message and screenshot link without failure', () => {
     render(
-      <TestResultCard name="Example" status="failed" message="old msg" screenshot="/p/s.png" />
+      <TestResultCard name="Example" status="failed" message={foundText('old msg')} screenshot="/p/s.png" />
     )
     fireEvent.click(screen.getByText('Example'))
     expect(screen.queryByTestId('failure-details')).not.toBeInTheDocument()
@@ -181,7 +241,7 @@ describe('TestResultCard with a result that has no browser', () => {
       <TestResultCard
         name="code test"
         status="failed"
-        failure={{ message: 'boom', exceptionClass: 'RuntimeError', backtrace: ['a.rb:1'] }}
+        failure={{ message: foundText('boom'), exceptionClass: 'RuntimeError', backtrace: ['a.rb:1'] }}
         result={{ name: 'code test', status: 'failed' }}
       />
     )

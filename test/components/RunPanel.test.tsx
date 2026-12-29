@@ -1,5 +1,6 @@
 import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { foundText } from '@shared/foundText'
 import RunPanel from '@components/RunPanel'
 import { useRunStore } from '@foundation/Stores/runStore'
 import useProjectStore from '@foundation/Stores/projectStore'
@@ -95,7 +96,7 @@ describe('RunPanel', () => {
   it('keeps the reason a run could not run in view while minimised', () => {
     setRun(
       makeRun({
-        output: [{ stream: 'stderr', chunk: '\nCould not find gem\n' }],
+        output: [{ stream: 'stderr', chunk: foundText('\nCould not find gem\n') }],
         finished: finished('errored', 0)
       })
     )
@@ -131,6 +132,22 @@ describe('RunPanel', () => {
     render(<RunPanel routeKey="/tests" />)
     expect(screen.queryByTestId('run-close')).not.toBeInTheDocument()
     expect(screen.getByTestId('run-cancel')).toBeInTheDocument()
+  })
+
+  it('says that preparing a phone takes longer only until a test passed there', () => {
+    localStorage.clear()
+    useProjectStore.setState({ layout: { automation: 'appium' } as never })
+    const phase = { phase: 'running' } as const
+    setRun(makeRun(phase, [test1('a', 'started')]))
+    const ui = (): JSX.Element => <RunPanel routeKey="/tests" />
+    const { rerender } = render(ui())
+    expect(screen.getByText('mobileRun.firstTime')).toBeInTheDocument()
+    act(() => setRun(makeRun(phase, [test1('a', 'passed')])))
+    act(() => setRun(makeRun(phase, [test1('a', 'started')])))
+    rerender(ui())
+    expect(screen.getByText('mobileRun.opening')).toBeInTheDocument()
+    useProjectStore.setState({ layout: null })
+    localStorage.clear()
   })
 
   it('renders nothing for a different routeKey', () => {
@@ -201,6 +218,15 @@ describe('RunPanel', () => {
     expect(screen.queryByTestId('run-rerun-failed')).toBeNull()
     fireEvent.click(screen.getByTestId('run-again'))
     expect(onRunAgain).toHaveBeenCalled()
+  })
+
+  it('Run again waits while another start is on its way', () => {
+    setRun(makeRun({ finished: finished('failed') }, [test1('a1', 'failed')]))
+    act(() => useRunStore.setState({ isStarting: true }))
+    render(<RunPanel routeKey="/tests" onRunAgain={vi.fn()} onRerunFailed={vi.fn()} />)
+    expect(screen.getByTestId('run-again')).toBeDisabled()
+    expect(screen.getByTestId('run-rerun-failed')).toBeDisabled()
+    act(() => useRunStore.setState({ isStarting: false }))
   })
 
   it('shows failed with Re-run failed', () => {
@@ -354,8 +380,8 @@ describe('RunPanel', () => {
     setRun(
       makeRun({
         output: [
-          { stream: 'stdout', chunk: 'hello', worker: 1 },
-          { stream: 'stderr', chunk: 'plain' }
+          { stream: 'stdout', chunk: foundText('hello'), worker: 1 },
+          { stream: 'stderr', chunk: foundText('plain') }
         ],
         finished: finished('failed', 1, { truncated: true })
       })
@@ -369,6 +395,21 @@ describe('RunPanel', () => {
     fireEvent(details, new Event('toggle'))
     expect(details).toHaveTextContent('[w1] hello')
     expect(details).toHaveTextContent('run.trimmed')
+  })
+
+  it('shows nothing in the output that a field held', () => {
+    const seen = foundText('expected x to have value "a", last seen "hunter2" after 1.0s')
+    setRun(
+      makeRun({ output: [{ stream: 'stderr', chunk: seen }], finished: finished('errored', 1) })
+    )
+    render(<RunPanel routeKey="/tests" />)
+    const details = screen.getByTestId('run-tech-details') as HTMLDetailsElement
+    details.open = true
+    fireEvent(details, new Event('toggle'))
+    for (const id of ['run-tech-details', 'run-error-reason']) {
+      expect(screen.getByTestId(id)).toHaveTextContent('last seen run.hiddenValue after')
+      expect(screen.getByTestId(id)).not.toHaveTextContent('hunter2')
+    }
   })
 
   it('notes output trimmed in the app while the run is still going', () => {
@@ -386,7 +427,7 @@ describe('RunPanel', () => {
   it('gives the reason a run could not run', () => {
     setRun(
       makeRun({
-        output: [{ stream: 'stderr', chunk: '\nCould not find gem\nmore detail\n' }],
+        output: [{ stream: 'stderr', chunk: foundText('\nCould not find gem\nmore detail\n') }],
         finished: finished('errored', 0)
       })
     )
@@ -397,7 +438,7 @@ describe('RunPanel', () => {
   it('gives no reason for a run that failed normally', () => {
     setRun(
       makeRun({
-        output: [{ stream: 'stderr', chunk: 'boom\n' }],
+        output: [{ stream: 'stderr', chunk: foundText('boom\n') }],
         finished: finished('failed', 1)
       })
     )

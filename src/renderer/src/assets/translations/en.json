@@ -65,17 +65,29 @@
       "selectFolder": "Select a folder to save your project"
     },
     "title": "Create a new project",
-    "subtitle": "Name your project, choose a CI provider and pick any add-ons.",
+    "subtitle": "Name your project, say what you are testing and pick any add-ons.",
     "input": {
       "label": "Project name",
       "placeholder": "Enter project name",
       "hint": "Letters, numbers, underscores and hyphens, with no spaces. For example my_project.",
       "invalid": "Use letters, numbers, underscores and hyphens only, with no spaces. For example my_project."
     },
+    "target": {
+      "label": "What are you testing?",
+      "web": "Website",
+      "mobile": "Mobile app"
+    },
+    "phones": {
+      "label": "Which phones?",
+      "ios": "iPhone (iOS)",
+      "android": "Android",
+      "both": "Both"
+    },
     "ci": {
       "label": "CI provider",
       "github": "GitHub Actions",
-      "azure": "Azure Pipelines"
+      "azure": "Azure Pipelines",
+      "mobileAzure": "Azure Pipelines isn't available for mobile projects yet."
     },
     "addons": {
       "title": "Add-ons",
@@ -335,7 +347,9 @@
     "breakdown": "Test results breakdown",
     "status": "Status",
     "viewScreenshot": "View screenshot",
+    "notAllowed": "Raider can't show the results of this project: it only reads results from projects in your home folder, and this one is somewhere else. Move the project into your home folder, open it from there and run the tests again.",
     "video": "Failure video",
+    "videoUnplayable": "This video can't be played here. It may be missing, or in a format that older versions used. Run the test again to get a new one.",
     "passed": "Passed",
     "failed": "Failed",
     "skipped": "Skipped",
@@ -364,6 +378,7 @@
       "subtitle": "Run your tests from the Tests tab or the Files tab, and the results will appear here.",
       "step1": "Open the Tests tab and pick a test, or the Files tab to run the whole project.",
       "step2": "Use the toolbar to choose your browser, run mode, and timeout.",
+      "step2Mobile": "In the Files tab, choose the device and the app file to test.",
       "step3": "Click Run — then come back here to see the results."
     },
     "openReport": "Open report",
@@ -603,6 +618,7 @@
     "autosaved": "Changes to this test are saved automatically.",
     "stop": "Stop & save",
     "addAssertion": "Add validation…",
+    "nothingRecorded": "Nothing was recorded, so no test was saved.",
     "assertPickStarting": "Getting ready to pick…",
     "assertPickBanner": "Click the thing you want to check. Press Esc to cancel.",
     "recording": "Recording",
@@ -635,16 +651,18 @@
       "testId": "Found by test id · {{value}}",
       "text": "Found by text · \"{{text}}\"",
       "id": "Found by id",
+      "mobileId": "Found by id · {{value}}",
+      "place": "Found by its place on the screen",
       "css": "Found by CSS",
       "xpath": "Found by XPath",
       "rowText": "Found by row text · \"{{text}}\"",
       "listItemText": "Found by list item text · \"{{text}}\"",
       "cssOlder": "Found by CSS (older recording)",
       "xpathOlder": "Found by XPath (older recording)",
-      "weak": "This step finds the element by its position in the page, which can break when the page changes. Re-record the step to pick a steadier one."
+      "weak": "This step finds the element by its position in the page, which can break when the page changes. Re-record the step to pick a steadier one.",
+      "weakMobile": "This step finds the element by its place on the screen, which can break when the app changes. An id for it in the app would hold up better."
     },
     "unsupported": {
-      "mobile": "Mobile projects are not supported in this version.",
       "minitest": "This project uses a test style Raider can't record into yet.",
       "capybara": "This project uses a test style Raider can't record into yet.",
       "noGemfile": "Raider couldn't find the files it needs to set up this project.",
@@ -652,6 +670,8 @@
       "gemTooOld": "This project uses a ruby_raider older than 4.0, so Raider can't record into it or run it. Use Update ruby_raider beside the tests list."
     },
     "saveFailed": "Raider couldn't save this test. Your work is still here.",
+    "phoneExport": "A test for a phone needs the rest of its project, so it can't be saved as a file of its own.",
+    "wrongKind": "A test for a website and a test for a phone can't be mixed, so Raider didn't save this one.",
     "runFailed": "Raider couldn't run this test.",
     "noRuby": "Raider can't find Ruby on this computer, so it can't run tests yet.",
     "noStartUrl": "There's no page to start recording on. Enter a URL for this test, or set the project's base URL in Settings.",
@@ -785,6 +805,25 @@
       "waitForElementEnabled": "Wait for \"{{element}}\" to be enabled",
       "clickElement": "Click \"{{element}}\"",
       "clickRegion": "Click an empty area of the page",
+      "openApp": "Open the app",
+      "tapElement": "Tap \"{{element}}\"",
+      "tapRegion": "Tap an area without a name",
+      "clearText": "Clear \"{{element}}\"",
+      "scrollTo": "Scroll to \"{{element}}\"",
+      "scrollToWithoutKeyboard": "Close the keyboard and scroll to \"{{element}}\"",
+      "back": "Go back",
+      "swipe": {
+        "up": "Swipe up",
+        "down": "Swipe down",
+        "left": "Swipe left",
+        "right": "Swipe right"
+      },
+      "swipeWithoutKeyboard": {
+        "up": "Close the keyboard and swipe up",
+        "down": "Close the keyboard and swipe down",
+        "left": "Close the keyboard and swipe left",
+        "right": "Close the keyboard and swipe right"
+      },
       "pressKey": "Press the {{key}} key on \"{{element}}\"",
       "typeText": "Type \"{{text}}\" into \"{{element}}\"",
       "typeSecret": "Type secret (from {{name}}) into \"{{element}}\"",
@@ -805,6 +844,10 @@
       "custom": "Custom code step",
       "thisElement": "this element",
       "notFound": "Couldn't find {{element}}",
+      "checkFailed": "This check didn't pass.",
+      "valueHidden": "expected {{expected}}. Raider doesn't show what the field holds, because it could be a password.",
+      "notDone": "The phone couldn't do this step.",
+      "keyboardOpen": "Raider couldn't close the phone's keyboard, and the swipe would type on it.",
       "delete": "Delete step",
       "secretRename": "Change variable",
       "secretNameLabel": "Variable name",
@@ -819,6 +862,8 @@
   "guide": {
     "title": "Recording a test",
     "step1": "Use the page on the right as you normally would. Every click and keystroke becomes a step here.",
+    "phoneStep1": "Click the picture of the phone on the right to tap, and drag or scroll on it to swipe. Every action becomes a step here.",
+    "phoneStep2": "To add a validation, press Add validation…, click something on the picture, and choose what to check.",
     "step2": "To add a validation, press Add validation… (or right-click the page) and choose what to check.",
     "step3Before": "Press Stop & save",
     "step3Middle": " when you are done, then Run",
@@ -947,7 +992,8 @@
       },
       "files": {
         "title": "Files & test settings",
-        "message": "Browse all files in your project on the left — click any file to preview it on the right.\n\nUse the toolbar above to set which browser to use, whether to run headlessly, which tests to run, and the timeout.\n\nThese settings apply every time you run your tests."
+        "message": "Browse all files in your project on the left — click any file to preview it on the right.\n\nUse the toolbar above to set which browser to use, whether to run headlessly, which tests to run, and the timeout.\n\nThese settings apply every time you run your tests.",
+        "messageMobile": "Browse all files in your project on the left — click any file to preview it on the right.\n\nUse the settings above to choose the device, the app file to test and which tests to run.\n\nThese settings apply every time you run your tests."
       },
       "dashboard": {
         "title": "Project dashboard",
@@ -956,7 +1002,7 @@
     },
     "createProject": {
       "title": "About creating a project",
-      "message": "Give your project a name, choose a CI provider and add-ons, and Ruby Raider sets up a web project (Selenium + RSpec) for you.\n\nRuby Raider will generate a ready-to-use folder structure for you."
+      "message": "Give your project a name, say whether you're testing a website or a mobile app, choose a CI provider and add-ons, and Ruby Raider sets up the project for you.\n\nRuby Raider will generate a ready-to-use folder structure for you."
     }
   },
   "tooltips": {
@@ -999,6 +1045,7 @@
       "cancelNew": "Go back without starting a recording",
       "cancelPick": "Stop picking and keep recording",
       "addAssertion": "Pick something on the page and add a validation for it",
+      "addAssertionPhone": "Pick something on the phone's screen and add a validation for it",
       "examples": "Pick which test in the file to work on",
       "saveAsNew": "Keep these steps as a separate recorded test"
     },
@@ -1012,6 +1059,7 @@
     "failedStep": {
       "editValue": "Change the typed text",
       "rePick": "Pick the element again on the page",
+      "rePickPhone": "Pick the element again on the phone's screen",
       "reRecord": "Record this step and the ones after it again",
       "runAgain": "Run the test again",
       "fixInTest": "Open the failed step in the test",
@@ -1041,7 +1089,14 @@
       "browserOptions": "Extra flags for the browser, for example no-sandbox",
       "forgetLogin": "Delete this saved login",
       "treeRow": "Open in the editor; right-click for more",
-      "runTests": "Run every test in the project"
+      "runTests": "Run every test in the project",
+      "moreOptionsMobile": "How quarantined tests count",
+      "runOn": "Which phone the next run uses",
+      "device": "The simulator or emulator the tests run on",
+      "deviceName": "The exact name of the simulator, emulator or phone",
+      "osVersion": "The version of the phone's system, for example 26.0 or 14",
+      "appFile": "The app the tests install and open",
+      "chooseApp": "Pick the app file on this computer"
     },
     "recordingSettings": {
       "expand": "Show the recording settings",
@@ -1079,6 +1134,8 @@
     },
     "newProject": {
       "name": "Lowercase letters, numbers and underscores; this is the folder name",
+      "target": "A site in a browser, or an app on a phone",
+      "phones": "Which phones the app under test runs on",
       "ci": "Which CI service gets a ready-made pipeline file",
       "accessibility": "Adds an accessibility check to every test",
       "examples": "Adds example pages and tests to learn from",
@@ -1134,6 +1191,9 @@
       "runTicked": "Run the ticked tests now",
       "scheduleTicked": "Schedule the ticked tests",
       "clearTicked": "Untick every test"
+    },
+    "mobileSetup": {
+      "toggle": "Show or hide what testing on a phone needs"
     }
   },
   "run": {
@@ -1168,6 +1228,7 @@
     "otherProject": "A run is in progress in {{project}}.",
     "technicalDetails": "Technical details",
     "trimmed": "The start of this output was trimmed.",
+    "hiddenValue": "(hidden, because it could be a password)",
     "state": {
       "queued": "Queued",
       "started": "Running",
@@ -1255,6 +1316,7 @@
     "whenFailed": "When it failed",
     "technicalDetails": "Technical details",
     "unmapped": "Couldn't tell which step failed",
+    "beforeFirst": "The test failed before its first step",
     "finding": "Finding the failed step…",
     "noRecordingPicture": "No picture from the recording for this step",
     "noRunPicture": "No picture from this run",
@@ -1266,15 +1328,19 @@
     "runAgain": "Run again",
     "fixed": "Fixed. Run again to check.",
     "pageShowed": "The page showed: {{actual}}",
+    "appShowed": "The app showed: {{actual}}",
     "useThis": "Use this",
     "value": "Value",
     "pickBanner": "Click the element step {{n}} should use. Press Esc to cancel.",
     "pickLoading": "Getting to step {{n}}…",
+    "messageHidden": "This message is hidden, because it could hold a password.",
+    "pickedPassword": "That is a password field. Raider never reads a password, so it can't check it. Pick another element.",
     "pageChangedWhilePicking": "The page changed while picking. Try Re-pick again.",
     "replayFailed": "Couldn't get to step {{n}}: step {{m}} didn't work.",
     "reRecordFrom": "Re-record from step {{m}}",
     "reRecordConfirmTitle": "Re-record from step {{n}}?",
     "reRecordConfirmBody": "Steps {{n}}–{{last}} will be replaced by what you record.",
+    "reRecordConfirmBodyOne": "Step {{n}} will be replaced by what you record.",
     "save": "Save",
     "reason": {
       "notFound": "Couldn't find {{element}}.",
@@ -1288,7 +1354,20 @@
       "expected": "Expected {{expected}}, but the page showed {{actual}}.",
       "checkFailed": "The check on {{element}} didn't pass.",
       "cantOpen": "Couldn't open {{url}}.",
-      "generic": "This step didn't work."
+      "generic": "This step didn't work.",
+      "expectedApp": "Expected {{expected}}, but the app showed {{actual}}.",
+      "expectedNothing": "Expected {{expected}}, but there was no text.",
+      "stillVisible": "{{element}} was still showing.",
+      "valueHidden": "The field doesn't hold {{expected}}. Raider doesn't show what is in it, because it could be a password.",
+      "codeValue": "A field doesn't hold {{expected}}.",
+      "notChecked": "Found {{element}}, but it wasn't switched on or selected.",
+      "secretMissing": "This test types a password from {{name}}, which isn't set on this computer. Set it, restart Raider, then run the test again.",
+      "openTimeout": "The app didn't open in time. The phone may be busy or still starting. Run the test again.",
+      "openUnreachable": "Raider couldn't reach the phone. Run the test again.",
+      "openNoAnswer": "The connection to the phone was lost while the app was opening. Run the test again.",
+      "didNotOpen": "The app didn't open, and Raider can't tell why. Technical details show what was reported.",
+      "codeNotFound": "Couldn't find something that this test looks for.",
+      "phoneTimeout": "The phone took too long to answer. Run the test again."
     }
   },
   "common": {
@@ -1594,7 +1673,8 @@
       "textContains": "Check its text contains…",
       "valueIs": "Check its value is…",
       "titleIs": "Check the page title is…",
-      "urlContains": "Check the address contains…"
+      "urlContains": "Check the address contains…",
+      "couldBePassword": "Some checks are left out: there could be a password"
     }
   },
   "header": {
@@ -1624,9 +1704,190 @@
     "failed": "Raider couldn't update ruby_raider.",
     "failedRepinned": "Raider couldn't finish the update. The Gemfile already pins ruby_raider ~> 4.0: run bundle update ruby_raider in the project to finish."
   },
-  "mobileUnsupported": {
-    "title": "Mobile projects are not supported",
-    "message": "This is a mobile (Appium) project. This version of Ruby Raider works with web projects only, so it can't open, record or run it.",
-    "openAnother": "Open another project"
+  "device": {
+    "title": "Device settings",
+    "runOn": "Run tests on",
+    "ios": "iPhone (iOS)",
+    "android": "Android",
+    "device": "Device",
+    "typeName": "Type a name…",
+    "looking": "Looking for devices…",
+    "noneFound": {
+      "ios": "Raider found no iPhone simulators on this computer. You can type a name.",
+      "android": "Raider found no Android emulators on this computer. You can type a name."
+    },
+    "deviceName": "Device name",
+    "osVersion": "OS version",
+    "enterVersion": "Enter this device's OS version.",
+    "chooseRunOn": "Choose which phone to run the tests on.",
+    "appFile": "App file",
+    "choose": "Choose…",
+    "fileMissing": "Raider can't find this file.",
+    "chooseAppPrompt": "Choose the app file to test before running.",
+    "readError": "Raider couldn't read this project's device settings.",
+    "saved": "Saved",
+    "saveFailed": "Raider couldn't save the device settings.",
+    "chooseFailed": "Raider couldn't choose the app file.",
+    "notAnApp": {
+      "ios": "Choose an .app or .ipa file.",
+      "android": "Choose an .apk or .aab file."
+    }
+  },
+  "phoneRecorder": {
+    "picture": "The phone's screen",
+    "back": "Back",
+    "refresh": "Refresh",
+    "busy": "Working on the phone…",
+    "replaying": "Running the earlier steps on the phone…",
+    "typeInto": "Type into {{field}}",
+    "typeIntoField": "Type into this field",
+    "type": "Type",
+    "clear": "Clear",
+    "tapField": "Tap it",
+    "secret": "This is a password field. Raider types it on the phone but never saves it.",
+    "ended": "The phone was closed, or the app on it stopped, so the recording ended. Your steps are still here.",
+    "endedNext": "Stop & save keeps them. Record again opens the app, runs these steps and lets you go on.",
+    "recordAgain": "Record again",
+    "notReady": "The phone isn't ready to record on yet",
+    "readyNow": "Everything is ready. Press Record to start.",
+    "hint": {
+      "none": "Click to tap. Drag or scroll to swipe.",
+      "pick": "Click the element on the picture. It is only chosen, not tapped.",
+      "changed": "The screen changed. Look at the new picture and try again.",
+      "nothingHere": "There is nothing to tap there. Click directly on a button, a field or a text.",
+      "buttonInMiddle": "The phone would press the button in the middle of this. Click on that button, or on a text or picture beside it.",
+      "webView": "This part of the app is a web page. Raider can't look inside it yet.",
+      "keyboard": "To type, click a field on the picture and type here.",
+      "keyboardHidden": "The phone's keyboard is open now. An iPhone hides it in pictures while a password is typed, so you see what is behind it. To close it, click where its return key is, at the bottom right, or click an empty part of the app.",
+      "keyboardPick": "The phone's keyboard is open there, and it is no part of the app. An iPhone hides it in pictures while a password is typed. Click something above it. If what you need is behind it, cancel and add a step before this one that closes the keyboard.",
+      "noText": "There is nothing with words there. Click on a text or a field.",
+      "notScrollable": "Nothing scrolls there. Start on a part that does.",
+      "keyboardOpen": "Raider couldn't close the phone's keyboard, and this swipe would type on it. Press Back, or swipe a part in the upper half of the screen.",
+      "failed": "The phone couldn't do that. Try again.",
+      "noAnswer": "Raider can't get a picture from the phone. Press Refresh. If that doesn't help, Stop & save keeps your steps.",
+      "unreadable": "Raider can't read this screen, so nothing on it can be tapped. Press Refresh to try again.",
+      "ended": "The recording ended."
+    },
+    "notStarted": {
+      "settingUp": "Appium is still being set up. Try again when it is done.",
+      "appiumFailed": "Appium didn't start. Try again.",
+      "deviceFailed": "Raider couldn't start the phone. Try to start it in Xcode or Android Studio.",
+      "deviceTimeout": "The phone took too long to start. Try again when it is ready.",
+      "running": "Tests are running. Record when they are done.",
+      "otherPlatform": "These steps were recorded on another kind of phone. Choose that phone in the device settings, or start over.",
+      "noPlatform": "Choose whether to test on an iPhone or on Android in the device settings, then try again.",
+      "noPhone": "This project's tests don't use a phone on this computer, so Raider can't record on it.",
+      "sessionFailed": "Raider couldn't open the app on the phone. Check the app file in the device settings, then try again."
+    },
+    "notStartedTitle": "The recording didn't start",
+    "recordedOn": {
+      "ios": "iPhone",
+      "android": "Android"
+    },
+    "otherPhone": {
+      "title": "Run on another kind of phone?",
+      "some": {
+        "ios_one": "{{count}} of these tests was recorded on an iPhone, and the project now runs on Android. It may not work there.",
+        "ios_other": "{{count}} of these tests were recorded on an iPhone, and the project now runs on Android. They may not work there.",
+        "android_one": "{{count}} of these tests was recorded on Android, and the project now runs on an iPhone. It may not work there.",
+        "android_other": "{{count}} of these tests were recorded on Android, and the project now runs on an iPhone. They may not work there."
+      },
+      "ios": "This test was recorded on an iPhone, and the project now runs on Android. It may not work there.",
+      "android": "This test was recorded on Android, and the project now runs on an iPhone. It may not work there."
+    }
+  },
+  "mobileRun": {
+    "recording": "The phone is being used for a recording. Stop & save it first.",
+    "title": "The tests can't run yet",
+    "tryAgain": "Try again",
+    "openDeviceSettings": "Open device settings",
+    "runAnyway": "Run anyway",
+    "otherPhone": {
+      "why": "The tests could run on a phone or emulator that you didn't choose, because this project's settings don't say exactly which one to use. Unplug it or close it, then try again.",
+      "add_one": "To run the tests on it instead, open the config folder on the Files tab, then the file capabilities.yml. Add this line right below the line that starts with deviceName:",
+      "add_other": "To run the tests on one of them instead, open the config folder on the Files tab, then the file capabilities.yml. Add one of these lines right below the line that starts with deviceName:",
+      "where": "Use the first deviceName, under appium:options, not the one under browserstack. If the file has a part for ios and one for android, use the one in the android part. Put the same number of spaces in front of the new line as deviceName has. If a line there already starts with udid, change that line instead. Save the file, then try again."
+    },
+    "unknownPhones": {
+      "why": "Raider couldn't check which phones are connected, so the tests could run on one that you didn't choose.",
+      "tools": "Unplug any phone that the tests shouldn't use. Then open Android Studio and check in its settings, under Android SDK, SDK Tools, that Android SDK Platform-Tools is installed. Then try again.",
+      "add": "If you know the id of the phone or emulator to use, you can add it instead. Open the config folder on the Files tab, then the file capabilities.yml. Right below the line that starts with deviceName, add a line with udid, a colon, a space and the id in quotes."
+    },
+    "anyPhone": {
+      "why": "The tests could run on any iPhone that is connected, because this project's settings don't name one.",
+      "simulator": "To use the simulator you chose, open the config folder on the Files tab, then the file capabilities.yml. Delete the line that says udid: auto, save the file, then try again.",
+      "phone": "To use one iPhone instead, replace the word auto in that line with the iPhone's identifier. Xcode shows it under Window > Devices and Simulators."
+    },
+    "firstTime": "Preparing the phone. The first time takes a minute or two.",
+    "opening": "Preparing the phone…",
+    "step": {
+      "openingApp": "Opening the app…",
+      "checking": "Checking what the tests need…",
+      "startingAppium": "Starting Appium…",
+      "startingDevice": "Starting {{device}}…",
+      "waitingForDevice": "Waiting for {{device}} to be ready. This can take a minute or two."
+    },
+    "notStarted": {
+      "settingUp": "Appium is still being set up. Try again when it is done.",
+      "appiumFailed": "Appium didn't start. Try again.",
+      "deviceFailed": "Raider couldn't start the phone. Try to start it in Xcode or Android Studio.",
+      "deviceTimeout": "The phone took too long to start. Try again when it is ready."
+    }
+  },
+  "mobileSetup": {
+    "title": "Testing on a phone",
+    "ok": "Ready",
+    "allReady": "Everything is ready to run tests",
+    "allButDevice": "Ready, except for the device: Raider can't check it",
+    "missing_one": "{{count}} thing to do before the first run",
+    "missing_other": "{{count}} things to do before the first run",
+    "checkAgain": "Check again",
+    "otherDevice": "This project's settings name another device, so tests run on that one.",
+    "check": {
+      "appium": "Appium",
+      "driver": "Appium add-on for this phone",
+      "xcode": "Xcode",
+      "androidTools": "Android tools",
+      "java": "Java",
+      "device": "Device",
+      "app": "App file"
+    },
+    "problem": {
+      "noNode": "Raider needs Node.js 20.19 or newer to set up Appium. Install it, then check again.",
+      "appiumMissing": "This program controls the phone during a test. Raider can set it up for you.",
+      "portTaken": "Another program is in the place where the tests look for Appium. Close that program, then check again.",
+      "driverMissing": "Appium can't control this kind of phone yet. Raider can add what is missing.",
+      "macOnly": "iPhone tests run only on a Mac.",
+      "xcodeMissing": "Install Xcode from the App Store, open it once, then check again.",
+      "xcodeNotFinished": "Open Xcode once to finish installing it, then check again.",
+      "androidToolsMissing": "Install Android Studio and open it once to get the Android tools, then check again.",
+      "javaMissing": "Install Android Studio, which includes Java, then check again.",
+      "noPlatform": "This project doesn't say which kind of phone to test on. Choose it in the device settings on the Files tab.",
+      "deviceNotChosen": "Choose a device in the device settings on the Files tab.",
+      "deviceNotFound": "{{name}} isn't among the simulators and emulators on this computer. Choose another one in the device settings on the Files tab.",
+      "noDevices": "There are no simulators or emulators on this computer. Add one in Xcode for iPhone, or in Android Studio for Android.",
+      "appMissing": "Raider can't find the app file {{name}}. Choose it in the device settings on the Files tab.",
+      "appNotChosen": "Choose the app file in the device settings on the Files tab."
+    },
+    "setUp": "Set up Appium",
+    "getNode": "Get Node.js",
+    "starting": "Setting up Appium…",
+    "progress_one": "Setting up Appium… {{count}} part downloaded",
+    "progress_other": "Setting up Appium… {{count}} parts downloaded",
+    "cancel": "Cancel",
+    "confirm": {
+      "title": "Set up Appium?",
+      "message": "Raider will download {{packages}} from {{source}}. It takes about {{size}} MB in {{folder}}. Nothing else on this computer changes.",
+      "download": "Download and set up"
+    },
+    "error": {
+      "noNode": "Raider needs Node.js 20.19 or newer to set up Appium.",
+      "unsupported": "Raider can't set up Appium on Windows. Install it yourself, then check again.",
+      "busy": "Raider is running tests or setting up Appium in another window. Wait until that is done, then try again.",
+      "stalled": "The download stopped making progress. Check your connection, then try again.",
+      "offline": "Raider couldn't reach the download server. Check your connection, then try again.",
+      "diskFull": "There is not enough free disk space. Free up 1 GB, then try again.",
+      "failed": "Raider couldn't set up Appium. Try again."
+    }
   }
 }

@@ -9,6 +9,7 @@ import { hashRuby } from '../tests/codeHash'
 import { slugify } from '../tests/recordedTests'
 import { writeSidecar } from '../tests/sidecar'
 import { normalizeTags } from '../../../shared/tags'
+import { PHONE_EXPORT_ERROR } from './exportTest'
 import { safeError } from '../../utils/safeLog'
 import type { Sidecar } from '../../../shared/types/projectTest'
 
@@ -16,6 +17,10 @@ export default async (): Promise<{ success: boolean; path?: string; error?: stri
   const window = BrowserWindow.getFocusedWindow()
   if (!window) {
     return { success: false, error: 'No focused window found.' }
+  }
+
+  if (appState.layout?.automation === 'appium') {
+    return { success: false, error: PHONE_EXPORT_ERROR }
   }
 
   const { canceled, filePath } = await dialog.showSaveDialog(window, {

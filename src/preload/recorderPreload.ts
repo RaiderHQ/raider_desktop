@@ -8,12 +8,15 @@ import {
   withoutText,
   type SelectorPick
 } from './selectorStrategy'
-import { fieldValue } from './secretField'
+import { fieldValue, watchSecretFields } from './secretField'
 import { assertionFields } from './assertionFields'
 import { installPickMode } from './pickMode'
 import { installFieldPicks } from './fieldPicks'
 import { pressed } from './buttonOfIcon'
 import { isToggle, toggleOf, toggleToClick } from './toggles'
+
+// Before everything else that listens, and may keep an event from the others
+watchSecretFields(window)
 
 // Events fired before the IPC call resolves use the defaults.
 let selectorPriorities: string[] = DEFAULT_PRIORITIES

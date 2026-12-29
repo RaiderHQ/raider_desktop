@@ -32,7 +32,7 @@ vi.mock('../../src/main/handlers/appState', () => ({
   }
 }))
 vi.mock('../../src/main/handlers/recording/startRecordingMain', () => ({
-  default: vi.fn(() => ({ success: true, url: 'http://x', preloadPath: '/p' }))
+  startWebsiteRecording: vi.fn(() => ({ success: true, url: 'http://x', preloadPath: '/p' }))
 }))
 
 import replayStepsAndRecord from '../../src/main/handlers/recording/replayStepsAndRecord'

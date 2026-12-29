@@ -558,7 +558,7 @@ describe('save-recording after a flow request', () => {
     await setActiveProject(project)
     appState.sessionUrl = 'https://shop.test/'
     const start = startRecordingMain as (options?: unknown) => ReturnType<typeof startRecordingMain>
-    expect(start({ mode: 'flow' }).success).toBe(true)
+    expect((await start({ mode: 'flow' })).success).toBe(true)
     appState.recorderWebContentsId = 42
 
     try {
@@ -576,5 +576,28 @@ describe('save-recording after a flow request', () => {
     } finally {
       appState.recorderWebContentsId = null
     }
+  })
+})
+
+describe('a test of the other kind', () => {
+  const phoneTest: Test = {
+    ...checkout('t-phone'),
+    steps: [{ id: 'o', kind: 'openApp', os: 'ios' }]
+  }
+
+  it('is not saved into a project of websites, nor a website into one of apps', async () => {
+    await setActiveProject(project)
+    const store = filesStore()!
+    const refused = { success: false, error: expect.stringContaining("can't be mixed") }
+    expect(await saveRecordedTestInProject(store, phoneTest)).toEqual(refused)
+    const mobile = { ...store, layout: { ...store.layout, automation: 'appium' as const } }
+    expect(await saveRecordedTestInProject(mobile, checkout())).toEqual(refused)
+    // Nor one found by its row, which an older ruby_raider would get as plain XPath
+    const locator = { by: 'within', container: { role: 'row', text: 'Ada' }, inner: null } as const
+    const element = { strategy: 'xpath', value: '//tr', locator } as const
+    const rows: Test = { ...checkout('t-rows'), steps: [{ id: 'r', kind: 'click', element }] }
+    expect(await saveRecordedTestInProject(mobile, rows)).toEqual(refused)
+    expect(await saveRecordedTestInProject(store, rows)).toMatchObject({ success: true })
+    expect(await saveRecordedTestInProject(mobile, phoneTest)).toMatchObject({ success: true })
   })
 })

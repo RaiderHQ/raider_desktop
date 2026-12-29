@@ -193,12 +193,18 @@ function cleanAttributes(el: Element): void {
   }
 }
 
-// The same rule as capture: type=password, or an autocomplete naming a password.
+// The same rule as capture (type=password, or an autocomplete naming a password), and any field
+// that its own name says is for one: a field that shows its password has another type.
 function isSecretField(el: Element): boolean {
   if (el.localName.toLowerCase() !== 'input') return false
   const type = (el.getAttribute('type') ?? '').trim().toLowerCase()
   const autocomplete = (el.getAttribute('autocomplete') ?? '').toLowerCase()
-  return type === 'password' || autocomplete.includes('password')
+  const names = ['id', 'name', 'aria-label', 'placeholder'].map((name) => el.getAttribute(name))
+  return (
+    type === 'password' ||
+    autocomplete.includes('password') ||
+    names.some((name) => /passw|pwd/i.test(name ?? ''))
+  )
 }
 
 // --- CSS ---------------------------------------------------------------------

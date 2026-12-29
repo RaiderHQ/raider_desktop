@@ -1,5 +1,6 @@
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
+import { foundText } from '@shared/foundText'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import FailedStepPanel from '@components/FailedStepPanel'
 import type { FailedStepState } from '../../src/renderer/src/hooks/useFailedStep'
@@ -47,7 +48,7 @@ const result: TestResult = {
   file: 'spec/checkout_spec.rb',
   screenshot: '/p/raider-results/attachments/shot.png',
   failure: {
-    message: 'Unable to locate element: #save-btn',
+    message: foundText('Unable to locate element: #save-btn'),
     exceptionClass: 'Selenium::WebDriver::Error::NoSuchElementError',
     backtrace: ['spec/checkout_spec.rb:9:in `block`'],
     appFrame: 'spec/checkout_spec.rb:9:in `block`'
@@ -159,13 +160,51 @@ describe('FailedStepPanel', () => {
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
+  it.each(['mapped', 'unmapped'])(
+    'leaves a password out of the technical details (%s)',
+    (status) => {
+      const field = { strategy: 'css' as const, value: '#password', label: 'Password' }
+      const typed: Step = { id: 't', kind: 'type', element: field, text: '', secret: true }
+      const check: Step = {
+        id: 'c',
+        kind: 'assert',
+        check: 'valueEquals',
+        element: field,
+        expected: 'x'
+      }
+      const failure = {
+        message: foundText('expected the block to have value "x", last seen "hunter2" after 10.0s'),
+        exceptionClass: 'RSpec::Expectations::ExpectationNotMetError',
+        backtrace: []
+      }
+      const state = {
+        status,
+        index: 1,
+        step: check,
+        reason: { key: 'failedStep.reason.generic', params: {} },
+        result: { ...result, failure }
+      }
+      const { container } = render(
+        <FailedStepPanel
+          state={state as FailedStepState}
+          test={{ ...test, steps: [typed, check] }}
+          projectPath="/p"
+          readOnly={false}
+          actions={null}
+        />
+      )
+      expect(container.textContent).not.toContain('hunter2')
+      expect(screen.getByText(en.failedStep.messageHidden)).toBeInTheDocument()
+    }
+  )
+
   it('keeps the technical details folded away', async () => {
     renderPanel(mapped())
     await waitFor(() => expect(screen.getAllByRole('img')).toHaveLength(2))
     const details = screen.getByTestId('technical-details')
     expect(details).not.toHaveAttribute('open')
     expect(screen.getByText(result.failure!.exceptionClass!)).not.toBeVisible()
-    expect(screen.getByText(result.failure!.message)).not.toBeVisible()
+    expect(screen.getByText('Unable to locate element: #save-btn')).not.toBeVisible()
     fireEvent.click(within(details).getByText('Technical details'))
     expect(details).toHaveAttribute('open')
     expect(screen.getByText(result.failure!.exceptionClass!)).toBeVisible()
@@ -189,6 +228,21 @@ describe('FailedStepPanel', () => {
     expect(screen.queryByTestId('picture-recorded')).not.toBeInTheDocument()
     expect(loadTrace).not.toHaveBeenCalled()
     expect(screen.getByTestId('technical-details')).toBeInTheDocument()
+  })
+
+  it('says that the app never opened, and offers another run instead of recording', () => {
+    const onRunAgain = vi.fn()
+    renderPanel(
+      { status: 'unmapped', result, reason: { key: 'failedStep.reason.openTimeout', params: {} } },
+      null,
+      { onReRecord: vi.fn(), onRunAgain }
+    )
+    expect(screen.getByText(en.failedStep.beforeFirst)).toBeInTheDocument()
+    expect(screen.getByText(en.failedStep.reason.openTimeout)).toBeInTheDocument()
+    expect(screen.queryByText("Couldn't tell which step failed")).toBeNull()
+    expect(screen.queryByRole('button', { name: en.failedStep.reRecord })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: en.failedStep.runAgain }))
+    expect(onRunAgain).toHaveBeenCalled()
   })
 
   it('asks for a new run when the test changed since', () => {

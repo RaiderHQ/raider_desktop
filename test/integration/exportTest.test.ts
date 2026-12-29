@@ -60,6 +60,16 @@ describe('exportTest handler', () => {
     mockGetFocusedWindow.mockReturnValue(fakeWindow)
   })
 
+  it("does not export a phone's test, which needs its project", async () => {
+    const result = await exportTest({
+      testName: 'Buys',
+      steps: [{ id: '1', kind: 'openApp', os: 'ios' }]
+    })
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('phone')
+    expect(mockShowSaveDialog).not.toHaveBeenCalled()
+  })
+
   it('returns error when no focused window is available', async () => {
     mockGetFocusedWindow.mockReturnValue(null)
     const result = await exportTest(legacyInput)

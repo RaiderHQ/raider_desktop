@@ -33,6 +33,11 @@ vi.mock('../src/preload/pickMode', async (original) => {
   }
 })
 vi.mock('../src/main/handlers/appState', () => ({ appState: {} }))
+// Pages only here: the phone's recorder needs the whole app
+vi.mock('../src/main/handlers/mobile/recorder/recorder', () => ({
+  setPhonePick: vi.fn(),
+  stopPhoneRecording: vi.fn()
+}))
 
 interface Hoisted {
   sent: [string, unknown][]
@@ -610,5 +615,21 @@ describe('a field picked again', () => {
   it('comes with one pick when its name is not its text', () => {
     document.body.innerHTML = '<button aria-label="Follow">+</button>'
     expect(pickFor('button').plain).toBeUndefined()
+  })
+})
+
+describe('a field that shows its password', () => {
+  it('is recorded and picked as a password field', () => {
+    document.body.innerHTML = '<input type="password" id="pw"><button>Show</button>'
+    const field = q('#pw')
+    q('button').addEventListener('click', () => (field.type = 'text'))
+    fire(q('button'), 'click', { cancelable: true })
+    edit(field, 'hunter2')
+    fire(field, 'change')
+    expect(pickFor('#pw')).toMatchObject({ secret: true })
+    const typed = sent.filter(([, event]) => (event as { action?: string }).action === 'type')
+    expect(typed).toHaveLength(1)
+    expect(typed[0][1]).toMatchObject({ secret: true })
+    expect(JSON.stringify(sent)).not.toContain('hunter2')
   })
 })

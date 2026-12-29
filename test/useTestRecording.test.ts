@@ -1,7 +1,8 @@
 import { createElement } from 'react'
+import { fieldNote } from '@shared/fieldSecrecy'
 import type { ReactNode } from 'react'
 import { renderHook, act } from '@testing-library/react'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { ipcSubscriptions } from './helpers/ipcSubscriptions'
 import { useTestRecording } from '../src/renderer/src/hooks/useTestRecording'
@@ -10,10 +11,12 @@ import useProjectStore from '@foundation/Stores/projectStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
 import useRunOutputStore from '@foundation/Stores/runOutputStore'
 import { useRunStore } from '@foundation/Stores/runStore'
+import { useMobileStore, type RecordingProblem } from '@foundation/Stores/mobileStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import { toRouteParam } from '@foundation/testKey'
 import type { Test } from '@foundation/Types/test'
 import type { ElementTarget } from '@shared/types/step'
+import type { ProjectLayout } from '@shared/types/projectLayout'
 import type { PickResult } from '@shared/types/pick'
 
 vi.mock('react-i18next', () => ({
@@ -56,6 +59,7 @@ const api = {
   loadUrlRequest: vi.fn(),
   startRecordingMain: vi.fn(),
   stopRecordingMain: vi.fn(),
+  finishPhoneAction: vi.fn(),
   replayInWebview: vi.fn(),
   cancelReplay: vi.fn(),
   runTest: vi.fn(),
@@ -125,6 +129,7 @@ beforeEach(() => {
     preloadPath: '/preload.js'
   })
   api.replayInWebview.mockResolvedValue({ success: true })
+  api.finishPhoneAction.mockResolvedValue([])
   api.cancelReplay.mockResolvedValue({ success: true })
   api.runTest.mockResolvedValue({ success: true, output: 'ok' })
   api.prepareTestRun.mockResolvedValue({ mode: 'legacy' })
@@ -431,6 +436,7 @@ describe('useTestRecording', () => {
       expect(api.saveTrace).not.toHaveBeenCalled()
       expect(useRecorderStore.getState().draftTest).toBeNull()
       expect(location).toBe('/overview/tests')
+      expect(mockToast).toHaveBeenCalledWith('testPage.nothingRecorded')
     })
 
     it('leave drops an empty draft without navigating', async () => {
@@ -441,6 +447,7 @@ describe('useTestRecording', () => {
 
       expect(api.saveRecording).not.toHaveBeenCalled()
       expect(location).toBe('/overview/tests/x')
+      expect(mockToast).not.toHaveBeenCalled()
     })
 
     it('is never autosaved, even with a saved test marked open', async () => {
@@ -989,6 +996,63 @@ describe('useTestRecording', () => {
       })
     })
 
+    it.each([
+      [false, true],
+      [undefined, false]
+    ])('a value check knows whether its new field is a password (%s)', async (secret, noted) => {
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const check = {
+        id: 'c',
+        kind: 'assert',
+        check: 'valueEquals',
+        expected: 'x',
+        // About the field it had before
+        plainField: fieldNote(E)
+      } as Test['steps'][number]
+      const { outcome } = await pickUpTo(rec, 2, check)
+      await act(async () => {
+        picked?.({ element: E, secret })
+        await outcome
+      })
+      const saved = api.saveRecording.mock.calls[0][1] as Test
+      expect(saved.steps[2]).toMatchObject({ element: E })
+      expect((saved.steps[2] as { plainField?: string }).plainField).toBe(
+        noted ? fieldNote(E) : undefined
+      )
+    })
+
+    it('a check of what a field holds never moves to a password field', async () => {
+      const check = { ...picks.steps[2], kind: 'assert', check: 'valueEquals', expected: 'x' }
+      const steps = [...picks.steps.slice(0, 2), check] as Test['steps']
+      useRecorderStore.setState({ activeTest: { ...picks, steps } })
+      const rec = await mount()
+      api.saveRecording.mockClear()
+      const { outcome } = await pickUpTo(rec, 2)
+      await act(async () => {
+        picked?.({ element: E, secret: true })
+        await outcome
+      })
+      await expect(outcome).resolves.toEqual({ kind: 'cancelled' })
+      expect(api.saveRecording).not.toHaveBeenCalled()
+      expect(useRecorderStore.getState().activeTest?.steps).toEqual(steps)
+    })
+
+    it('nor to a field that shows its password, which the test types there', async () => {
+      const check = { ...picks.steps[2], kind: 'assert', check: 'valueEquals', expected: 'x' }
+      const typed = { id: 'p', kind: 'type', element: E, text: '', secret: true }
+      const steps = [...picks.steps.slice(0, 2), check, typed] as Test['steps']
+      useRecorderStore.setState({ activeTest: { ...picks, steps } })
+      const rec = await mount()
+      const { outcome } = await pickUpTo(rec, 2)
+      await act(async () => {
+        picked?.({ element: E, secret: false })
+        await outcome
+      })
+      await expect(outcome).resolves.toEqual({ kind: 'cancelled' })
+      expect(useRecorderStore.getState().activeTest?.steps).toEqual(steps)
+    })
+
     it('says which step the replay could not get past, and never picks', async () => {
       api.replayInWebview.mockResolvedValue({ success: false, failedStepId: 'b', error: 'x' })
       const rec = await mount()
@@ -1172,6 +1236,356 @@ describe('useTestRecording', () => {
         await vi.advanceTimersByTimeAsync(600)
       })
       expect(api.saveRecording).toHaveBeenCalledTimes(1)
+    })
+  })
+})
+
+describe('recording on a phone', () => {
+  const phoneSteps: Test['steps'] = [
+    { id: 'o', kind: 'openApp', os: 'ios' },
+    { id: 'b', kind: 'swipe', os: 'ios', direction: 'up' }
+  ]
+  beforeEach(() => {
+    useProjectStore.setState({
+      layout: { automation: 'appium', recordable: true } as ProjectLayout
+    })
+    useRecorderStore.setState({ activeTest: { ...test1, steps: phoneSteps } })
+    api.startRecordingMain.mockResolvedValue({ success: true, url: '', preloadPath: '', os: 'ios' })
+  })
+
+  it('has no address, and names the system of the steps that stay', async () => {
+    const rec = await mount()
+    await act(() => rec.start({ kind: 'test' }))
+    expect(api.loadUrlRequest).not.toHaveBeenCalled()
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith()
+    act(() => useRecorderStore.getState().setRecordingTarget(null))
+    await act(() => rec.recordFromHere(1, { kind: 'test' }))
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith('ios')
+    expect(api.replayInWebview).toHaveBeenCalledWith(phoneSteps)
+  })
+
+  it('lets nothing be tapped until the earlier steps ran, however late main says it started', async () => {
+    let finish: (result: object) => void = () => undefined
+    api.replayInWebview.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    const rec = await mount()
+    let done = Promise.resolve()
+    await act(async () => void (done = rec.recordFromHere(1, { kind: 'test' })))
+    await emit('recording-started', '', 'ios')
+    expect(useRecorderStore.getState().isReplayingToBreakpoint).toBe(true)
+    await act(async () => {
+      finish({ success: true })
+      await done
+    })
+    expect(useRecorderStore.getState().isReplayingToBreakpoint).toBe(false)
+  })
+
+  it('keeps the steps after that point when the replay is cancelled', async () => {
+    api.replayInWebview.mockReturnValue(new Promise(() => {}))
+    const { result } = await mountHook()
+    await act(async () => void result.current.recordFromHere(0, { kind: 'test' }))
+    await emit('recording-started', '', 'ios')
+    expect(useRecorderStore.getState().activeTest?.steps).toHaveLength(1)
+    await act(() => result.current.cancelReplay())
+    expect(useRecorderStore.getState().activeTest?.steps).toEqual(phoneSteps)
+  })
+
+  describe('recording again after the phone was closed', () => {
+    const recorded: Test['steps'] = [...phoneSteps, { id: 'n', kind: 'back' }]
+    const closed = async (): Promise<Awaited<ReturnType<typeof mountHook>>> => {
+      const hook = await mountHook()
+      await act(() => hook.result.current.start({ kind: 'test' }))
+      await emit('recording-started', '', 'ios')
+      act(() =>
+        useRecorderStore.getState().updateActiveTest((p) => p && { ...p, steps: recorded })
+      )
+      return hook
+    }
+
+    it('runs the steps so far and goes on after them', async () => {
+      const { result } = await closed()
+      api.replayInWebview.mockImplementation(async () => {
+        await emit('recording-started', '', 'ios')
+        return { success: true }
+      })
+      await act(() => result.current.recordAgain())
+      expect(api.replayInWebview).toHaveBeenCalledWith(recorded)
+      const { isRecording, recordingTarget, activeTest } = useRecorderStore.getState()
+      expect({ isRecording, recordingTarget }).toEqual({
+        isRecording: true,
+        recordingTarget: { kind: 'test' }
+      })
+      expect(activeTest?.steps).toEqual(recorded)
+      expect(result.current.isRecordingAgain).toBe(false)
+    })
+
+    it('can still save them when it does not start', async () => {
+      const { result } = await closed()
+      api.startRecordingMain.mockResolvedValue({
+        success: false,
+        url: '',
+        preloadPath: '',
+        phoneError: 'deviceFailed'
+      })
+      await act(() => result.current.recordAgain())
+      expect(useMobileStore.getState().recordingProblem).toEqual({ error: 'deviceFailed' })
+      expect(useRecorderStore.getState().isReplayingToBreakpoint).toBe(false)
+      await act(() => result.current.stop())
+      expect(api.saveRecording.mock.lastCall?.[1].steps).toEqual(recorded)
+    })
+
+    it('can save them while it is starting, which ends it', async () => {
+      const { result } = await closed()
+      let started: (result: object) => void = () => undefined
+      api.startRecordingMain.mockReturnValue(new Promise((resolve) => (started = resolve)))
+      let done = Promise.resolve()
+      await act(async () => void (done = result.current.recordAgain()))
+      expect(result.current.isRecordingAgain).toBe(true)
+      await act(() => result.current.stop())
+      expect(api.saveRecording.mock.lastCall?.[1].steps).toEqual(recorded)
+      await act(async () => {
+        started({ success: false, url: '', preloadPath: '', phoneError: 'cancelled' })
+        await done
+      })
+      expect(useRecorderStore.getState().recordingTarget).toBeNull()
+      expect(useRecorderStore.getState().isRecording).toBe(false)
+    })
+  })
+
+  it('shows what is missing on this computer', async () => {
+    const checks = [{ id: 'java', ok: false, detail: '', problem: 'missing' }]
+    api.startRecordingMain.mockResolvedValue({ success: false, url: '', preloadPath: '', checks })
+    const rec = await mount()
+    await act(() => rec.start({ kind: 'test' }))
+    expect(useMobileStore.getState().recordingProblem).toMatchObject({ checks })
+    expect(useRecorderStore.getState().recordingTarget).toBeNull()
+  })
+
+  const refuse = (phoneError: string): void =>
+    void api.startRecordingMain.mockResolvedValue({
+      success: false,
+      url: '',
+      preloadPath: '',
+      phoneError
+    })
+  it('takes a corrected text along when its element is picked again', async () => {
+    const at = (text: string): ElementTarget => ({
+      strategy: 'xpath',
+      value: '//x',
+      os: 'ios',
+      locator: { by: 'mobileText', text }
+    })
+    const check = { id: 'c', kind: 'assert', check: 'textEquals' } as const
+    const steps: Test['steps'] = [
+      phoneSteps[0],
+      { ...check, expected: 'Pending', element: at('Pending') }
+    ]
+    useRecorderStore.setState({
+      activeTest: { ...test1, steps },
+      activeTestSaved: true
+    })
+    const rec = await mount()
+    let outcome: Promise<unknown> = Promise.resolve()
+    act(() => {
+      outcome = rec.rePick(1, { ...check, expected: 'Done', element: at('Pending') })
+    })
+    await act(() => vi.waitFor(() => expect(picked).toBeTruthy(), 3000))
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith('ios')
+    // Main needs to know it is for a check: that may be on any text, not only what can be tapped
+    expect(api.setPickMode.mock.lastCall).toEqual([true, 'repickCheck'])
+    await act(async () => {
+      picked?.({ element: at('Done') })
+      await outcome
+    })
+    await expect(outcome).resolves.toEqual({ kind: 'picked' })
+    const saved = api.saveRecording.mock.lastCall![1] as Test
+    expect(saved.steps[1]).toEqual({ ...check, expected: 'Done', element: at('Done') })
+  })
+
+  it('picks an element to tap again as one to tap', async () => {
+    const element: ElementTarget = {
+      strategy: 'xpath',
+      value: '//x',
+      os: 'ios',
+      locator: { by: 'mobileText', text: 'Buy' }
+    }
+    const steps: Test['steps'] = [phoneSteps[0], { id: 'c', kind: 'click', element }]
+    useRecorderStore.setState({ activeTest: { ...test1, steps }, activeTestSaved: true })
+    const rec = await mount()
+    let outcome: Promise<unknown> = Promise.resolve()
+    act(() => {
+      outcome = rec.rePick(1)
+    })
+    await act(() => vi.waitFor(() => expect(picked).toBeTruthy(), 3000))
+    expect(api.setPickMode.mock.lastCall).toEqual([true])
+    await act(async () => {
+      picked?.({ element })
+      await outcome
+    })
+  })
+
+  const problem = (): RecordingProblem | null => useMobileStore.getState().recordingProblem
+
+  it('keeps the reason on the page, and can try again', async () => {
+    refuse('sessionFailed')
+    const rec = await mount()
+    await act(() => rec.start({ kind: 'test' }))
+    expect(mockToast.error).not.toHaveBeenCalled()
+    expect(problem()).toMatchObject({ error: 'sessionFailed' })
+    expect(useRecorderStore.getState().recordingTarget).toBeNull()
+    api.startRecordingMain.mockResolvedValue({ success: true, url: '', preloadPath: '', os: 'ios' })
+    await act(async () => problem()!.retry!())
+    expect(api.startRecordingMain).toHaveBeenCalledTimes(2)
+    expect(problem()).toBeNull()
+    expect(useRecorderStore.getState().recordingTarget).toEqual({ kind: 'test' })
+  })
+
+  it('tries again from the same step, also when it has moved', async () => {
+    refuse('sessionFailed')
+    const rec = await mount()
+    await act(() => rec.recordFromHere(1, { kind: 'test' }))
+    const moved = [phoneSteps[0], step('new'), phoneSteps[1]]
+    useRecorderStore.setState({ activeTest: { ...test1, steps: moved } })
+    api.startRecordingMain.mockResolvedValue({ success: true, url: '', preloadPath: '', os: 'ios' })
+    await act(async () => problem()!.retry!())
+    expect(api.replayInWebview).toHaveBeenCalledWith(moved)
+  })
+
+  it('says nothing about a start that the user cancelled', async () => {
+    refuse('cancelled')
+    const rec = await mount()
+    await act(() => rec.start({ kind: 'test' }))
+    expect(problem()).toBeNull()
+    expect(mockToast.error).not.toHaveBeenCalled()
+  })
+
+  it('takes the reason away when another test is opened', async () => {
+    refuse('sessionFailed')
+    let go: (to: string) => void = () => {}
+    const { result } = renderHook(
+      () => {
+        go = useNavigate()
+        return useTestRecording()
+      },
+      { wrapper }
+    )
+    await act(() => result.current.start({ kind: 'test' }))
+    expect(problem()).not.toBeNull()
+    act(() => go('/overview/tests/y'))
+    expect(problem()).toBeNull()
+  })
+
+  it('names no system for a test of custom code only', async () => {
+    const code: Test['steps'] = [{ id: 'c', kind: 'custom', code: 'puts 1' }]
+    useRecorderStore.setState({ activeTest: { ...test1, steps: code } })
+    const rec = await mount()
+    await act(() => rec.recordFromHere(0, { kind: 'test' }))
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith()
+    act(() => useRecorderStore.getState().setRecordingTarget(null))
+    // A website's steps are for main to refuse
+    useRecorderStore.setState({ activeTest: { ...test1, steps: [step('web')] } })
+    await act(() => rec.recordFromHere(0, { kind: 'test' }))
+    expect(api.startRecordingMain).toHaveBeenLastCalledWith(null)
+  })
+
+  describe('stopping while the phone works', () => {
+    const tap = { id: 'tap', kind: 'back' } as const
+    const swipe = { id: 'sw', kind: 'swipe', os: 'ios', direction: 'up' } as const
+    const scroll = { id: 'to', kind: 'scrollTo', element: { strategy: 'xpath', value: '' } } as const
+    const events = [
+      { type: 'scrolledTo', swipes: ['sw'], step: scroll },
+      { type: 'step', step: tap }
+    ]
+    let finish: (events: object[]) => void
+    const savedSteps = (): string[] =>
+      api.saveRecording.mock.lastCall![1].steps.map(({ id }: { id: string }) => id)
+
+    const recordOnPhone = async (): Promise<Awaited<ReturnType<typeof mountHook>>> => {
+      const hook = await mountHook()
+      await act(() => hook.result.current.start({ kind: 'test' }))
+      await emit('recording-started', '', 'ios')
+      await emit('new-recorded-step', swipe)
+      api.finishPhoneAction.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+      api.saveRecording.mockClear()
+      api.stopRecordingMain.mockClear()
+      return hook
+    }
+
+    it('saves the step it is just doing, once', async () => {
+      const { result } = await recordOnPhone()
+      let stopped = Promise.resolve()
+      act(() => void (stopped = result.current.stop()))
+      expect(api.stopRecordingMain).not.toHaveBeenCalled()
+      // Pressing it again meanwhile changes nothing
+      await act(() => result.current.stop())
+      expect(api.saveRecording).not.toHaveBeenCalled()
+      // One of them is pushed first, the other later
+      await emit('mobile-event', events[0])
+      await act(async () => {
+        finish(events)
+        await stopped
+      })
+      await emit('new-recorded-step', tap)
+      expect(savedSteps().slice(1)).toEqual(['to', 'tap'])
+      const { activeTest } = useRecorderStore.getState()
+      expect(activeTest!.steps.map(({ id }) => id).slice(1)).toEqual(['to', 'tap'])
+      expect(api.stopRecordingMain).toHaveBeenCalledTimes(1)
+      expect(api.saveRecording).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not add again what it did before, though the user has deleted it', async () => {
+      const { result } = await recordOnPhone()
+      await emit('new-recorded-step', tap)
+      act(() =>
+        useRecorderStore
+          .getState()
+          .updateActiveTest((t) => t && { ...t, steps: t.steps.filter(({ id }) => id !== 'tap') })
+      )
+      api.finishPhoneAction.mockResolvedValue([events[1]])
+      await act(() => result.current.stop())
+      expect(savedSteps().slice(1)).toEqual(['sw'])
+    })
+
+    it('waits no longer than 10 seconds', async () => {
+      const { result } = await recordOnPhone()
+      vi.useFakeTimers()
+      let stopped = Promise.resolve()
+      act(() => void (stopped = result.current.stop()))
+      await act(() => vi.advanceTimersByTimeAsync(9_900))
+      expect(api.saveRecording).not.toHaveBeenCalled()
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      vi.useRealTimers()
+      await act(() => stopped)
+      expect(savedSteps().slice(1)).toEqual(['sw'])
+    })
+
+    it('saves it also when the page is left, into the recorded test only', async () => {
+      const { unmount } = await recordOnPhone()
+      unmount()
+      const other = { ...test1, id: 't9', steps: [step('z')] }
+      useRecorderStore.setState({ activeTest: other })
+      expect(api.stopRecordingMain).not.toHaveBeenCalled()
+      await act(async () => finish(events))
+      expect(api.saveRecording.mock.lastCall![1].id).toBe('t1')
+      expect(savedSteps().slice(1)).toEqual(['to', 'tap'])
+      expect(useRecorderStore.getState().activeTest).toEqual(other)
+      expect(api.stopRecordingMain).toHaveBeenCalledTimes(1)
+    })
+
+    it('adds nothing twice when the page is left', async () => {
+      const { unmount } = await recordOnPhone()
+      await emit('new-recorded-step', tap)
+      unmount()
+      await act(async () => finish([events[1]]))
+      expect(savedSteps().slice(1)).toEqual(['sw', 'tap'])
+    })
+
+    it('ends no recording that was started since', async () => {
+      const { unmount } = await recordOnPhone()
+      unmount()
+      useRecorderStore.setState({ recordingTarget: { kind: 'draft' } })
+      await act(async () => finish([]))
+      expect(api.stopRecordingMain).not.toHaveBeenCalled()
+      expect(savedSteps().slice(1)).toEqual(['sw'])
     })
   })
 })

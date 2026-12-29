@@ -1,5 +1,6 @@
 import type { AssertKind, ElementTarget, Step } from '@shared/types/step'
 import { agreesWith, findsByOwnText } from '@shared/stepFixes'
+import { fieldNote } from '@shared/fieldSecrecy'
 import type { PendingAssertion } from '@shared/types/pendingAssertion'
 
 // Page-level checks read the browser, not an element
@@ -32,11 +33,14 @@ function findsExpected(info: PendingAssertion, expected: string): boolean {
  */
 export function pendingAssertionStep(info: PendingAssertion, expected: string): Step {
   const usePlain = info.plainElement && !findsExpected(info, expected)
-  return buildAssertionStep(
+  const step = buildAssertionStep(
     info.pendingAssertion,
     usePlain ? info.plainElement : info.element,
     expected
   )
+  return info.plainField && step.kind === 'assert' && step.element
+    ? { ...step, plainField: fieldNote(step.element) }
+    : step
 }
 
 const MODAL_TYPES: Partial<Record<AssertKind, string>> = {

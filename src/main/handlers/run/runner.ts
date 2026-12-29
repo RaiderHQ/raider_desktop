@@ -13,13 +13,16 @@ import type {
 } from '@shared/types/runEvents'
 import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
-import { MOBILE_UNSUPPORTED } from '../project/projectLayout'
+import { NOT_CHECKED } from '../mobile/checkMobileReady'
+import { endRunAppium } from '../mobile/appiumServer'
+import { ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
+import { isPhoneRecording } from '../mobile/recorder/active'
 import checkBundle from '../ruby/checkBundle'
 import bundleInstall from '../ruby/bundleInstall'
 import { pushToLongship } from '../longship/pushToLongship'
 import { buildShellCommand } from '../../utils/shellCommand'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
-import { safeWarn } from '../../utils/safeLog'
+import { safeError, safeWarn } from '../../utils/safeLog'
 import { buildRunCommand, validateTags } from './runCommand'
 import { listedFiles } from '../tests/projectTestIpc'
 import { clampWorkers, runDefaults } from './runDefaults'
@@ -42,6 +45,10 @@ export interface RunnerDeps {
     rubyCommand: string,
     onInstalling: () => void
   ): Promise<{ ok: boolean; error?: string }>
+  /** Checks a mobile project, and starts Appium and its device when they aren't running. */
+  prepareMobile(projectPath: string, options: PrepareOptions): Promise<PrepareResult>
+  /** After a mobile run, or when it didn't start after all */
+  endMobile(): Promise<void>
   /** How long a cancelled run gets after SIGINT before SIGKILL. */
   graceMs: number
 }
@@ -66,6 +73,8 @@ interface Active {
   cancelPids: number[]
   /** This run's .raider/schedules/running.json, removed at every exit; null when none was written. */
   running: RunningLock | null
+  /** What has to be put away after a mobile run */
+  release: () => void
 }
 
 /** The current or last run; one per app. */
@@ -93,6 +102,8 @@ function defaultDeps(): RunnerDeps {
       const installed = await bundleInstall(projectPath, rubyCommand)
       return installed.success ? { ok: true } : { ok: false, error: installed.error }
     },
+    prepareMobile: (projectPath, options) => ensureReady(projectPath, { ...options, forRun: true }),
+    endMobile: endRunAppium,
     graceMs: 10_000
   }
 }
@@ -116,7 +127,7 @@ const nonEmptyStrings = (value: unknown, what: string): string[] => {
 /** Checks the (untrusted) request; only listed project tests and safe tags may run. */
 async function validate(request: unknown): Promise<RunRequest> {
   if (typeof request !== 'object' || request === null) throw new Error('No run request was given.')
-  const { scope, rubyCommand, loginState, headed } = request as RunRequest
+  const { scope, rubyCommand, loginState, headed, skipMobileCheck } = request as RunRequest
   if (!isValidRubyCommand(rubyCommand)) {
     throw new Error('The Ruby command is not valid, so the tests were not run.')
   }
@@ -125,6 +136,9 @@ async function validate(request: unknown): Promise<RunRequest> {
   }
   if (headed !== undefined && typeof headed !== 'boolean') {
     throw new Error('The show the browser option is not valid, so the tests were not run.')
+  }
+  if (skipMobileCheck !== undefined && typeof skipMobileCheck !== 'boolean') {
+    throw new Error('The run anyway option is not valid, so the tests were not run.')
   }
   if (typeof scope !== 'object' || scope === null) throw new Error('No run scope was given.')
   const s = scope as RunScope
@@ -228,6 +242,17 @@ function releaseActive(active: Active): void {
 function settle(active: Active): void {
   active.done = true
   releaseActive(active)
+  active.release()
+}
+
+/** One phone runs one test at a time, and saved logins and showing the browser are for websites. */
+function mobileRequest({
+  scope,
+  rubyCommand,
+  quarantinedFails,
+  skipMobileCheck
+}: RunRequest): RunRequest {
+  return { scope, rubyCommand, quarantinedFails, skipMobileCheck }
 }
 
 const PROJECT_CHANGED = 'The project changed, so the tests were not run.'
@@ -242,9 +267,12 @@ export async function startRun(
   overrides: Partial<RunnerDeps> = {},
   expectedProject?: string
 ): Promise<StartRunResult> {
-  if (starting || (current && !current.done)) return { error: 'busy' }
+  if (isRunActive()) return { error: 'busy' }
+  // The phone does one thing at a time
+  if (isPhoneRecording()) return { error: 'recording' }
   starting = true
   let running: RunningLock | null = null
+  let release = (): void => {}
   try {
     // A run asked for during a project switch waits for it, so it never runs the previous project
     await activationSettled()
@@ -252,9 +280,35 @@ export async function startRun(
     if (!projectPath) throw new Error('No project is open.')
     if (expectedProject !== undefined && projectPath !== expectedProject)
       throw new Error(PROJECT_CHANGED)
-    if (appState.layout?.unsupportedReason === 'mobile') throw new Error(MOBILE_UNSUPPORTED)
     if (appState.layout?.runtimeSupported === false) throw new Error(GEM_TOO_OLD)
-    const valid = await validate(request)
+    const deps = { ...defaultDeps(), ...overrides }
+    const mobile = appState.layout?.automation === 'appium'
+    const checked = await validate(request)
+    const valid = mobile ? mobileRequest(checked) : checked
+    if (mobile) {
+      release = (): void =>
+        void deps
+          .endMobile()
+          .catch((error: unknown) => safeWarn('Stopping Appium failed:', message(error)))
+      const result = await deps
+        .prepareMobile(projectPath, { skip: valid.skipMobileCheck === true })
+        .catch((error: unknown): never => {
+          safeError('Checking the mobile project failed:', error)
+          // With Run anyway too: what is left then is not knowing which phone the tests would use
+          throw new Error(NOT_CHECKED)
+        })
+      if (!result.ready) {
+        return 'checks' in result
+          ? { error: 'mobileNotReady', checks: result.checks }
+          : {
+              error: 'mobileNotStarted',
+              reason: result.error,
+              ...(result.devices && { devices: result.devices })
+            }
+      }
+    }
+    // Getting a phone ready can take minutes: a switch may be on its way by now
+    await activationSettled()
     // The files were checked against the project open now; run only if it's still the same one
     if (appState.projectPath !== projectPath) throw new Error(PROJECT_CHANGED)
     const { command, workers } = buildRunCommand({
@@ -263,8 +317,6 @@ export async function startRun(
       rubyCommand: valid.rubyCommand
     })
     const liveEvents = await readLiveEvents(projectPath)
-
-    const deps = { ...defaultDeps(), ...overrides }
 
     // A scheduled run (the gem's wrapper) may hold the project; else this run says it holds it
     const claim = acquireRunning(projectPath)
@@ -304,7 +356,8 @@ export async function startRun(
       killTimer: null,
       graceMs: deps.graceMs,
       cancelPids: [],
-      running
+      running,
+      release
     }
     current = active
     session.start()
@@ -319,11 +372,13 @@ export async function startRun(
     })
     // Owned by the run now: its exits release it
     running = null
+    release = (): void => {}
     return { runId }
   } catch (error) {
     if (running) releaseRunning(running)
     return { error: message(error) }
   } finally {
+    release()
     starting = false
   }
 }
@@ -588,6 +643,9 @@ export function killActiveRun(): void {
     releaseActive(active)
   }
 }
+
+/** Whether a run is going on or about to start */
+export const isRunActive = (): boolean => starting || (current !== null && !current.done)
 
 /** The current or last run with its events, for a renderer that reloads. */
 export function getActiveRun(): ActiveRun | null {

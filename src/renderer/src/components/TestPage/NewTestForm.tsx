@@ -6,6 +6,8 @@ import useProjectStore from '@foundation/Stores/projectStore'
 interface NewTestFormProps {
   onStart: (name: string, url: string) => void
   onCancel: () => void
+  /** A test of an app, which has no address to start at */
+  mobile?: boolean
   /** Recording isn't possible in this project */
   disabled?: boolean
   /** Why recording isn't possible, shown under the form */
@@ -19,6 +21,7 @@ const field =
 const NewTestForm: React.FC<NewTestFormProps> = ({
   onStart,
   onCancel,
+  mobile = false,
   disabled = false,
   disabledReason
 }) => {
@@ -30,7 +33,7 @@ const NewTestForm: React.FC<NewTestFormProps> = ({
 
   // Starts at the project's base URL, unless the user already typed one
   useEffect(() => {
-    if (!projectPath) return
+    if (!projectPath || mobile) return
     let current = true
     Promise.resolve(window.api.getProjectConfig(projectPath))
       .then((result) => {
@@ -41,7 +44,7 @@ const NewTestForm: React.FC<NewTestFormProps> = ({
     return (): void => {
       current = false
     }
-  }, [projectPath])
+  }, [projectPath, mobile])
 
   const canStart = name.trim() !== '' && !disabled
   const start = (): void => {
@@ -68,19 +71,21 @@ const NewTestForm: React.FC<NewTestFormProps> = ({
           autoFocus
         />
       </Tooltip>
-      <Tooltip content={t('tooltips.testPage.url')} position="bottom" className="flex w-full">
-        <input
-          type="text"
-          className={field}
-          value={url}
-          onChange={(e) => {
-            urlEdited.current = true
-            setUrl(e.target.value)
-          }}
-          placeholder={t('testPage.url')}
-          aria-label={t('testPage.url')}
-        />
-      </Tooltip>
+      {!mobile && (
+        <Tooltip content={t('tooltips.testPage.url')} position="bottom" className="flex w-full">
+          <input
+            type="text"
+            className={field}
+            value={url}
+            onChange={(e) => {
+              urlEdited.current = true
+              setUrl(e.target.value)
+            }}
+            placeholder={t('testPage.url')}
+            aria-label={t('testPage.url')}
+          />
+        </Tooltip>
+      )}
       <div className="flex items-center gap-2">
         <Tooltip
           content={t('tooltips.testPage.startRecording')}

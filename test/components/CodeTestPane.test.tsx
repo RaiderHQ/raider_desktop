@@ -186,6 +186,15 @@ describe('CodeTestPane', () => {
     expect(record).not.toHaveAttribute('title')
   })
 
+  it('does not run again while a run is being started', async () => {
+    renderPane()
+    const run = await screen.findByRole('button', { name: 'testPage.run' })
+    act(() => useRunStore.setState({ isStarting: true }))
+    expect(run).toBeDisabled()
+    act(() => useRunStore.setState({ isStarting: false }))
+    expect(run).toBeEnabled()
+  })
+
   it('lists the examples and selects the first one', async () => {
     renderPane()
     const first = await screen.findByRole('button', { name: 'logs in' })
@@ -297,6 +306,26 @@ describe('CodeTestPane', () => {
     expect(screen.getByTestId('run-panel')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'testPage.run' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'run.rerunFailed' })).not.toBeInTheDocument()
+  })
+
+  it('says above the test that a run from this page could not start', async () => {
+    renderPane()
+    const example = await screen.findByRole('button', { name: 'logs in' })
+    act(() =>
+      useRunStore.setState({
+        notReady: {
+          checks: [],
+          scope: { kind: 'all' },
+          origin: { route: '/overview/tests/x', label: 'Login' }
+        }
+      })
+    )
+    const notReady = screen.getByTestId('mobile-not-ready')
+    expect(
+      notReady.compareDocumentPosition(example) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    act(() => useRunStore.setState({ notReady: null }))
+    expect(screen.queryByTestId('mobile-not-ready')).toBeNull()
   })
 
   it('Edit code opens the file editor with the exact state', async () => {

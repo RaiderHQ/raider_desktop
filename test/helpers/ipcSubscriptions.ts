@@ -18,5 +18,6 @@ export const ipcSubscriptions = (listeners: IpcListeners): Record<string, unknow
   onAddAssertionStep: subscribe(listeners, 'add-assertion-step'),
   onNewTraceStep: subscribe(listeners, 'new-trace-step'),
   onReplayFailed: subscribe(listeners, 'replay-failed'),
+  onMobileEvent: subscribe(listeners, 'mobile-event'),
   onRecorderPicked: subscribe(listeners, 'recorder-picked')
 })

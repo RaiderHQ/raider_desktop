@@ -15,6 +15,7 @@ import {
 } from '@components/TestPage/AssertPick'
 import RunPanel from '@components/RunPanel'
 import RecordingLayout from '@components/TestPage/RecordingLayout'
+import PhoneNotReady from '@components/PhoneRecorder/NotReady'
 import { removeStepWithUndo } from '@foundation/removeStepWithUndo'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import useProjectStore from '@foundation/Stores/projectStore'
@@ -24,7 +25,9 @@ import { pendingAssertionStep, assertionModalType } from '@foundation/assertionS
 import type { TestRow } from '@foundation/testKey'
 import type { CodeTestView } from '@shared/types/projectTest'
 import type { Step } from '@shared/types/step'
+import { useRecorderOpen } from '../../hooks/useRecorderOpen'
 import { useTestRecording } from '../../hooks/useTestRecording'
+import { useRunNotice } from '../../hooks/useRunNotice'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle'
 
 interface CodeTestPaneProps {
@@ -47,14 +50,18 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
   const activeTest = useRecorderStore((s) => s.activeTest)
   const recordingTarget = useRecorderStore((s) => s.recordingTarget)
   const unsavedExample = useRecorderStore((s) => s.unsavedExample)
-  const runActive = useRunStore((s) => s.isActive)
+  const runActive = useRunStore((s) => s.isActive || s.isStarting)
   const recorderRunning = useRecorderStore((s) => s.isRunning)
   const runBusy = runActive || recorderRunning
   // Only this page's own run: Overview's panel already shows a run from elsewhere
-  const ownRun = useRunStore((s) => s.origin?.route === location.pathname)
+  const ownRun = useRunStore(
+    (s) => s.origin?.route === location.pathname || s.notReady?.origin.route === location.pathname
+  )
+  const runNotice = useRunNotice(location.pathname)
   const showCode = useRecorderStore((s) => s.showCode)
   const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
   const recordingDisabled = useProjectStore((s) => s.layout?.recordable === false)
+  const recorderOpen = useRecorderOpen(recording)
   const projectPath = useProjectStore((s) => s.projectPath)
   const { updateActiveTest, setShowCode } = useRecorderStore.getState()
   const file = row.file ?? ''
@@ -190,7 +197,8 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
     recording.isRecording || (!!activeTest && unsavedExample?.testId === activeTest.id)
   )
 
-  const browserOpen = (recording.recordingUrl && recording.preloadPath) || isReplaying
+  const browserOpen = recorderOpen || isReplaying
+  const runPanel = <RunPanel routeKey={location.pathname} onRunAgain={run} />
   // Code switches the recording's steps while one is shown, else the selected test's view
   const showingRecording = !!browserOpen || !!(recordedTest && unsavedExample)
   const codePressed = showingRecording ? showCode : exampleAsCode
@@ -233,7 +241,11 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
                 </button>
               </Tooltip>
             ) : (
-              <Tooltip content={t('tooltips.testPage.record')} shortcut="record" position="bottom">
+              <Tooltip
+                content={t('tooltips.testPage.record')}
+                shortcut="record"
+                position="bottom"
+              >
                 <button
                   onClick={() => setConfirmingRecord(true)}
                   // Not over steps that aren't saved yet: they'd be lost
@@ -280,12 +292,15 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
             </div>
           </div>
 
+          {runNotice && runPanel}
           <AssertPickBanner />
+          <PhoneNotReady />
 
           {browserOpen ? (
             <RecordingLayout
               steps={recordedSteps}
               recording={recording}
+              onStop={() => void stop()}
               isReplaying={isReplaying}
               focusBrowser={assertPicking}
             />
@@ -359,7 +374,7 @@ const CodeTestPane: React.FC<CodeTestPaneProps> = ({ row }) => {
             )
           )}
 
-          {ownRun && <RunPanel routeKey={location.pathname} onRunAgain={run} />}
+          {ownRun && !runNotice && runPanel}
         </>
       )}
 

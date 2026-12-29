@@ -6,7 +6,9 @@ import useRubyStore from '@foundation/Stores/rubyStore'
 import { loadRunSettings, loginStateFor, workersFor } from '@foundation/run/runSettings'
 import { notifyRunFinished } from '@foundation/run/notifyRunFinished'
 import { reduceRun, viewFromActiveRun, type RunView } from '@foundation/run/runModel'
+import { onOtherPhone, recordedIn, type OtherPhone } from '@foundation/run/otherPhone'
 import type { RunEvent, RunScope, StartRunResult } from '@shared/types/runEvents'
+import type { MobileCheck } from '@shared/types/mobile'
 import type { GemCliError } from '@shared/types/schedules'
 
 /** Where a run was started from, so the panel can link back to it. */
@@ -15,10 +17,45 @@ export interface RunOrigin {
   label: string
 }
 
+/** A mobile run that didn't start because something it needs is missing, kept to try again */
+export interface MobileNotReady {
+  checks: MobileCheck[]
+  /** Set when nothing is missing, but the tests could run on a device that wasn't chosen */
+  unsure?: UnsureDevice
+  scope: RunScope
+  origin: RunOrigin
+}
+
+/** The project's file has to be changed first, so this can't be a message that goes away */
+export type UnsureDevice =
+  | { reason: 'anyPhone' }
+  /** Which devices are connected couldn't be found out */
+  | { reason: 'unknownPhones' }
+  /** The ids of the connected devices the tests could run on */
+  | { reason: 'otherPhone'; devices: string[] }
+
+/** A run with tests that may not work on this kind of phone, waiting for the user's yes */
+export interface OtherPhoneRun extends OtherPhone {
+  scope: RunScope
+  /** Runs it all the same */
+  go: () => void
+}
+
 interface RunStore {
   run: RunView | null
   origin: RunOrigin | null
   isActive: boolean
+  /** A start is on its way: main checks a mobile project first, which can take a moment */
+  isStarting: boolean
+  /** Where the start on its way was asked for */
+  startingFrom: RunOrigin | null
+  notReady: MobileNotReady | null
+  dismissNotReady: () => void
+  otherPhone: OtherPhoneRun | null
+  dismissOtherPhone: () => void
+  /** Asks Overview to show the device settings, with the app file focused */
+  deviceFocusRequested: boolean
+  setDeviceFocusRequested: (v: boolean) => void
   freshLoginNext: boolean
   /** The run panel shows only its summary line; kept for the app session, never saved */
   resultsCollapsed: boolean
@@ -29,7 +66,11 @@ interface RunStore {
   setFreshLoginNext: (v: boolean) => void
   ingest: (e: RunEvent) => void
   restore: () => Promise<void>
-  start: (scope: RunScope, origin: RunOrigin) => Promise<StartOutcome>
+  start: (
+    scope: RunScope,
+    origin: RunOrigin,
+    opts?: { skipMobileCheck?: boolean; anyPhone?: boolean }
+  ) => Promise<StartOutcome>
   /** Run now: runs the schedule's tests as a normal run; main reads the schedule itself */
   startSchedule: (name: string, origin: RunOrigin) => Promise<StartOutcome>
   cancel: () => Promise<void>
@@ -41,7 +82,7 @@ interface RunStore {
   scheduledRunFinished: (projectPath: string) => void
 }
 
-type StartOutcome = 'started' | 'busy' | 'error'
+type StartOutcome = 'started' | 'asked' | 'busy' | 'error'
 
 // Run now's gem codes, as the Schedules panel shows them
 const SCHEDULE_ERRORS: Record<string, string> = {
@@ -57,6 +98,7 @@ function refusal(result: { error: string; name?: string; message?: string }): {
   busy: boolean
 } {
   if (result.error === 'busy') return { text: i18n.t('run.busy'), busy: true }
+  if (result.error === 'recording') return { text: i18n.t('mobileRun.recording'), busy: true }
   if (result.error === 'runningWriteFailed')
     return { text: i18n.t('schedules.errors.runningWrite'), busy: false }
   if (result.error === 'scheduleBusy') {
@@ -82,6 +124,13 @@ type RunFields = {
   loginState?: 'off' | 'refresh'
 }
 
+/**
+ * The page whose run panel shows a run that was started from `origin`: the Tests list has no
+ * panel of its own, so Overview's does for it.
+ */
+export const panelRoute = (origin: RunOrigin | null | undefined): string | undefined =>
+  origin?.route === '/overview/tests' ? '/overview' : origin?.route
+
 export const useRunStore = create<RunStore>((set, get): RunStore => {
   /** Starts a run with the project's run settings; `send` makes the call. */
   const launch = async (
@@ -92,12 +141,15 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
       fields: RunFields
     ) => Promise<StartRunResult | (GemCliError & { name?: string })>
   ): Promise<StartOutcome> => {
+    // Main would refuse a second one, and its answer would end the first one's waiting
+    if (get().isStarting) return 'busy'
     const rubyCommand = useRubyStore.getState().rubyCommand
     const { projectPath } = useProjectStore.getState()
     if (!rubyCommand || !projectPath) {
       toast.error(i18n.t('recorder.noRuby'))
       return 'error'
     }
+    set({ isStarting: true, startingFrom: origin, notReady: null })
     try {
       const settings = loadRunSettings(projectPath)
       const defaults = await window.api.getRunDefaults()
@@ -111,12 +163,33 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
         set({ origin, freshLoginNext: false })
         return 'started'
       }
+      if (result.error === 'mobileNotReady' && 'checks' in result) {
+        // The answer is about a project that may no longer be open
+        if (useProjectStore.getState().projectPath === projectPath) {
+          set({ notReady: { checks: result.checks, scope, origin } })
+        }
+        return 'error'
+      }
+      if (result.error === 'mobileNotStarted' && 'reason' in result) {
+        const { reason, devices = [] } = result
+        if (reason === 'otherPhone' || reason === 'anyPhone' || reason === 'unknownPhones') {
+          if (useProjectStore.getState().projectPath === projectPath) {
+            const unsure = reason === 'otherPhone' ? { reason, devices } : { reason }
+            set({ notReady: { checks: [], unsure, scope, origin } })
+          }
+        } else if (reason !== 'cancelled') {
+          toast.error(i18n.t(`mobileRun.notStarted.${reason}`))
+        }
+        return 'error'
+      }
       const { text, busy } = refusal(result)
       toast.error(text)
       return busy ? 'busy' : 'error'
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error))
       return 'error'
+    } finally {
+      set({ isStarting: false, startingFrom: null })
     }
   }
 
@@ -124,6 +197,14 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
     run: null,
     origin: null,
     isActive: false,
+    isStarting: false,
+    startingFrom: null,
+    notReady: null,
+    dismissNotReady: (): void => set({ notReady: null }),
+    otherPhone: null,
+    dismissOtherPhone: (): void => set({ otherPhone: null }),
+    deviceFocusRequested: false,
+    setDeviceFocusRequested: (v: boolean): void => set({ deviceFocusRequested: v }),
     freshLoginNext: false,
     resultsCollapsed: false,
     scheduledRunAt: null,
@@ -157,10 +238,33 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
         console.error('Restoring the active run failed:', error)
       }
     },
-    start: (scope: RunScope, origin: RunOrigin): Promise<StartOutcome> =>
-      launch(origin, scope, async (rubyCommand, fields) =>
-        window.api.startRun({ scope, rubyCommand, ...fields })
-      ),
+    start: async (
+      scope: RunScope,
+      origin: RunOrigin,
+      {
+        skipMobileCheck = false,
+        anyPhone = false
+      }: { skipMobileCheck?: boolean; anyPhone?: boolean } = {}
+    ): Promise<StartOutcome> => {
+      const recorded = anyPhone || get().isStarting ? [] : recordedIn(scope)
+      const other = recorded.length > 0 ? await onOtherPhone(recorded) : null
+      if (other) {
+        const go = (): void => {
+          set({ otherPhone: null })
+          void get().start(scope, origin, { skipMobileCheck, anyPhone: true })
+        }
+        set({ otherPhone: { ...other, scope, go } })
+        return 'asked'
+      }
+      return launch(origin, scope, async (rubyCommand, fields) =>
+        window.api.startRun({
+          scope,
+          rubyCommand,
+          ...fields,
+          ...(skipMobileCheck ? { skipMobileCheck } : {})
+        })
+      )
+    },
     startSchedule: (name: string, origin: RunOrigin): Promise<StartOutcome> =>
       // Workers as for a whole-project run; main runs a one-file schedule serially
       launch(origin, { kind: 'all' }, async (rubyCommand, fields) => {
@@ -184,6 +288,12 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
     }
   }
 })
+
+// Why a run didn't start belongs to one project, so it never outlives a switch
+useProjectStore.subscribe(
+  (state) => state.projectPath,
+  () => useRunStore.setState({ notReady: null, otherPhone: null, deviceFocusRequested: false })
+)
 
 /**
  * Feeds run events (and scheduled runs that finished) into the store once, then restores a run

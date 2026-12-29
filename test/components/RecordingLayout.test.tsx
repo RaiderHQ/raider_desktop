@@ -8,6 +8,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: (): { t: (key: string) => string } => ({ t: (key: string): string => key })
 }))
 
+const actions = { cancelReplay: vi.fn(), recordAgain: vi.fn(), isRecordingAgain: false }
+
 describe('RecordingLayout', () => {
   it('loads the recorded website in its own session, apart from the app', () => {
     const { container } = render(
@@ -16,8 +18,9 @@ describe('RecordingLayout', () => {
         recording={{
           recordingUrl: 'https://example.com',
           preloadPath: '/app/out/preload/recorderPreload.js',
-          cancelReplay: vi.fn()
+          ...actions
         }}
+        onStop={vi.fn()}
         isReplaying={false}
       />
     )
@@ -27,11 +30,32 @@ describe('RecordingLayout', () => {
     expect(webview.getAttribute('preload')).toBe('file:///app/out/preload/recorderPreload.js')
   })
 
-  const layout = (): JSX.Element => (
+  it('ends getting a phone ready again by saving, as nothing is saved yet', () => {
+    act(() => useRecorderStore.getState().setIsReplayingToBreakpoint(true))
+    const onStop = vi.fn()
+    const again = { ...actions, cancelReplay: vi.fn(), isRecordingAgain: true }
+    const view = render(layout({ recording: again, onStop, isReplaying: true }))
+    fireEvent.click(screen.getByText('recorder.breakpoint.stopReplay'))
+    expect(onStop).toHaveBeenCalled()
+    expect(again.cancelReplay).not.toHaveBeenCalled()
+    view.rerender(
+      layout({ recording: { ...again, isRecordingAgain: false }, onStop, isReplaying: true })
+    )
+    fireEvent.click(screen.getByText('recorder.breakpoint.stopReplay'))
+    expect(again.cancelReplay).toHaveBeenCalled()
+    act(() => useRecorderStore.getState().setIsReplayingToBreakpoint(false))
+  })
+
+  const layout = ({
+    recording = actions,
+    onStop = vi.fn(),
+    isReplaying = false
+  } = {}): JSX.Element => (
     <RecordingLayout
       steps={null}
-      recording={{ recordingUrl: null, preloadPath: null, cancelReplay: vi.fn() }}
-      isReplaying={false}
+      recording={{ recordingUrl: null, preloadPath: null, ...recording }}
+      onStop={onStop}
+      isReplaying={isReplaying}
     />
   )
 

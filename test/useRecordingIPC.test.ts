@@ -79,3 +79,32 @@ describe('useRecordingIPC while picking for a check', () => {
     expect(s.isRecording).toBe(true)
   })
 })
+
+describe('useRecordingIPC on a phone', () => {
+  it('starts with opening the app, and puts one step in place of the swipes to an element', async () => {
+    useRecorderStore.setState({
+      recordingTarget: { kind: 'test' },
+      activeTest: { ...test1, steps: [] },
+      breakpointIndex: null
+    })
+    renderHook(() => useRecordingIPC({ setAssertionInfo: vi.fn() }))
+    await emit('recording-started', '', 'ios')
+    const swipe = (id: string): object => ({ id, kind: 'swipe', os: 'ios', direction: 'up' })
+    await emit('new-recorded-step', swipe('s1'))
+    await emit('new-recorded-step', swipe('s2'))
+    const element = {
+      strategy: 'xpath',
+      value: '',
+      os: 'ios',
+      locator: { by: 'accessibilityId', value: 'pay' }
+    }
+    const step = { id: 'to', kind: 'scrollTo', element }
+    await emit('mobile-event', { type: 'scrolledTo', swipes: ['s1', 's2'], step })
+    await emit('new-recorded-step', { id: 'c', kind: 'click', element })
+    // They are gone by now: nothing to replace
+    await emit('mobile-event', { type: 'scrolledTo', swipes: ['s1'], step: { ...step, id: 'no' } })
+    const steps = useRecorderStore.getState().activeTest!.steps
+    expect(steps.map(({ kind }) => kind)).toEqual(['openApp', 'scrollTo', 'click'])
+    expect(steps[0]).toMatchObject({ os: 'ios' })
+  })
+})

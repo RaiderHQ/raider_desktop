@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { isStep, isLocator, isWeakLocator } from '../src/shared/types/step'
 
 const el = { strategy: 'css', value: '#a' }
+const onPhone = (os: string): object => ({ strategy: 'xpath', value: '//a', os })
+const swipe = { id: '1', kind: 'swipe', direction: 'up' }
 
 describe('isStep', () => {
   it.each([
@@ -24,7 +26,9 @@ describe('isStep', () => {
     { id: '1', kind: 'assert', check: 'titleEquals', expected: 'T' },
     { id: '1', kind: 'switchFrame' },
     { id: '1', kind: 'switchFrame', element: { ...el, label: 'f' } },
-    { id: '1', kind: 'custom', code: 'puts 1' }
+    { id: '1', kind: 'custom', code: 'puts 1' },
+    { ...swipe, os: 'android', element: onPhone('android'), closesKeyboard: true },
+    { id: '1', kind: 'scrollTo', element: onPhone('android'), closesKeyboard: true }
   ])('accepts %j', (s) => expect(isStep(s)).toBe(true))
 
   it.each([
@@ -55,6 +59,9 @@ describe('isStep', () => {
     { id: '1', kind: 'assert', check: 'urlIncludes' },
     { id: '1', kind: 'switchFrame', element: 'x' },
     { id: '1', kind: 'custom', code: 1 },
+    { ...swipe, os: 'android', element: onPhone('android'), closesKeyboard: 'x' },
+    { ...swipe, os: 'ios', closesKeyboard: true },
+    { id: '1', kind: 'scrollTo', element: onPhone('ios'), closesKeyboard: true },
     'page.click',
     null,
     undefined,

@@ -3,6 +3,8 @@ import { join } from 'path'
 import { writeFileSync } from 'fs'
 import { webContents } from 'electron'
 import { appState } from '../appState'
+import { pageSecrets, signsOnPage } from './pageSecrets'
+import { shortenName } from '../../../shared/shortenName'
 import { renderStep } from '../../codegen/steps'
 import { isLocator, type ElementTarget, type Step } from '../../../shared/types/step'
 import type { TraceStep } from '../../../shared/types/traceStep'
@@ -16,6 +18,10 @@ export interface RecorderEventData {
   value?: string
   /** A password field: the preload sends this flag and never the value */
   secret?: boolean
+  /** The words of the field's label */
+  fieldLabel?: string
+  /** The page used the element for a password before, and for another field now */
+  reused?: boolean
   pageUrl?: string
   innerText?: string
   ariaLabel?: string
@@ -36,8 +42,6 @@ export interface LabelHints {
   region?: unknown
 }
 
-const LABEL_MAX = 60
-
 // DOM key names the recorder keeps; anything else (letters, modifiers) is part of typing
 const RECORDABLE_KEYS = new Set([
   'Enter',
@@ -57,20 +61,12 @@ const RECORDABLE_KEYS = new Set([
 
 const clean = (text: string | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim()
 
-/** Cuts on a word boundary with an ellipsis; inside a word only when there is no boundary to use. */
-function shorten(text: string): string {
-  if (text.length <= LABEL_MAX) return text
-  const boundary = text.lastIndexOf(' ', LABEL_MAX - 1)
-  const kept = boundary > LABEL_MAX / 2 ? text.slice(0, boundary) : text.slice(0, LABEL_MAX - 1)
-  return `${kept.replace(/[\s,;:.\-–—]+$/, '')}…`
-}
-
 /** Human name for an element: its text (shortened), else aria-label, else placeholder. */
 function elementLabel(hints: LabelHints): string | undefined {
   const label =
-    shorten(clean(hints.innerText)) ||
-    shorten(clean(hints.ariaLabel)) ||
-    shorten(clean(hints.placeholder))
+    shortenName(clean(hints.innerText)) ||
+    shortenName(clean(hints.ariaLabel)) ||
+    shortenName(clean(hints.placeholder))
   return label || undefined
 }
 
@@ -111,6 +107,19 @@ export function recorderEventToStep(data: RecorderEventData): Step | null {
   }
 }
 
+/** A password field that shows its password looks like any other to a page opened since */
+function withoutPassword(step: Step, { fieldLabel, reused }: RecorderEventData): Step {
+  if (step.kind !== 'type') return step
+  const known = pageSecrets()
+  const signs = signsOnPage(step.element, fieldLabel)
+  if (!step.secret && (reused || !known.isField(signs))) {
+    known.addPlain(step.text)
+    return step
+  }
+  known.addField(signs)
+  return { id: step.id, kind: 'type', element: step.element, text: '', secret: true }
+}
+
 function recorderEvent(data: RecorderEventData): void {
   // Ignore events triggered by the webview replay — only record real user actions
   if (appState.isReplayingInWebview) return
@@ -118,8 +127,9 @@ function recorderEvent(data: RecorderEventData): void {
   // second click lands just after the pick and isn't a step either
   if (appState.pickMode || Date.now() - appState.pickModeEndedAt < PICK_GRACE_MS) return
 
-  const step = recorderEventToStep(data)
-  if (!step) return
+  const recorded = recorderEventToStep(data)
+  if (!recorded) return
+  const step = withoutPassword(recorded, data)
 
   appState.mainWindow?.webContents.send('new-recorded-step', step)
 

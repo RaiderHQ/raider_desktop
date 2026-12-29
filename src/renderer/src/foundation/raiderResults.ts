@@ -1,6 +1,7 @@
 // Reads raider_reporter's local output (raider-results/) into the shape the
 // project dashboard already renders. Local only: no network access.
 
+import { foundText } from '@shared/foundText'
 import { plainTestName } from '@shared/testName'
 import { TRACE_CONTENT_TYPE } from '@shared/types/raiderTrace'
 import type { ComparisonStatus, ScreenshotComparison, TestResult } from './Types/testResult'
@@ -14,7 +15,9 @@ interface DirNode {
 
 export interface RaiderResultsApi {
   readDirectory: (folderPath: string) => Promise<DirNode[]>
-  readFile: (filePath: string) => Promise<{ success: boolean; data?: string; error?: string }>
+  readFile: (
+    filePath: string
+  ) => Promise<{ success: boolean; data?: string; error?: string; notAllowed?: boolean }>
 }
 
 export interface RaiderAttachment {
@@ -153,7 +156,7 @@ const toRow = (
   }
   const failure = isObject(result.failure) ? result.failure : undefined
   if (failure && typeof failure.message === 'string') {
-    const message = sanitizeMessage(failure.message)
+    const message = foundText(sanitizeMessage(failure.message))
     row.statusDetails = { message }
     row.failure = {
       message,
@@ -239,7 +242,8 @@ const selectCandidates = (all: Candidate[]): Candidate[] => {
 export const loadRaiderResults = async (
   projectPath: string,
   api: RaiderResultsApi,
-  onError?: (file: string, message: string) => void
+  /** `notAllowed` when the project is in a folder that Raider reads no files from */
+  onError?: (file: string, message: string, notAllowed: boolean) => void
 ): Promise<TestResult[] | null> => {
   const resultsDir = `${projectPath}/raider-results`
   let nodes: DirNode[]
@@ -257,7 +261,7 @@ export const loadRaiderResults = async (
   for (const node of files) {
     const res = await api.readFile(node.path as string)
     if (!res.success || !res.data) {
-      onError?.(node.name, res.error ?? 'could not read file')
+      onError?.(node.name, res.error ?? 'could not read file', !!res.notAllowed)
       continue
     }
     try {
@@ -282,7 +286,7 @@ export const loadRaiderResults = async (
             : undefined
       })
     } catch (e: unknown) {
-      onError?.(node.name, (e as Error).message)
+      onError?.(node.name, (e as Error).message, false)
     }
   }
   if (parsed.length === 0) return null

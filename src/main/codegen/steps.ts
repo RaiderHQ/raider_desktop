@@ -1,4 +1,5 @@
 import type { ElementTarget, InnerLocator, Locator, Step } from '../../shared/types/step'
+import { containerQuery, mobileQuery, QUERY_KEYS, scrollQuery } from '../../shared/mobileLocators'
 import { rubyString } from './ruby'
 import { isValidSecretName } from '../../shared/secretSteps'
 import { englishText } from '../../shared/describeStepEnglish'
@@ -48,6 +49,10 @@ export { DEFAULT_TEST_ID_ATTRIBUTE }
  * it is its XPath fallback.
  */
 export function locatorArg(el: ElementTarget, testIdAttribute = DEFAULT_TEST_ID_ATTRIBUTE): string {
+  if (el.os) {
+    const { using, value } = need(mobileQuery(el) ?? undefined, 'a locator', el.os)
+    return `${QUERY_KEYS[using]}: ${rubyString(value)}`
+  }
   const semantic: Locator | undefined = el.locator
   if (!semantic) return `${el.strategy}: ${rubyString(el.value)}`
   switch (semantic.by) {
@@ -67,6 +72,10 @@ export function locatorArg(el: ElementTarget, testIdAttribute = DEFAULT_TEST_ID_
       return `css: ${rubyString(semantic.value)}`
     case 'xpath':
       return `xpath: ${rubyString(semantic.value)}`
+    case 'accessibilityId':
+    case 'resourceId':
+    case 'mobileText':
+      throw new Error(`Invalid step: '${semantic.by}' is for a phone`)
     case 'within':
       return `${el.strategy}: ${rubyString(el.value)}`
   }
@@ -89,7 +98,8 @@ function innerArg(inner: InnerLocator, testIdAttribute: string): string {
 
 /** The whole expression that finds an element: one find, or the row and then what is in it. */
 function findElement(driver: string, el: ElementTarget, testIdAttribute: string): string {
-  if (el.locator?.by !== 'within') {
+  // On a phone there are no rows: locatorArg refuses one
+  if (el.os || el.locator?.by !== 'within') {
     return `${driver}.find_element(${locatorArg(el, testIdAttribute)})`
   }
   const { container, inner } = el.locator
@@ -112,7 +122,7 @@ export interface RenderOptions {
 }
 
 function need<T>(value: T | undefined, what: string, check: string): T {
-  if (value === undefined) throw new Error(`Invalid assert step: '${check}' requires ${what}`)
+  if (value === undefined) throw new Error(`Invalid step: '${check}' requires ${what}`)
   return value
 }
 
@@ -146,6 +156,8 @@ function renderAssert(
     case 'textIncludes':
       return check(find, `have_text(${expected()})`)
     case 'valueEquals':
+      // Android has no value: a field's text is what was typed into it
+      if (step.element?.os === 'android') return check(find, `have_text(${expected()}, exact: true)`)
       return check(find, `have_value(${expected()})`)
   }
 }
@@ -157,6 +169,27 @@ function secretVariable(step: Extract<Step, { kind: 'type' }>): string {
   if (!isValidSecretName(name))
     throw new Error(englishText('recorder.step.secretNameRefused', { name }))
   return name
+}
+
+/** Does nothing when no keyboard is open */
+const hideKeyboard = (step: { closesKeyboard?: true }, driver: string): string =>
+  step.closesKeyboard ? `${driver}.execute_script('mobile: hideKeyboard')\n` : ''
+
+/** The command that brings an element of a phone's screen into view, wherever it is */
+function scrollTo(
+  { element: el, container }: Extract<Step, { kind: 'scrollTo' }>,
+  driver: string,
+  find: string
+): string {
+  if (el.os === 'ios') {
+    return `${driver}.execute_script('mobile: scrollToElement', { elementId: ${find}.id })`
+  }
+  const { using, value } = need(scrollQuery(el) ?? undefined, 'an id or words', 'scrollTo')
+  const list = container && need(containerQuery(container) ?? undefined, 'an id or words', 'scrollTo')
+  const inside = list
+    ? `elementId: ${driver}.find_element(${QUERY_KEYS[list.using]}: ${rubyString(list.value)}).id, `
+    : ''
+  return `${driver}.execute_script('mobile: scroll', { ${inside}strategy: ${rubyString(using)}, selector: ${rubyString(value)} })`
 }
 
 const WAIT_MATCHERS = { visible: 'be_visible', hidden: 'be_hidden', enabled: 'be_enabled' }
@@ -172,6 +205,7 @@ export function renderStep(step: Step, opts: RenderOptions = {}): string {
     case 'click':
       return `${find(step.element)}.click`
     case 'type': {
+      if (step.element.os && !step.secret && step.text === '') return `${find(step.element)}.clear`
       // A secret's value is never in the step; the test reads it when it runs
       const text = step.secret
         ? `ENV.fetch(${rubyString(secretVariable(step))})`
@@ -190,5 +224,16 @@ export function renderStep(step: Step, opts: RenderOptions = {}): string {
         : `${driver}.switch_to.default_content`
     case 'custom':
       return step.code
+    case 'openApp':
+      // The project's spec_helper starts the driver, and with it the app
+      return '# The app opens fresh for each test'
+    case 'swipe':
+      return step.element
+        ? `${hideKeyboard(step, driver)}swipe('${step.direction}', ${find(step.element)})`
+        : `swipe('${step.direction}')`
+    case 'scrollTo':
+      return hideKeyboard(step, driver) + scrollTo(step, driver, find(step.element))
+    case 'back':
+      return `${driver}.back`
   }
 }

@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy class="hierarchy" rotation="0" width="1080" height="2400">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.LinearLayout class="android.widget.LinearLayout" text="" resource-id="com.raidertestapp:id/action_bar_root" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" resource-id="android:id/content" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2400]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.widget.FrameLayout class="android.widget.FrameLayout" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true">
+<android.view.ViewGroup class="android.view.ViewGroup" text="" resource-id="webview-screen" clickable="false" enabled="true" password="false" scrollable="false" bounds="[0,0][1080,2208]" displayed="true" />
+<android.widget.TextView class="android.widget.TextView" text="Web Browser" clickable="false" enabled="true" password="false" scrollable="false" bounds="[52,52][1027,137]" displayed="true" />
+<android.widget.EditText class="android.widget.EditText" text="https://github.com/RubyRaider" content-desc="URL input" resource-id="url-input" clickable="true" enabled="true" password="false" scrollable="false" bounds="[53,180][828,306]" displayed="true" input-type="16" multiline="false" max-text-length="5000" />
+<android.view.ViewGroup class="android.view.ViewGroup" text="" content-desc="Go" resource-id="go-button" clickable="true" enabled="true" password="false" scrollable="false" bounds="[849,180][1028,305]" displayed="true">
+<android.widget.TextView class="android.widget.TextView" text="Go" clickable="false" enabled="true" password="false" scrollable="false" bounds="[912,214][965,271]" displayed="true" />
+</android.view.ViewGroup>
+<android.widget.TextView class="android.widget.TextView" text="Recent URLs" clickable="false" enabled="true" password="false" scrollable="false" bounds="[53,368][1028,433]" displayed="true" />
+<android.widget.TextView class="android.widget.TextView" text="No URLs visited yet" resource-id="no-history" clickable="false" enabled="true" password="false" scrollable="false" bounds="[53,464][1028,515]" displayed="true" />
+</android.view.ViewGroup>
+</android.view.ViewGroup>
+</android.widget.FrameLayout>
+</android.view.ViewGroup>
+</android.view.ViewGroup>
+</android.widget.FrameLayout>
+</android.widget.FrameLayout>
+</android.widget.LinearLayout>
+</android.widget.FrameLayout>
+</android.widget.LinearLayout>
+</android.widget.FrameLayout>
+</hierarchy>

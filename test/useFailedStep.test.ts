@@ -9,6 +9,7 @@ import {
 import { useRunStore } from '@foundation/Stores/runStore'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
+import { foundText } from '@shared/foundText'
 import type { RunView } from '@foundation/run/runModel'
 import type { Test } from '@shared/types/test'
 import type { TestResult } from '@foundation/Types/testResult'
@@ -33,7 +34,7 @@ const failed: TestResult = {
   file: 'spec/checkout_spec.rb',
   finishedAt: '2026-11-02T10:00:00Z',
   failure: {
-    message: 'Unable to locate element',
+    message: foundText('Unable to locate element'),
     exceptionClass: 'Selenium::WebDriver::Error::NoSuchElementError',
     backtrace: ['spec/checkout_spec.rb:9:in `block`'],
     appFrame: 'spec/checkout_spec.rb:9:in `block`'
@@ -137,6 +138,16 @@ describe('failedStepLine', () => {
     )
   })
 
+  it('says that the app never opened', async () => {
+    mapFailedStep.mockResolvedValue({ none: 'outsideSteps', opening: true })
+    const slow = { ...failed, failure: { ...failed.failure!, exceptionClass: 'Net::ReadTimeout' } }
+    const state = await resolveFailedStep('/p', test, slow)
+    expect(state).toMatchObject({ status: 'unmapped', result: slow })
+    expect(failedStepLine(t, state)).toBe(
+      'failedStep.beforeFirst. failedStep.reason.openTimeout {}'
+    )
+  })
+
   it('gives the plain line for unmapped and changed, and null for none', () => {
     expect(failedStepLine(t, { status: 'unmapped', result: failed })).toBe('failedStep.unmapped')
     expect(failedStepLine(t, { status: 'changedSinceRun', result: failed })).toBe(
@@ -154,7 +165,7 @@ const runJson = (file: string, status = 'failed'): string =>
         full_name: 'Checkout',
         file_path: `./${file}`,
         status,
-        failure: { message: 'Unable to locate element', backtrace: [`${file}:9`] }
+        failure: { message: foundText('Unable to locate element'), backtrace: [`${file}:9`] }
       }
     ]
   })

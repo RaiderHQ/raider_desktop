@@ -95,9 +95,8 @@ describe('CreateProject Page', (): void => {
 
     expect(screen.getByText('newProject.title')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('newProject.input.placeholder')).toBeInTheDocument()
-    // Web projects only: no Website / Mobile app choice and no phones picker
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-    expect(screen.queryByText(/mobile/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'newProject.target.web' })).toBeChecked()
+    expect(screen.queryByTestId('phones-control')).not.toBeInTheDocument()
     expect(screen.getByText('button.back.text')).toBeInTheDocument()
     expect(screen.getByText('button.create.text')).toBeInTheDocument()
   })
@@ -195,6 +194,57 @@ describe('CreateProject Page', (): void => {
       accessibility: true,
       ci: 'azure',
       examples: true
+    })
+  })
+
+  describe('mobile app', () => {
+    const pick = (name: string): void => {
+      fireEvent.click(screen.getByRole('radio', { name }))
+    }
+
+    it.each([
+      ['newProject.phones.ios', 'ios'],
+      ['newProject.phones.android', 'android'],
+      ['newProject.phones.both', 'cross_platform']
+    ])('%s creates a project for %s', async (choice, automation): Promise<void> => {
+      const run = vi.fn().mockResolvedValue({ success: false, error: 'stop' })
+      await renderPage()
+      pick('newProject.target.mobile')
+      pick(choice)
+      await create(run)
+      expect(run).toHaveBeenCalledWith('/tmp/projects', 'proj', automation, '/usr/bin/ruby', {
+        accessibility: false,
+        ci: 'github',
+        examples: true
+      })
+    })
+
+    it('leaves out what is for websites only, and keeps it for a change of mind', async (): Promise<void> => {
+      const run = vi.fn().mockResolvedValue({ success: false, error: 'stop' })
+      await renderPage()
+      fireEvent.click(screen.getByRole('checkbox', { name: /newProject.addons.accessibility/ }))
+      fireEvent.change(screen.getByDisplayValue('newProject.ci.github'), {
+        target: { value: 'newProject.ci.azure' }
+      })
+      pick('newProject.target.mobile')
+      expect(screen.queryByText('newProject.addons.accessibility')).not.toBeInTheDocument()
+      expect(screen.queryByText('newProject.ci.azure')).not.toBeInTheDocument()
+      expect(screen.getByText('newProject.ci.mobileAzure')).toBeInTheDocument()
+      await create(run)
+      expect(run.mock.calls[0][4]).toEqual({ accessibility: false, ci: 'github', examples: true })
+      pick('newProject.target.web')
+      await create(run)
+      expect(run.mock.calls[1][4]).toEqual({ accessibility: true, ci: 'azure', examples: true })
+    })
+
+    it('the arrow keys move the choice', async (): Promise<void> => {
+      await renderPage()
+      fireEvent.keyDown(screen.getByRole('radio', { name: 'newProject.target.web' }), {
+        key: 'ArrowRight'
+      })
+      const mobile = screen.getByRole('radio', { name: 'newProject.target.mobile' })
+      expect(mobile).toBeChecked()
+      expect(mobile).toHaveFocus()
     })
   })
 

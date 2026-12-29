@@ -307,6 +307,7 @@ describe('installPickMode', () => {
       expect.objectContaining({
         elementValue: 'Ada',
         inputType: 'text',
+        secret: false,
         pageTitle: 'Sign in',
         pageUrl: window.location.href
       })

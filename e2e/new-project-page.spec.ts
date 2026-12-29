@@ -17,7 +17,7 @@ test.describe('New Project Page', () => {
 
   test('shows subtitle instructions', async ({ page }) => {
     await expect(
-      page.getByText('Name your project, choose a CI provider and pick any add-ons')
+      page.getByText('Name your project, say what you are testing and pick any add-ons')
     ).toBeVisible()
   })
 
@@ -33,10 +33,17 @@ test.describe('New Project Page', () => {
     await expect(input).toHaveValue('my_test_project')
   })
 
-  test('offers web projects only: no Website / Mobile app choice', async ({ page }) => {
-    await expect(page.getByText('What are you testing?')).toHaveCount(0)
-    await expect(page.getByRole('radio')).toHaveCount(0)
-    await expect(page.getByText(/mobile/i)).toHaveCount(0)
+  test('asks what is being tested, and which phones only for a mobile app', async ({ page }) => {
+    await expect(page.getByRole('radio', { name: 'Website' })).toBeChecked()
+    await expect(page.getByTestId('phones-control')).toHaveCount(0)
+    await expect(page.getByText('Accessibility testing (axe)')).toBeVisible()
+
+    await page.getByRole('radio', { name: 'Mobile app' }).click()
+    await expect(page.getByRole('radio', { name: 'iPhone (iOS)' })).toBeChecked()
+    await expect(page.getByText('Accessibility testing (axe)')).toHaveCount(0)
+    await expect(
+      page.getByText("Azure Pipelines isn't available for mobile projects yet.")
+    ).toBeVisible()
     await expect(page.getByText('Watir')).toHaveCount(0)
   })
 
@@ -60,7 +67,7 @@ test.describe('New Project Page', () => {
     ).toBeVisible()
     await expect(
       page.getByText(
-        'Give your project a name, choose a CI provider and add-ons, and Ruby Raider sets up a web project'
+        "Give your project a name, say whether you're testing a website or a mobile app"
       )
     ).toBeVisible()
   })
@@ -118,6 +125,33 @@ test.describe('New Project Page', () => {
     expect(args[2]).toBe('selenium')
     expect(args[4]).toEqual({ accessibility: false, ci: 'github', examples: true })
     expect(args).toHaveLength(5)
+  })
+
+  test('creation of a mobile project for both phones sends its automation', async ({
+    electronApp,
+    page
+  }) => {
+    await electronApp.evaluate(async ({ ipcMain }) => {
+      ipcMain.removeHandler('select-folder')
+      ipcMain.handle('select-folder', async () => '/mock/folder')
+      ipcMain.removeHandler('run-ruby-raider')
+      ipcMain.handle('run-ruby-raider', async (_event, ...args) => {
+        ;(globalThis as Record<string, unknown>).__raiderArgs = args
+        return { success: true, output: 'Project created successfully' }
+      })
+    })
+
+    await page.getByRole('radio', { name: 'Mobile app' }).click()
+    await page.getByRole('radio', { name: 'Both' }).click()
+    await page.getByPlaceholder('Enter project name').fill('phone_project')
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+
+    await expect(page).toHaveURL(/#\/overview/)
+    const args = await electronApp.evaluate(
+      () => (globalThis as Record<string, unknown>).__raiderArgs as unknown[]
+    )
+    expect(args[2]).toBe('cross_platform')
+    expect(args[4]).toEqual({ accessibility: false, ci: 'github', examples: true })
   })
 
   test('says the name rule inline and keeps Create off for a name with spaces (D13)', async ({

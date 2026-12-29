@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+vi.mock('../../src/main/handlers/mobile/recorder/recorder', () => ({ stopPhoneRecording: vi.fn() }))
+
 import {
   installRecordingState,
   resetRecordingOnWindowLoss

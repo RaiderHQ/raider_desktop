@@ -116,7 +116,8 @@ export function labelText(el: Element): string | null {
   return capped(forLabel(el, asLocator) || wrappingLabel(el, asLocator))
 }
 
-function labelledBy(el: Element): string {
+/** The words that aria-labelledby points to */
+export function labelledBy(el: Element): string {
   const ids = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
   return ids
     .map((id) => {

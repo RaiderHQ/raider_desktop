@@ -1,16 +1,23 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useRunStore } from '@foundation/Stores/runStore'
+import { panelRoute, useRunStore } from '@foundation/Stores/runStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { useRecordedTests } from '../../hooks/useTestsList'
 import { loadRaiderResults } from '@foundation/raiderResults'
-import { fixInTestRoute, recordedTestForFile } from '@foundation/recordedTestForFile'
+import { fixInTestRoute, recordedTestForFile, stepsForFile } from '@foundation/recordedTestForFile'
 import { failedStepLine, resolveFailedStep } from '../../hooks/useFailedStep'
+import type { Step } from '@shared/types/step'
+import { codeFailureReason } from '@shared/failureReason'
+import MobileNotReady from '@components/MobileNotReady'
+import MobilePreparing from '@components/MobilePreparing'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
+import { markPhoneUsed, phoneUsedBefore } from '@foundation/phoneUsedBefore'
 import Tooltip from '@components/Tooltip'
 import Icon from '@components/Icon'
 import {
   errorReason,
+  runOutput,
   progress,
   type RunTestView,
   type RunView,
@@ -45,6 +52,9 @@ const stateClass: Record<TestState, string> = {
   skipped: 'bg-neutral-lt text-neutral-md'
 }
 
+/** Run again can be far below where the answer shows */
+const bringIntoView = (el: HTMLElement | null): void => el?.scrollIntoView?.({ block: 'nearest' })
+
 const formatElapsed = (ms: number): string => {
   const total = Math.max(0, Math.floor(ms / 1000))
   const m = Math.floor(total / 60)
@@ -55,8 +65,15 @@ const formatElapsed = (ms: number): string => {
 const formatDuration = (ms: number): string =>
   ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`
 
-/** The plain failed-step line for each failed recorded test of a finished run, by run test id. */
-function useFailedStepLines(run: RunView | null, projectPath: string | null): Map<string, string> {
+/**
+ * Why each failed test of a finished run failed, by run test id: the step of a recorded test,
+ * what the message says for one written in code. `notAllowed` when Raider may not read the results.
+ */
+function useFailedStepLines(
+  run: RunView | null,
+  projectPath: string | null,
+  mobile: boolean
+): { lines: Map<string, string>; notAllowed: boolean } {
   const { t } = useTranslation()
   const tests = useRecordedTests()
   const finishedAt = run?.finished?.finishedAt
@@ -64,30 +81,30 @@ function useFailedStepLines(run: RunView | null, projectPath: string | null): Ma
   // Kept with the run it was read for: the next run never paints this one's lines
   const key =
     run && finishedAt && projectPath ? `${run.runId}\n${projectPath}\n${finishedAt}` : null
-  const [shown, setShown] = useState<{ key: string | null; lines: Map<string, string> }>({
-    key: null,
-    lines: new Map()
-  })
+  const [shown, setShown] = useState<{
+    key: string | null
+    lines: Map<string, string>
+    notAllowed: boolean
+  }>({ key: null, lines: new Map(), notAllowed: false })
 
-  // Only the failed rows of recorded tests are worth reading the results for
   const failed =
     run && finishedAt
       ? run.order
           .map((id) => run.tests[id])
           .filter((x) => x.state === 'failed')
-          .flatMap((x) => {
-            const recorded = recordedTestForFile(tests, x.file)
-            return recorded ? [{ id: x.id, recorded }] : []
-          })
+          .map((x) => ({ id: x.id, recorded: recordedTestForFile(tests, x.file) }))
       : []
-  const failedKey = failed.map((f) => `${f.id}=${f.recorded.id}`).join('\n')
+  const failedKey = failed.map((f) => `${f.id}=${f.recorded?.id ?? ''}`).join('\n')
   const latest = useRef({ failed, t })
   latest.current = { failed, t }
 
   useEffect(() => {
     if (!key || !projectPath || !failedKey || !startedAt) return
     let active = true
-    loadRaiderResults(projectPath, window.api)
+    let notAllowed = false
+    loadRaiderResults(projectPath, window.api, (_file, _message, outside) => {
+      if (outside) notAllowed = true
+    })
       .then(async (rows) => {
         const next = new Map<string, string>()
         const { failed: wanted, t: translate } = latest.current
@@ -100,13 +117,18 @@ function useFailedStepLines(run: RunView | null, projectPath: string | null): Ma
               Date.parse(r.finishedAt) >= Date.parse(startedAt)
           )
           if (!row) continue
+          if (!recorded) {
+            const why = row.failure && codeFailureReason(row.failure, mobile)
+            if (why) next.set(id, translate(why.key, why.params))
+            continue
+          }
           const line = failedStepLine(
             translate,
             await resolveFailedStep(projectPath, recorded, row)
           )
           if (line) next.set(id, line)
         }
-        if (active) setShown({ key, lines: next })
+        if (active) setShown({ key, lines: next, notAllowed })
       })
       .catch(() => {})
     return (): void => {
@@ -115,13 +137,18 @@ function useFailedStepLines(run: RunView | null, projectPath: string | null): Ma
     // Once per finished run: an edit in between doesn't read the results again
   }, [key, failedKey, startedAt])
 
-  return shown.key === key ? shown.lines : new Map()
+  return shown.key === key ? shown : { lines: new Map(), notAllowed: false }
 }
 
 const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed }) => {
   const { t } = useTranslation()
   const run = useRunStore((s) => s.run)
   const origin = useRunStore((s) => s.origin)
+  const notReady = useRunStore((s) => s.notReady)
+  const starting = useRunStore((s) => s.isStarting)
+  const startingFrom = useRunStore((s) => s.startingFrom)
+  const preparing = useMobileStore((s) => s.preparing !== null)
+  const mobile = useProjectStore((s) => s.layout?.automation === 'appium')
   const collapsed = useRunStore((s) => s.resultsCollapsed)
   const hiddenRunStartedAt = useRunStore((s) => s.hiddenRunStartedAt)
   const resultsId = useId()
@@ -129,7 +156,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   const [filter, setFilter] = useState<Filter>('all')
   const [now, setNow] = useState(() => Date.now())
   const [detailsOpen, setDetailsOpen] = useState(false)
-  const stepLines = useFailedStepLines(run, projectPath)
+  const { lines: stepLines, notAllowed } = useFailedStepLines(run, projectPath, mobile)
   const recordedTests = useRecordedTests()
 
   const active = run !== null && run.finished === null
@@ -139,6 +166,29 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [active])
+
+  // Known while the run is still getting there: a test that is done opened the app
+  const opened = mobile && run !== null && Object.values(run.tests).some((x) => x.state === 'passed')
+  const usedBefore = phoneUsedBefore(projectPath)
+  useEffect(() => {
+    if (opened) markPhoneUsed(run?.projectPath ?? null)
+  }, [opened, run?.projectPath])
+
+  // A mobile run that is being prepared, or didn't start, says so where it was started from.
+  if (preparing && panelRoute(startingFrom) === routeKey) {
+    return (
+      <div key="preparing" ref={bringIntoView}>
+        <MobilePreparing />
+      </div>
+    )
+  }
+  if (notReady && panelRoute(notReady.origin) === routeKey) {
+    return (
+      <div key="not-ready" ref={bringIntoView}>
+        <MobileNotReady notReady={notReady} />
+      </div>
+    )
+  }
 
   if (!run) return null
 
@@ -167,7 +217,14 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   const elapsed = formatElapsed(end - Date.parse(run.startedAt))
   const tests = run.order.map((id) => run.tests[id]).filter((x) => matches(filter, x.state))
   const files = [...new Set(tests.map((x) => x.file))]
-  const reason = finished?.status === 'errored' ? errorReason(run) : null
+  // The steps tell whether what was printed could be a password
+  const showing = (): { steps: Step[]; hidden: string } => ({
+    steps: [...new Set(Object.values(run.tests).map(({ file }) => file))].flatMap((file) =>
+      stepsForFile(recordedTests, file)
+    ),
+    hidden: t('run.hiddenValue')
+  })
+  const reason = finished?.status === 'errored' ? errorReason(run, showing()) : null
   const hasFailures =
     Object.values(run.tests).some((x) => x.state === 'failed') || (finished?.counts.failed ?? 0) > 0
   // What an empty list means depends on where the run is: a verdict only once it is over,
@@ -207,20 +264,20 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
         {test.durationMs !== undefined && (
           <span className="text-xs text-neutral-md">{formatDuration(test.durationMs)}</span>
         )}
-        {stepLine && recorded && (
-          <>
-            <span data-testid="run-failed-step-line" className="text-xs text-neutral-dk">
-              {stepLine}
-            </span>
-            <Tooltip content={t('tooltips.failedStep.fixInTest')} position="top">
-              <Link
-                to={fixInTestRoute(recorded.id)}
-                className="text-xs text-ruby hover:underline whitespace-nowrap"
-              >
-                {t('failedStep.fixInTest')}
-              </Link>
-            </Tooltip>
-          </>
+        {stepLine && (
+          <span data-testid="run-failed-step-line" className="text-xs text-neutral-dk">
+            {stepLine}
+          </span>
+        )}
+        {recorded && (
+          <Tooltip content={t('tooltips.failedStep.fixInTest')} position="top">
+            <Link
+              to={fixInTestRoute(recorded.id)}
+              className="text-xs text-ruby hover:underline whitespace-nowrap"
+            >
+              {t('failedStep.fixInTest')}
+            </Link>
+          </Tooltip>
         )}
       </li>
     )
@@ -265,7 +322,12 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
         )}
         {finished && onRunAgain && (
           <Tooltip content={t('tooltips.runPanel.runAgain')} position="bottom">
-            <button data-testid="run-again" className={buttonClass} onClick={onRunAgain}>
+            <button
+              data-testid="run-again"
+              className={buttonClass}
+              disabled={starting}
+              onClick={onRunAgain}
+            >
               {t('run.runAgain')}
             </button>
           </Tooltip>
@@ -276,6 +338,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
               data-testid="run-rerun-failed"
               className={buttonClass}
               title={t('run.rerunSerial')}
+              disabled={starting}
               onClick={onRerunFailed}
             >
               {t('run.rerunFailed')}
@@ -322,10 +385,23 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
         <p className="px-3 py-2 text-xs text-neutral-dk">{t('run.installingHint')}</p>
       )}
 
+      {/* Until the first test is done: the first session on a phone builds and installs things */}
+      {mobile && !finished && done === 0 && run.phase !== 'installing' && (
+        <p className="px-3 py-2 text-xs text-neutral-dk">
+          {t(usedBefore ? 'mobileRun.opening' : 'mobileRun.firstTime')}
+        </p>
+      )}
+
       {/* Why a run could not run stays in view even when minimised */}
       {reason && (
         <p data-testid="run-error-reason" className="px-3 py-2 text-xs text-neutral-dk">
           {reason}
+        </p>
+      )}
+
+      {notAllowed && (
+        <p data-testid="run-results-not-allowed" className="px-3 py-2 text-xs text-neutral-dk">
+          {t('testResults.notAllowed')}
         </p>
       )}
 
@@ -386,9 +462,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
             {/* Joining megabytes of output on every event is costly, so only while it's on show */}
             {detailsOpen && (
               <pre className="mt-2 p-2 rounded bg-black text-white text-xs overflow-auto whitespace-pre-wrap">
-                {run.output
-                  .map((o) => (o.worker !== undefined ? `[w${o.worker}] ${o.chunk}` : o.chunk))
-                  .join('')}
+                {runOutput(run, showing())}
               </pre>
             )}
           </details>

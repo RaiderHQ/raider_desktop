@@ -53,6 +53,7 @@ import { mapFailedStepHandler } from './handlers/tests/mapFailedStep'
 import { runTestHandler } from './handlers/testing/runProjectTests'
 import getTests from './handlers/getTests'
 import { registerRunIpc } from './handlers/run/runIpc'
+import { registerMobile } from './handlers/mobile/registerMobile'
 import { registerSchedulesIpc } from './handlers/schedules/schedulesIpc'
 import { openTraceFromDialog, registerTraceIpc } from './handlers/trace/traceIpc'
 import { makeBaselineConfirm } from './handlers/results/baselineConfirm'
@@ -86,7 +87,7 @@ import registerRecorderWebContents from './handlers/recording/registerRecorderWe
 import loadUrlRequest from './handlers/loadUrlRequest'
 import startRecordingMain from './handlers/recording/startRecordingMain'
 import replayStepsAndRecord from './handlers/recording/replayStepsAndRecord'
-import replayInWebview, { cancelWebviewReplay } from './handlers/recording/replayInWebview'
+import { cancelReplay, replaySteps } from './handlers/recording/replay'
 import stopRecordingMain from './handlers/recording/stopRecordingMain'
 import saveRecording from './handlers/recording/saveRecording'
 import { installDocumentEdited } from './handlers/documentEdited'
@@ -250,7 +251,9 @@ app.whenReady().then(() => {
     killActiveRun()
   })
   // A quit can still be cancelled at before-quit (unsaved changes), so the watcher stops here
-  app.on('will-quit', () => stopScheduleWatcher())
+  app.on('will-quit', () => {
+    stopScheduleWatcher()
+  })
   // Only the open project's schedules are watched: its scheduled runs and failed-run banners
   onActiveProjectChange((projectPath) =>
     projectPath ? startScheduleWatcher(projectPath) : stopScheduleWatcher()
@@ -365,6 +368,7 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('map-failed-step', (_e, p, id, f) => mapFailedStepHandler(p, id, f))
   registerRunIpc(ipcMain)
+  registerMobile(ipcMain)
   registerSchedulesIpc(ipcMain)
   registerTraceIpc(ipcMain)
   ipcMain.handle('accept-baseline', (event, actualPath: unknown, baselinePath: unknown) =>
@@ -440,23 +444,14 @@ app.whenReady().then(() => {
     return { selectorPriority, testIdAttribute, rowLocators }
   })
   ipcMain.handle('load-url-request', (_event, url: string) => loadUrlRequest(url))
-  ipcMain.handle('start-recording-main', startRecordingMain)
+  ipcMain.handle('start-recording-main', (_event, testOs: unknown) => startRecordingMain(testOs))
   ipcMain.handle(
     'replay-steps-and-record',
     (event, testName: string, stepsToReplay: Step[], rubyCommand: string) =>
       replayStepsAndRecord(event, testName, stepsToReplay, rubyCommand)
   )
-  ipcMain.handle('cancel-replay', () => {
-    if (appState.activeReplayProcess && !appState.activeReplayProcess.killed) {
-      appState.activeReplayProcess.kill('SIGKILL')
-      appState.activeReplayProcess = null
-    }
-    cancelWebviewReplay()
-    return { success: true }
-  })
-  ipcMain.handle('replay-in-webview', (event, steps: Step[]) =>
-    replayInWebview(event, steps)
-  )
+  ipcMain.handle('cancel-replay', cancelReplay)
+  ipcMain.handle('replay-in-webview', replaySteps)
   ipcMain.handle('stop-recording-main', stopRecordingMain)
   ipcMain.on('recorder-event', (_event, data: RecorderEventData) => recorderEvent(data))
   ipcMain.handle('set-pick-mode', (event, on: unknown, purpose?: unknown) =>

@@ -78,6 +78,20 @@ describe('IPC Contract', () => {
     'updateBrowserUrl',
     'updateBrowserType',
 
+    // Mobile projects
+    'getDeviceSettings',
+    'saveDeviceSettings',
+    'checkMobileReady',
+    'chooseAppFile',
+    'listMobileDevices',
+    'getAppiumSetup',
+    'setUpAppium',
+    'cancelAppiumSetup',
+    'cancelMobilePrepare',
+    'onMobileEvent',
+    'actOnPhone',
+    'finishPhoneAction',
+
     // Test Execution
     'runCommand',
     'runTest',

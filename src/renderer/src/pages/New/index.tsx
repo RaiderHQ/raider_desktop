@@ -7,12 +7,14 @@ import InfoButton from '@components/InfoButton'
 import InputField from '@components/InputField'
 import SelectInput from '@components/SelectInput'
 import Checkbox from '@components/Checkbox'
+import SegmentedControl from '@components/SegmentedControl'
 import LoadingScreen from '@components/LoadingScreen'
 import Tooltip from '@components/Tooltip'
 import useLoadingStore from '@foundation/Stores/loadingStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
 import useVersionStore, { supportsRuntime } from '@foundation/Stores/versionStore'
+import type { MobilePlatform } from '@shared/types/mobile'
 import type { ProjectCreationOptions } from '@shared/types/projectCreationTypes'
 import { isValidProjectName } from '@shared/projectName'
 import { showErrorToast } from '@foundation/errorToast'
@@ -34,6 +36,9 @@ const CreateProject: React.FC = () => {
     void useVersionStore.getState().loadVersion()
   }, [])
 
+  const [target, setTarget] = useState<'web' | 'mobile'>('web')
+  const [phones, setPhones] = useState<MobilePlatform>('ios')
+  const isMobile = target === 'mobile'
   const [projectName, setProjectName] = useState('')
   const [ciProvider, setCiProvider] = useState<'github' | 'azure'>('github')
 
@@ -56,13 +61,15 @@ const CreateProject: React.FC = () => {
     setLoading(true)
     try {
       const overviewFolder = `${folder}/${projectName}`
-      // Web projects only (Selenium + RSpec): mobile is not supported in this version
-      const projectOptions: ProjectCreationOptions = { accessibility, ci: ciProvider, examples }
+      // Choices for websites only are kept while Mobile app is picked, but not sent
+      const projectOptions: ProjectCreationOptions = isMobile
+        ? { accessibility: false, ci: 'github', examples }
+        : { accessibility, ci: ciProvider, examples }
 
       const raiderResult = await window.api.runRubyRaider(
         folder,
         projectName,
-        'selenium',
+        isMobile ? phones : 'selenium',
         rubyCommand || '',
         projectOptions
       )
@@ -119,18 +126,52 @@ const CreateProject: React.FC = () => {
           </div>
 
           <div className="flex flex-col space-y-6 mb-6 w-full">
+            <SegmentedControl
+              label={t('newProject.target.label')}
+              testId="target-control"
+              tooltip={t('tooltips.newProject.target')}
+              value={target}
+              onChange={setTarget}
+              options={[
+                { value: 'web', label: t('newProject.target.web') },
+                { value: 'mobile', label: t('newProject.target.mobile') }
+              ]}
+            />
+            {isMobile && (
+              <SegmentedControl
+                label={t('newProject.phones.label')}
+                testId="phones-control"
+                tooltip={t('tooltips.newProject.phones')}
+                value={phones}
+                onChange={setPhones}
+                options={[
+                  { value: 'ios', label: t('newProject.phones.ios') },
+                  { value: 'android', label: t('newProject.phones.android') },
+                  { value: 'cross_platform', label: t('newProject.phones.both') }
+                ]}
+              />
+            )}
             <div>
               <SelectInput
                 label={t('newProject.ci.label')}
-                options={[t('newProject.ci.github'), t('newProject.ci.azure')]}
+                options={
+                  isMobile
+                    ? [t('newProject.ci.github')]
+                    : [t('newProject.ci.github'), t('newProject.ci.azure')]
+                }
                 selected={
-                  ciProvider === 'azure' ? t('newProject.ci.azure') : t('newProject.ci.github')
+                  ciProvider === 'azure' && !isMobile
+                    ? t('newProject.ci.azure')
+                    : t('newProject.ci.github')
                 }
                 tooltip={t('tooltips.newProject.ci')}
                 onChange={({ target }: React.ChangeEvent<HTMLSelectElement>) =>
                   setCiProvider(target.value === t('newProject.ci.azure') ? 'azure' : 'github')
                 }
               />
+              {isMobile && (
+                <p className="mt-1 text-xs text-neutral-md">{t('newProject.ci.mobileAzure')}</p>
+              )}
             </div>
           </div>
 
@@ -140,13 +181,15 @@ const CreateProject: React.FC = () => {
               {t('newProject.addons.title')}
             </h3>
             <div className="space-y-2">
-              <Checkbox
-                label={t('newProject.addons.accessibility')}
-                checked={accessibility}
-                onChange={setAccessibility}
-                helpText={t('newProject.addons.accessibilityHelp')}
-                tooltip={t('tooltips.newProject.accessibility')}
-              />
+              {!isMobile && (
+                <Checkbox
+                  label={t('newProject.addons.accessibility')}
+                  checked={accessibility}
+                  onChange={setAccessibility}
+                  helpText={t('newProject.addons.accessibilityHelp')}
+                  tooltip={t('tooltips.newProject.accessibility')}
+                />
+              )}
               {gemSupported && (
                 <Checkbox
                   label={t('newProject.addons.examples')}

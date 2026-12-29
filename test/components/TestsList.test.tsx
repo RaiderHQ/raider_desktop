@@ -10,6 +10,7 @@ import { useTestClipboardStore } from '@foundation/Stores/testClipboardStore'
 import { dispatchMenuCommand } from '@foundation/menuCommands'
 import { onTestTrashed } from '@foundation/testFileActions'
 import type { TestRow } from '@foundation/testKey'
+import type { RunScope } from '@shared/types/runEvents'
 
 vi.mock('react-i18next', () => ({
   useTranslation: (): { t: (key: string) => string } => ({ t: (key: string): string => key })
@@ -169,12 +170,43 @@ describe('TestsList', () => {
     expect(slots[2]).toBeEmptyDOMElement()
   })
 
+  it('leaves out the status of a test that could not run since', () => {
+    const run = runWith([
+      runTest('a', 'spec/login_spec.rb', 'failed'),
+      runTest('c', 'spec/cart_spec.rb', 'failed')
+    ])
+    const origin = { route: '/overview/tests/x', label: 'x' }
+    const statusAfter = (scope: RunScope): (string | null)[] => {
+      act(() => useRunStore.setState({ run, notReady: { checks: [], scope, origin } }))
+      const shown = screen.getAllByTestId('row-status').map(({ textContent }) => textContent)
+      return shown.slice(0, 2)
+    }
+    const failed = 'run.state.failed'
+    setup()
+    try {
+      expect(statusAfter({ kind: 'files', files: ['spec/login_spec.rb'] })).toEqual(['', failed])
+      expect(statusAfter({ kind: 'locations', locations: ['spec/cart_spec.rb:3'] })).toEqual([
+        failed,
+        ''
+      ])
+      expect(statusAfter({ kind: 'all' })).toEqual(['', ''])
+    } finally {
+      act(() => useRunStore.setState({ notReady: null }))
+    }
+  })
+
   it('shows no status from a run in another project', () => {
     useRunStore.setState({
       run: runWith([runTest('b', 'spec/login_spec.rb', 'failed')], { projectPath: '/other' })
     })
     setup()
     screen.getAllByTestId('row-status').forEach((s) => expect(s).toBeEmptyDOMElement())
+  })
+
+  it('says which phone a test was recorded on, where main says so', () => {
+    setup({ rows: [{ ...rows[0], os: 'ios' }, rows[1], { ...rows[2], os: 'android' }] })
+    expect(screen.getAllByText('phoneRecorder.recordedOn.ios')).toHaveLength(1)
+    expect(screen.getAllByText('phoneRecorder.recordedOn.android')).toHaveLength(1)
   })
 
   it('New test calls onNewTest', () => {

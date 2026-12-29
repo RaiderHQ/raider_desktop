@@ -3,7 +3,7 @@ import { exec } from 'child_process'
 import os from 'os'
 import path from 'path'
 import { appState } from '../appState'
-import startRecordingMain from './startRecordingMain'
+import { startWebsiteRecording } from './startRecordingMain'
 import { generateRspecFile } from '../../codegen/testFile'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
 import { quoteShellArg } from '../../utils/shellQuote'
@@ -123,7 +123,7 @@ async function replayStepsAndRecord(
 
     appState.sessionUrl = finalUrl
 
-    const recordingResult = startRecordingMain()
+    const recordingResult = startWebsiteRecording()
     return {
       success: recordingResult.success,
       url: recordingResult.url,

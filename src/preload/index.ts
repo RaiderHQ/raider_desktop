@@ -12,7 +12,13 @@ import type { RecentProjectEntry } from '@shared/types/recentProject'
 import type { ProjectCreationOptions } from '@shared/types/projectCreationTypes'
 import type { RecorderSettings } from '@shared/types/recorderSettings'
 import type { ProjectLayout } from '@shared/types/projectLayout'
-import type { PickResult } from '@shared/types/pick'
+import type { PickPurpose, PickResult } from '@shared/types/pick'
+import type {
+  MobileAction,
+  MobileActionResult,
+  PhoneRecorded,
+  StartRecordingResult
+} from '@shared/types/mobileScreen'
 import type { LegacyRunResult, PrepareTestRunResult } from '@shared/types/prepareRun'
 import type { CodeTestView, ProjectTestEntry } from '@shared/types/projectTest'
 import type { ProjectFileResult } from '@shared/types/projectFiles'
@@ -27,6 +33,16 @@ import type {
   SchedulesList,
   SchedulesStatus
 } from '@shared/types/schedules'
+import type {
+  DeviceSettings,
+  DeviceSettingsChange,
+  AppiumSetupInfo,
+  AppiumSetupResult,
+  MobileDevice,
+  MobileEvent,
+  MobileOs,
+  MobileReadiness
+} from '@shared/types/mobile'
 import type { AcceptBaselineResult } from '@shared/types/acceptBaseline'
 import type {
   TraceEntryResult,
@@ -83,8 +99,13 @@ const api = {
     ipcRenderer.invoke('read-directory', folderPath),
   readFile: async (
     filePath: string
-  ): Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }> =>
-    ipcRenderer.invoke('read-file', filePath),
+  ): Promise<{
+    success: boolean
+    data?: string
+    fileExt?: string
+    error?: string
+    notAllowed?: true
+  }> => ipcRenderer.invoke('read-file', filePath),
   readImage: async (
     filePath: string
   ): Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }> =>
@@ -183,6 +204,34 @@ const api = {
     output?: string
     error?: string
   }> => ipcRenderer.invoke('install-rbenv-and-ruby'),
+
+  // --- Mobile projects ---
+
+  getDeviceSettings: async (projectPath: string): Promise<DeviceSettings | { error: string }> =>
+    ipcRenderer.invoke('get-device-settings', projectPath),
+  saveDeviceSettings: async (
+    projectPath: string,
+    change: DeviceSettingsChange
+  ): Promise<{ ok: true } | { error: string }> =>
+    ipcRenderer.invoke('save-device-settings', projectPath, change),
+  checkMobileReady: async (projectPath: string): Promise<MobileReadiness | { error: string }> =>
+    ipcRenderer.invoke('check-mobile-ready', projectPath),
+  chooseAppFile: async (
+    projectPath: string,
+    os: MobileOs
+  ): Promise<{ path: string } | { cancelled: true } | { error: string }> =>
+    ipcRenderer.invoke('choose-app-file', projectPath, os),
+  listMobileDevices: async (os: MobileOs): Promise<MobileDevice[]> =>
+    ipcRenderer.invoke('list-mobile-devices', os),
+  /** What setting up Appium would download; null when the project isn't an open mobile one */
+  getAppiumSetup: async (projectPath: string): Promise<AppiumSetupInfo | null> =>
+    ipcRenderer.invoke('get-appium-setup', projectPath),
+  setUpAppium: async (projectPath: string): Promise<AppiumSetupResult> =>
+    ipcRenderer.invoke('set-up-appium', projectPath),
+  cancelAppiumSetup: async (): Promise<void> => ipcRenderer.invoke('cancel-appium-setup'),
+  cancelMobilePrepare: async (): Promise<void> => ipcRenderer.invoke('cancel-mobile-prepare'),
+  onMobileEvent: (callback: (event: MobileEvent) => void): (() => void) =>
+    subscribe('mobile-event', callback),
 
   // --- Recorder and recorded tests APIs ---
 
@@ -297,12 +346,11 @@ const api = {
     }
   },
   // Recording Session Control
-  startRecordingMain: async (): Promise<{
-    success: boolean
-    url: string
-    preloadPath: string
-    reason?: 'unsupportedUrl'
-  }> => ipcRenderer.invoke('start-recording-main'),
+  startRecordingMain: async (testOs?: MobileOs | null): Promise<StartRecordingResult> =>
+    ipcRenderer.invoke('start-recording-main', testOs),
+  finishPhoneAction: (): Promise<PhoneRecorded[]> => ipcRenderer.invoke('finish-phone-action'),
+  actOnPhone: (revision: number, action: MobileAction): Promise<MobileActionResult> =>
+    ipcRenderer.invoke('mobile-recording-action', revision, action),
   replayStepsAndRecord: async (
     testName: string,
     stepsToReplay: Step[],
@@ -344,7 +392,7 @@ const api = {
   },
   flushRecordingDone: (): void => ipcRenderer.send('flush-recording-done'),
   /** Turns picking one element in the recorder on or off; fails when no recorder is open */
-  setPickMode: async (on: boolean, purpose?: 'repick' | 'assert'): Promise<{ success: boolean }> =>
+  setPickMode: async (on: boolean, purpose?: PickPurpose): Promise<{ success: boolean }> =>
     ipcRenderer.invoke('set-pick-mode', on, purpose),
   /** Called once when picking ends, with the element or a cancel; returns an unsubscribe */
   onRecorderPicked: (callback: (result: PickResult) => void): (() => void) => {
@@ -438,7 +486,7 @@ const api = {
   // --- Main-to-renderer events: payload only, never the IpcRendererEvent; each returns an unsubscribe ---
   onTestsUpdated: (callback: (tests: Test[]) => void): (() => void) =>
     subscribe('tests-updated', callback),
-  onRecordingStarted: (callback: (loadedUrl: string) => void): (() => void) =>
+  onRecordingStarted: (callback: (loadedUrl: string, os?: MobileOs) => void): (() => void) =>
     subscribe('recording-started', callback),
   onRecordingStopped: (callback: () => void): (() => void) =>
     subscribe('recording-stopped', callback),

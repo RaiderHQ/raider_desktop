@@ -19,14 +19,17 @@ import FailureDetails from '@components/FailureDetails'
 import ScreenshotComparison from '@components/ScreenshotComparison'
 import OpenTraceButtons from '@components/OpenTraceButtons'
 import { MessageContent } from './MessageContent'
+import { shownMessage } from '@shared/failureReason'
+import type { FoundText } from '@shared/foundText'
+import type { Step } from '@shared/types/step'
+import ResultVideo from '@components/ResultVideo'
 import Tooltip from '@components/Tooltip'
-import { toMediaUrl } from '@foundation/mediaUrl'
 import { imageDataUrl } from '@foundation/imageDataUrl'
 import type { TraceStep } from '@foundation/Types/traceStep'
 import type { FailureInfo, TestResult } from '@foundation/Types/testResult'
 import type { TraceRef } from '@foundation/Types/testResult'
 import type { Test } from '@foundation/Types/test'
-import { failedStepLine, useFailedStepFor } from '../../hooks/useFailedStep'
+import { failedStepLine, shownFailure, useFailedStepFor } from '../../hooks/useFailedStep'
 import { fixInTestRoute } from '@foundation/recordedTestForFile'
 
 interface TestResultCardProps {
@@ -34,7 +37,7 @@ interface TestResultCardProps {
   status: string
   screenshot?: string
   video?: string
-  message?: string | null
+  message?: FoundText
   backtrace?: string[]
   traceTestId?: string
   failure?: FailureInfo
@@ -43,6 +46,8 @@ interface TestResultCardProps {
   projectPath?: string
   result?: TestResult
   recordedTest?: Test
+  /** The steps Raider knows of the test's file, also when it isn't a recorded test any more */
+  knownSteps?: Step[]
   traces?: TraceRef[]
 }
 
@@ -60,6 +65,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
   projectPath,
   result,
   recordedTest,
+  knownSteps = [],
   traces
 }) => {
   const { t } = useTranslation()
@@ -169,17 +175,24 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
           </p>
           {stepLine && recordedTest && (
             <div className="mt-2 flex items-center gap-3">
-              <p data-testid="failed-step-line" className="text-sm text-neutral-dark">
+              <p
+                data-testid="failed-step-line"
+                className="min-w-0 break-words text-sm text-neutral-dark"
+              >
                 {stepLine}
               </p>
-              <Tooltip content={t('tooltips.failedStep.fixInTest')} position="top">
+              <Tooltip
+                content={t('tooltips.failedStep.fixInTest')}
+                position="top"
+                className="shrink-0"
+              >
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation()
                     navigate(fixInTestRoute(recordedTest.id))
                   }}
-                  className="text-xs text-ruby hover:underline shrink-0"
+                  className="text-xs text-ruby hover:underline whitespace-nowrap"
                 >
                   {t('failedStep.fixInTest')}
                 </button>
@@ -189,7 +202,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
           {showFailureDetails && failure ? (
             <FailureDetails
               collapsed={!!stepLine}
-              failure={failure}
+              failure={shownFailure(failure, failedStep, recordedTest?.steps ?? knownSteps)}
               screenshot={screenshot}
               durationMs={durationMs}
               browser={browser}
@@ -198,7 +211,16 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
             />
           ) : (
             <>
-              {message && <MessageContent message={message} />}
+              {message && message.length > 0 && (
+                <MessageContent
+                  message={
+                    shownMessage(
+                      { message, exceptionClass: failure?.exceptionClass },
+                      { step: null, steps: knownSteps }
+                    ) ?? t('failedStep.messageHidden')
+                  }
+                />
+              )}
               {backtrace && backtrace.length > 0 && (
                 <div className="mt-3">
                   <p className="text-xs font-semibold text-neutral-md uppercase tracking-wide mb-1">
@@ -221,13 +243,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
               <summary className="text-xs text-ruby cursor-pointer hover:underline">
                 {t('testResults.video')}
               </summary>
-              <video
-                controls
-                preload="metadata"
-                src={toMediaUrl(video)}
-                data-testid="result-video"
-                className="mt-2 w-full max-w-xl rounded border border-neutral-bdr"
-              />
+              <ResultVideo path={video} finishedAt={result?.finishedAt} />
             </details>
           )}
 

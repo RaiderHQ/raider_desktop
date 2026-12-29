@@ -12,6 +12,6 @@ export interface RecentProject {
 export interface RecentProjectEntry extends RecentProject {
   /** The folder is still there */
   exists: boolean
-  /** The folder has Raider's config/config.yml */
+  /** The folder has one of Raider's settings files */
   isRaider: boolean
 }

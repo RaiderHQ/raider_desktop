@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
-vi.mock('electron', () => ({ BrowserWindow: class {} }))
+vi.mock('electron', () => ({ app: { getPath: (): string => '/tmp', isPackaged: false }, BrowserWindow: class {} }))
 
 import { appState } from '../../src/main/handlers/appState'
 import { DEFAULT_RECORDER_SETTINGS } from '../../src/main/handlers/config/projectSettings'
@@ -98,14 +98,14 @@ describe('setActiveProject', () => {
 describe('recording start URL', () => {
   it('uses recorderSettings.baseUrl when sessionUrl is null', async () => {
     await setActiveProject(dir)
-    expect(startRecordingMain().url).toBe('https://example.test/')
+    expect((await startRecordingMain()).url).toBe('https://example.test/')
   })
 
   it('uses sessionUrl when set via loadUrlRequest', async () => {
     await setActiveProject(dir)
     loadUrlRequest('https://session.test/')
     expect(appState.sessionUrl).toBe('https://session.test/')
-    expect(startRecordingMain().url).toBe('https://session.test/')
+    expect((await startRecordingMain()).url).toBe('https://session.test/')
   })
 
   it('an empty loadUrlRequest clears the session URL so the base URL applies', async () => {
@@ -113,13 +113,13 @@ describe('recording start URL', () => {
     loadUrlRequest('https://session.test/')
     loadUrlRequest('')
     expect(appState.sessionUrl).toBeNull()
-    expect(startRecordingMain().url).toBe('https://example.test/')
+    expect((await startRecordingMain()).url).toBe('https://example.test/')
   })
 
   it('adds https:// to an address saved without a scheme, as Quick record does', async () => {
     await setActiveProject(dir)
     loadUrlRequest('localhost:3000/login')
-    expect(startRecordingMain().url).toBe('https://localhost:3000/login')
+    expect((await startRecordingMain()).url).toBe('https://localhost:3000/login')
   })
 
   it.each(['file:///Users/me/page.html', 'ftp://example.test/', 'javascript:alert(1)'])(
@@ -130,7 +130,7 @@ describe('recording start URL', () => {
       appState.mainWindow = { webContents: { send } } as never
       appState.activeTraceDir = null
       loadUrlRequest(url)
-      const result = startRecordingMain()
+      const result = await startRecordingMain()
       appState.mainWindow = null
       expect(result).toEqual({ success: false, url: '', preloadPath: '', reason: 'unsupportedUrl' })
       expect(appState.activeTraceDir).toBeNull()
@@ -144,7 +144,7 @@ describe('recording start URL', () => {
     const send = vi.fn()
     appState.mainWindow = { webContents: { send } } as never
     appState.activeTraceDir = null
-    const result = startRecordingMain()
+    const result = await startRecordingMain()
     appState.mainWindow = null
     expect(result.success).toBe(false)
     expect(appState.activeTraceDir).toBeNull()

@@ -8,6 +8,12 @@ describe('toMediaUrl', () => {
     )
   })
 
+  it('differs from one run to the next, for the same file', () => {
+    const [first, second] = ['T10:00:00Z', 'T10:05:00Z'].map((at) => toMediaUrl('/p/1.mp4', at))
+    expect(first).not.toBe(second)
+    expect(new URL(first).pathname).toBe(new URL(second).pathname)
+  })
+
   it('round-trips through URL parsing', () => {
     const p = '/tmp/p#1/raider-results/attachments/x/c?.webm'
     const u = new URL(toMediaUrl(p))

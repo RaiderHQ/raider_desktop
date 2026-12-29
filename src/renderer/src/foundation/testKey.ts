@@ -1,3 +1,4 @@
+import type { MobileOs } from '@shared/types/mobile'
 import type { Ownership } from '@shared/types/projectTest'
 
 export type TestKey = string
@@ -11,6 +12,8 @@ export interface TestRow {
   missingFile?: true
   /** From the sidecar or the describe line; [] when none */
   tags: string[]
+  /** The phone it was recorded on, in a project for both kinds */
+  os?: MobileOs
 }
 
 export const testKeyOf = (row: TestRow): TestKey =>
