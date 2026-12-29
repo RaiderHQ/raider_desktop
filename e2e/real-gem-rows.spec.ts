@@ -82,6 +82,18 @@ test.describe('Real gem: rows', () => {
       return hit
     }, selector)
 
+  /** Selects what the focused field holds and types over it. */
+  const userReplacesText = (app: ElectronApplication, text: string): Promise<void> =>
+    app.evaluate(({ webContents }, keys) => {
+      const guest = webContents.getAllWebContents().find((wc) => wc.getType() === 'webview')!
+      guest.selectAll()
+      for (const keyCode of keys) {
+        guest.sendInputEvent({ type: 'keyDown', keyCode })
+        guest.sendInputEvent({ type: 'char', keyCode })
+        guest.sendInputEvent({ type: 'keyUp', keyCode })
+      }
+    }, text.split(''))
+
   async function runPasses(page: Page): Promise<void> {
     await page.getByRole('button', { name: 'Run', exact: true }).click()
     await expect(page.getByTestId('run-phase')).not.toHaveText('Passed')
@@ -115,12 +127,27 @@ test.describe('Real gem: rows', () => {
     // Only there when the pencil in Ada's row was the one clicked
     await userClicks(electronApp, '#save')
     await expect(foundBy.nth(1)).toHaveText('Found by role · button "Save Ada"')
+    await userClicks(electronApp, '#ada .lead')
+    await expect(foundBy.nth(2)).toHaveText('Found by row text · "ada@example.com"')
+    expect(await userClicks(electronApp, '#bread label')).toBe('label')
+    await expect(foundBy.nth(3)).toHaveText('Found by list item text · "Bread"')
     await userClicks(electronApp, '#adam .remove')
-    await expect(foundBy.nth(2)).toHaveText('Found by row text · "Adam"')
+    await expect(foundBy.nth(4)).toHaveText('Found by row text · "Adam"')
     await userClicks(electronApp, '#milk button')
-    await expect(foundBy.nth(3)).toHaveText('Found by list item text · "Milk"')
+    await expect(foundBy.nth(5)).toHaveText('Found by list item text · "Milk"')
+    await userClicks(electronApp, '#rose .grams')
+    await userReplacesText(electronApp, '25')
+    await userClicks(electronApp, '#order-all')
+    await expect(foundBy).toHaveCount(9)
+    await expect(foundBy.nth(7)).toHaveText('Found by row text · "Rose tea"')
     await expect(page.getByTestId('step-weak-locator')).toHaveCount(0)
-    const actions = ['edit Ada', 'save Ada', 'remove Adam', 'buy Milk']
+    const actions = [
+      'edit Ada',
+      'save Ada',
+      'remove Adam',
+      'buy Milk',
+      'order lead=ada gift=bread rose=25 mint=1'
+    ]
     await expect.poll(() => done).toEqual(actions)
     whatWasDone()
 
@@ -131,7 +158,8 @@ test.describe('Real gem: rows', () => {
     for (const line of [
       "driver.find_element(by_role('row', has_text: 'ada@example.com')).find_element(by_role('button', name: 'Edit', exact: true)).click",
       "driver.find_element(by_role('row', has_text: 'Adam')).find_element(by_role('button', name: 'Remove', exact: true)).click",
-      "driver.find_element(by_role('listitem', has_text: 'Milk')).find_element(by_role('button', name: 'Buy', exact: true)).click"
+      "driver.find_element(by_role('listitem', has_text: 'Milk')).find_element(by_role('button', name: 'Buy', exact: true)).click",
+      "driver.find_element(by_role('row', has_text: 'Rose tea')).find_element(by_role('textbox', name: 'Grams', exact: true)).send_keys('25')"
     ]) {
       expect(spec).toContain(line)
     }

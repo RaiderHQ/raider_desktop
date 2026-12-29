@@ -5,8 +5,14 @@ import path from 'path'
 import type { AddressInfo } from 'net'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { test, expect } from './electronApp'
-import { goToOverview, mockRubyReady } from './helpers/navigation'
-import { setProjectPath } from './helpers/ipc-mock'
+import { goToOverview, goToTest, mockRubyReady } from './helpers/navigation'
+import {
+  getIPCCalls,
+  mockIPC,
+  mockIPCCapture,
+  mockProjectTests,
+  setProjectPath
+} from './helpers/ipc-mock'
 
 // Table rows and list items found by their text, recorded for real: the page is served over
 // http, the recorder's preload picks each locator from trusted mouse and keyboard input, and the
@@ -39,21 +45,26 @@ test.afterEach(() => {
   fs.rmSync(projectDir, { recursive: true, force: true })
 })
 
+/** Writes the files that make `dir` a project locked to this ruby_raider. */
+function createProject(gemVersion: string, dir = projectDir): void {
+  fs.mkdirSync(path.join(dir, 'spec'))
+  fs.writeFileSync(
+    path.join(dir, 'Gemfile'),
+    `source 'https://rubygems.org'\ngem 'rspec'\ngem 'ruby_raider', '~> ${gemVersion}'\ngem 'selenium-webdriver'\n`
+  )
+  fs.writeFileSync(
+    path.join(dir, 'Gemfile.lock'),
+    `GEM\n  remote: https://rubygems.org/\n  specs:\n    ruby_raider (${gemVersion})\n`
+  )
+}
+
 /** Opens a project locked to this ruby_raider and starts recording the fixture page. */
 async function startRecording(
   app: ElectronApplication,
   page: Page,
   gemVersion: string
 ): Promise<void> {
-  fs.mkdirSync(path.join(projectDir, 'spec'))
-  fs.writeFileSync(
-    path.join(projectDir, 'Gemfile'),
-    `source 'https://rubygems.org'\ngem 'rspec'\ngem 'ruby_raider', '~> ${gemVersion}'\ngem 'selenium-webdriver'\n`
-  )
-  fs.writeFileSync(
-    path.join(projectDir, 'Gemfile.lock'),
-    `GEM\n  remote: https://rubygems.org/\n  specs:\n    ruby_raider (${gemVersion})\n`
-  )
+  createProject(gemVersion)
   await setProjectPath(page, projectDir)
   await goToOverview(page)
   await page.getByRole('button', { name: 'New test', exact: true }).click()
@@ -189,7 +200,6 @@ test('clicks in rows and list items are recorded by the text of the row', async 
       ruby: "by_role('listitem', has_text: 'Bread')).find_element(by_role('button', name: 'Buy', exact: true)).click"
     },
     {
-      // Last: ticking also records the box's change event, as a step of its own
       selector: '#adam input',
       sentence: 'Click the checkbox in the row with "Adam"',
       foundBy: 'Found by row text · "Adam"',
@@ -200,6 +210,7 @@ test('clicks in rows and list items are recorded by the text of the row', async 
     await userClicks(electronApp, selector)
     // One step at a time, so the steps are in click order
     await expectRowStep(card(page, i + 1), sentence, foundBy)
+    await expect(page.getByTestId('step-card')).toHaveCount(i + 2)
   }
 
   await showRuby(page)
@@ -324,4 +335,165 @@ test('a project on ruby_raider 4.2 gets no row locators', async ({ page, electro
   await showRuby(page)
   await expect(card(page, 1)).toContainText('driver.find_element(')
   await expect(page.getByText('has_text')).toHaveCount(0)
+})
+
+test('a click in a card or a link on an icon is recorded as what it pressed', async ({
+  page,
+  electronApp
+}) => {
+  await startRecording(electronApp, page, '4.3.0')
+
+  // The heart has a handler of its own: a click on the product link would do something else
+  expect(await userClicks(electronApp, '#shoes .heart path')).toBe('path')
+  await expect(page.getByTestId('step-card')).toHaveCount(2)
+  expect(await inPage(electronApp, 'document.body.dataset.liked')).toBe('yes')
+  await expect(card(page, 1)).not.toContainText('Red shoes')
+  await expect(card(page, 1).getByTestId('step-found-by')).toHaveText(/^Found by (CSS|XPath)$/)
+
+  // Nothing in this link but the icon and its text for screen readers
+  expect(await userClicks(electronApp, '#help path')).toBe('path')
+  await expect(page.getByTestId('step-card')).toHaveCount(3)
+  await expectRowStep(card(page, 2), 'Click "Help"', 'Found by role · link "Help"')
+
+  await showRuby(page)
+  await expect(card(page, 1)).toContainText('.click')
+  await expect(card(page, 1)).not.toContainText('Red shoes')
+})
+
+test('a checkbox is one click, on the box or on its label', async ({ page, electronApp }) => {
+  await startRecording(electronApp, page, '4.3.0')
+  const ticked = (selector: string): Promise<boolean> =>
+    inPage(electronApp, `document.querySelector('${selector}').checked`)
+
+  await userClicks(electronApp, '#ada input')
+  await expect(card(page, 1)).toContainText('Click the checkbox in the row with "ada@example.com"')
+  expect(await ticked('#ada input')).toBe(true)
+
+  // The middle of the label is its text
+  expect(await userClicks(electronApp, '#news')).toBe('label')
+  expect(await ticked('#news input')).toBe(true)
+
+  // This click comes after whatever the other two recorded
+  await userClicks(electronApp, '#settings')
+  await expect(page.getByTestId('step-card').last()).toContainText('Click "Settings"')
+  await expect(page.getByTestId('step-card')).toHaveCount(4)
+  await expect(card(page, 2)).toContainText('Send me news')
+  await expect(page.getByTestId('step-card').filter({ hasText: 'Type' })).toHaveCount(0)
+})
+
+test('typing in a row never goes by a text with a number in it', async ({ page, electronApp }) => {
+  await startRecording(electronApp, page, '4.3.0')
+
+  await userClicks(electronApp, '#loose tr:nth-of-type(1) .grams', 'left', 3)
+  await userTypes(electronApp, '25')
+  await userClicks(electronApp, '#settings')
+
+  await expectRowStep(
+    page.getByTestId('step-card').filter({ hasText: 'Type "25"' }),
+    'Type "25" into "Grams" in the row with "Rose tea"',
+    'Found by row text · "Rose tea"'
+  )
+  // The page did react, and to the change only
+  expect(await inPage(electronApp, `document.querySelector('#loose .summary').textContent`)).toBe(
+    'Rose tea for 100.00'
+  )
+})
+
+test('a step picked again on a button in a row goes by the row', async ({ page, electronApp }) => {
+  const file = 'spec/people_spec.rb'
+  createProject('4.3.0')
+  fs.writeFileSync(path.join(projectDir, file), 'it { expect(1).to eq(2) }\n')
+  fs.mkdirSync(path.join(projectDir, 'raider-results'))
+  fs.writeFileSync(
+    path.join(projectDir, 'raider-results', 'run.json'),
+    JSON.stringify({
+      schema_version: 1,
+      run: { finished_at: new Date(Date.now() + 3_600_000).toISOString() },
+      results: [
+        {
+          identifier: `./${file}[1:1]`,
+          full_name: 'People fails',
+          file_path: `./${file}`,
+          line_number: 14,
+          status: 'failed',
+          failure: {
+            message: 'no such element: Unable to locate element',
+            exception_class: 'Selenium::WebDriver::Error::NoSuchElementError',
+            backtrace: [`./${file}:14:in \`block (2 levels) in <top (required)>\``]
+          }
+        }
+      ]
+    })
+  )
+  // A saved test that failed at its second step; opening the page, picking and the pick are real
+  const steps = [
+    { id: 's1', kind: 'navigate', url: pageUrl },
+    { id: 's2', kind: 'click', element: { strategy: 'css', value: '#gone', label: 'Remove' } }
+  ]
+  await setProjectPath(page, projectDir)
+  await mockProjectTests(page, [{ file, name: 'People', ownership: 'recorded', testId: 't1' }])
+  await mockIPC(page, 'getTests', [
+    { id: 't1', name: 'People', url: pageUrl, steps, ownership: 'recorded', file }
+  ])
+  await mockIPC(page, 'mapFailedStep', { stepId: 's2', index: 1 })
+  await mockIPC(page, 'loadTrace', { trace: [] })
+  await mockIPCCapture(page, 'saveRecording', {
+    success: true,
+    test: { id: 't1', name: 'People', file }
+  })
+  await goToTest(page, 'id:t1')
+
+  const panel = page.getByTestId('failed-step-panel')
+  await panel.getByRole('button', { name: 'Re-pick element' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Click the element step 2 should use' })
+  ).toBeVisible({ timeout: 20000 })
+  await userClicks(electronApp, '#ada .remove')
+
+  await expect.poll(async () => (await getIPCCalls(page, 'saveRecording')).length).toBe(1)
+  const [[, saved]] = (await getIPCCalls(page, 'saveRecording')) as [
+    [string, { steps: Array<{ element?: { locator?: unknown } }> }]
+  ]
+  expect(saved.steps[1].element?.locator).toEqual({
+    by: 'within',
+    container: { role: 'row', text: 'ada@example.com' },
+    inner: { by: 'role', role: 'button', name: 'Remove' }
+  })
+  await expectRowStep(
+    card(page, 1),
+    'Click "Remove" in the row with "ada@example.com"',
+    'Found by row text · "ada@example.com"'
+  )
+})
+
+test('a row step pasted into a 4.2 project is saved with its XPath fallback', async ({
+  page,
+  electronApp
+}) => {
+  await startRecording(electronApp, page, '4.3.0')
+  await userClicks(electronApp, '#ada .remove')
+  await expect(page.getByTestId('step-card')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Stop & save' }).click()
+  await expect(page.getByText(/^Saved to your project as/)).toBeVisible()
+  expect(fs.readFileSync(path.join(projectDir, 'spec/row_locators_spec.rb'), 'utf-8')).toContain(
+    "by_role('row', has_text: 'ada@example.com')"
+  )
+  await page.getByRole('button', { name: /^Row locators/ }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /^Copy/ }).click()
+
+  const older = path.join(projectDir, 'older')
+  fs.mkdirSync(older)
+  createProject('4.2.2', older)
+  fs.writeFileSync(path.join(older, 'spec/other_spec.rb'), "describe 'Other' do\nend\n")
+  await setProjectPath(page, older)
+  await goToOverview(page)
+  await page.getByRole('button', { name: /^Other/ }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: /^Paste/ }).click()
+  await expect(page.getByText('Test pasted.')).toBeVisible()
+
+  const pasted = fs.readFileSync(path.join(older, 'spec/row_locators_copy_spec.rb'), 'utf-8')
+  expect(pasted).toContain('driver.find_element(xpath: ')
+  expect(pasted).toContain('ada@example.com')
+  expect(pasted).not.toContain('has_text')
+  expect(pasted).not.toContain('by_role')
 })

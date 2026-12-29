@@ -23,12 +23,42 @@
         height: 20px;
         display: block;
       }
+      .heart {
+        display: inline-block;
+      }
+      .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
     </style>
   </head>
   <body>
     <button id="settings" aria-label="Settings">
       <svg viewBox="0 0 10 10"><path d="M0 0h10v10H0z" /></svg>
     </button>
+
+    <label id="news"><input type="checkbox" /> Send me news</label>
+
+    <a id="help" href="#help">
+      <svg viewBox="0 0 10 10"><path d="M0 0h10v10H0z" /></svg>
+      <span class="visually-hidden">Help</span>
+    </a>
+
+    <!-- The heart does something of its own, which only the script below tells -->
+    <a id="shoes" href="#shoes" aria-label="Red shoes">
+      <img
+        alt=""
+        width="40"
+        height="40"
+        src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+      />
+      <div class="heart">
+        <svg viewBox="0 0 10 10"><path d="M0 0h10v10H0z" /></svg>
+      </div>
+    </a>
 
     <!-- "Ada" is part of "Adam", so it can't single out her row -->
     <table id="team">
@@ -81,6 +111,22 @@
       </tr>
     </table>
 
+    <!-- These follow the quantity once it is changed, which clearing the field does too -->
+    <table id="loose">
+      <tr>
+        <td class="summary">Rose tea for 4.00</td>
+        <td class="total">4.00 EUR</td>
+        <td>Rose tea</td>
+        <td><input class="grams" aria-label="Grams" value="1" data-price="4" size="3" /></td>
+      </tr>
+      <tr>
+        <td class="summary">Mint tea for 7.00</td>
+        <td class="total">7.00 EUR</td>
+        <td>Mint tea</td>
+        <td><input class="grams" aria-label="Grams" value="1" data-price="7" size="3" /></td>
+      </tr>
+    </table>
+
     <table id="orders">
       <tr>
         <td>Order Alpha</td>
@@ -101,6 +147,18 @@
           total.textContent = `${sum} EUR`
         })
       }
+      for (const field of document.querySelectorAll('.grams')) {
+        field.addEventListener('change', () => {
+          const [summary, total, name] = field.closest('tr').cells
+          const sum = (Number(field.value) * Number(field.dataset.price)).toFixed(2)
+          summary.textContent = `${name.textContent} for ${sum}`
+          total.textContent = `${sum} EUR`
+        })
+      }
+      document.querySelector('.heart').addEventListener('click', (event) => {
+        event.preventDefault()
+        document.body.dataset.liked = 'yes'
+      })
     </script>
   </body>
 </html>

@@ -7,14 +7,19 @@
       body {
         font: 15px sans-serif;
         margin: 0;
-        padding: 16px;
+        padding: 4px 16px;
       }
       td {
-        padding: 6px 10px;
+        padding: 3px 10px;
         border-bottom: 1px solid #ddd;
       }
-      li {
-        padding: 6px 0;
+      h2 {
+        font-size: 17px;
+        margin: 8px 0;
+      }
+      p,
+      ul {
+        margin: 6px 0;
       }
       button {
         padding: 4px 10px;
@@ -44,6 +49,9 @@
     <p id="panel"></p>
     <h2>Shopping</h2>
     <ul id="shopping"></ul>
+    <h2>Teas</h2>
+    <table id="teas"></table>
+    <button id="order-all">Place order</button>
     <script>
       // The server fills this in, first to last or the other way around
       const reversed = '%REVERSED%' === 'yes'
@@ -64,7 +72,8 @@
         row.id = name.toLowerCase()
         row.innerHTML = `<td>${name}</td><td>${name.toLowerCase()}@example.com</td>
           <td><button class="edit" aria-label="Edit">${PENCIL}</button></td>
-          <td><button class="remove">Remove</button></td>`
+          <td><button class="remove">Remove</button></td>
+          <td><input class="lead" type="checkbox" /></td>`
         row.querySelector('.edit').onclick = () => {
           did(`edit ${name}`)
           panel.innerHTML = `Editing ${name} <button id="save">Save ${name}</button>`
@@ -82,12 +91,35 @@
       for (const item of inOrder(['Milk', 'Bread', 'Apples'])) {
         const li = document.createElement('li')
         li.id = item.toLowerCase()
-        li.innerHTML = `${item} <button>Buy</button>`
+        li.innerHTML = `${item} <button>Buy</button>
+          <label><input class="gift" type="checkbox" /> As a gift</label>`
         li.querySelector('button').onclick = () => {
           did(`buy ${item}`)
           li.style.color = '#2a7'
         }
         shopping.append(li)
+      }
+      for (const [name, price] of inOrder([
+        ['Rose tea', 4],
+        ['Mint tea', 7]
+      ])) {
+        const row = document.querySelector('#teas').insertRow()
+        row.id = name.split(' ')[0].toLowerCase()
+        row.innerHTML = `<td>${name} for ${price}.00</td><td>${name}</td>
+          <td><input class="grams" aria-label="Grams" value="1" size="3" /></td>`
+        // Clearing the field changes the first cell too
+        row.querySelector('.grams').onchange = ({ target }) => {
+          row.cells[0].textContent = `${name} for ${(target.value * price).toFixed(2)}`
+        }
+      }
+      // What the page holds in the end: the ticked boxes, by row, and the quantities
+      document.querySelector('#order-all').onclick = () => {
+        const ticked = (box) =>
+          [...document.querySelectorAll(`${box}:checked`)].map((el) => el.closest('tr, li').id)
+        const grams = (id) => document.querySelector(`#${id} .grams`).value
+        did(
+          `order lead=${ticked('.lead')} gift=${ticked('.gift')} rose=${grams('rose')} mint=${grams('mint')}`
+        )
       }
       document.addEventListener('click', ({ clientX, clientY }) => {
         const ring = document.createElement('div')
