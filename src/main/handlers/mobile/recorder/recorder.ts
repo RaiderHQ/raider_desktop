@@ -44,6 +44,7 @@ interface Swiped {
   list: ElementTarget | null
   /** Android's scroll command takes this list when it isn't told which */
   isFirstList: boolean
+  closesKeyboard: boolean
 }
 
 interface Recording {
@@ -344,9 +345,18 @@ function scrollStep(
   if (!target.locator || target.locator.by === 'xpath') return null
   const found = findInTree(before, target.locator)
   if (found.some(({ visible }) => visible)) return null
-  const step = { id: randomUUID(), kind: 'scrollTo', element: target } as const
+  const closesKeyboard = swipes.some((swipe) => swipe.closesKeyboard)
+  const step = {
+    id: randomUUID(),
+    kind: 'scrollTo',
+    element: target,
+    ...(closesKeyboard && { closesKeyboard })
+  } as const
   // iOS scrolls to an element it can find already, and many lists make their rows only when needed
-  if (target.os === 'ios') return found.length > 0 ? step : null
+  if (target.os === 'ios') {
+    // It fails to with a keyboard on the screen, where swipes still work
+    return found.length > 0 && !before.nodes.some(({ key }) => key) ? step : null
+  }
   // Android looks for it while it scrolls, in one list
   if (!scrollQuery(target)) return null
   const [{ list, isFirstList }] = swipes
@@ -463,19 +473,23 @@ async function swipe(
     await readScreen(recording)
     return { hint: 'changed' }
   }
+  // The swiped element goes on behind the keyboard, and Android would swipe across the keys
+  const closesKeyboard = os === 'android' && (await phone.hideKeyboard())
   await phone.swipe(direction, located?.element ?? null)
   const step: Step = {
     id: randomUUID(),
     kind: 'swipe',
     os,
     direction,
-    ...(located && { element: located.target })
+    ...(located && { element: located.target }),
+    ...(closesKeyboard && { closesKeyboard })
   }
   if (vertical) {
     recording.beforeSwipes ??= tree
     recording.swipes.push({
       id: step.id,
       list: located?.target ?? null,
+      closesKeyboard,
       isFirstList: under === tree.nodes.find(({ scrollable }) => scrollable)
     })
     say(recording, { type: 'step', step })

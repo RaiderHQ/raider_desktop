@@ -442,7 +442,7 @@ Recording on a phone (`src/main/handlers/mobile/recorder/`) holds one Appium ses
 | Android resource id | `id:` with a package, `uiautomator: 'new UiSelector().resourceId("...")'` without (React Native): the driver's `id` puts the app's package in front |
 | Element by its words | `predicate: 'label == "..."'` or `uiautomator: 'new UiSelector().text("...")'` |
 | Scroll to an element | `driver.execute_script('mobile: scrollToElement', ...)` on iOS, `'mobile: scroll'` on Android, with the list that was swiped as `elementId`. On iOS only for an element that was there before the swipes; a list that makes its rows while it scrolls keeps the swipes. `scroll_to` in GestureHelper 4.3.0 doesn't scroll on iOS, and can leave the app on Android |
-| Swipe | `swipe('up', element)` from GestureHelper; always with an element on Android |
+| Swipe | `swipe('up', element)` from GestureHelper; always with an element on Android. With the keyboard open, `'mobile: hideKeyboard'` comes first there: a swipe across the keys types |
 | Value of a field | `have_value` on iOS, `have_text(..., exact: true)` on Android, which has no `value` |
 
 A generated `spec_helper` starts the driver, and so the app, for each test.

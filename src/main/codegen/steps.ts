@@ -137,6 +137,10 @@ function secretVariable(step: Extract<Step, { kind: 'type' }>): string {
   return name
 }
 
+/** Does nothing when no keyboard is open */
+const hideKeyboard = (step: { closesKeyboard?: true }, driver: string): string =>
+  step.closesKeyboard ? `${driver}.execute_script('mobile: hideKeyboard')\n` : ''
+
 /** The command that brings an element of a phone's screen into view, wherever it is */
 function scrollTo(
   { element: el, container }: Extract<Step, { kind: 'scrollTo' }>,
@@ -192,10 +196,10 @@ export function renderStep(step: Step, opts: RenderOptions = {}): string {
       return '# The app opens fresh for each test'
     case 'swipe':
       return step.element
-        ? `swipe('${step.direction}', ${find(step.element)})`
+        ? `${hideKeyboard(step, driver)}swipe('${step.direction}', ${find(step.element)})`
         : `swipe('${step.direction}')`
     case 'scrollTo':
-      return scrollTo(step, driver, find(step.element))
+      return hideKeyboard(step, driver) + scrollTo(step, driver, find(step.element))
     case 'back':
       return `${driver}.back`
   }

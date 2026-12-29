@@ -69,10 +69,26 @@ export type Step =
   | { id: string; kind: 'custom'; code: string }
   // The last four are for a phone only
   | { id: string; kind: 'openApp'; os: MobileOs }
-  /** `element` is what is swiped; without one the whole screen (iOS only) */
-  | { id: string; kind: 'swipe'; os: MobileOs; direction: MobileDirection; element?: ElementTarget }
+  /**
+   * `closesKeyboard`, also below: Android swipes right across an open keyboard, which types.
+   * `element` is what is swiped; without one the whole screen (iOS only)
+   */
+  | {
+      id: string
+      kind: 'swipe'
+      os: MobileOs
+      direction: MobileDirection
+      element?: ElementTarget
+      closesKeyboard?: true
+    }
   /** `container` is the list that is scrolled on Android; without one the first on the screen */
-  | { id: string; kind: 'scrollTo'; element: ElementTarget; container?: ElementTarget }
+  | {
+      id: string
+      kind: 'scrollTo'
+      element: ElementTarget
+      container?: ElementTarget
+      closesKeyboard?: true
+    }
   | { id: string; kind: 'back' }
 
 const STRATEGIES = ['id', 'css', 'xpath']
@@ -173,6 +189,8 @@ function isElementTarget(v: unknown): v is ElementTarget {
   return MOBILE_LOCATORS.includes(by) === (v.os !== undefined)
 }
 
+const isClosingKeyboard = (value: unknown, os: unknown): boolean =>
+  value === undefined || (value === true && os === 'android')
 const isOptionalElement = (v: unknown): v is ElementTarget | undefined => v === undefined || isElementTarget(v)
 
 export function isStep(value: unknown): value is Step {
@@ -213,6 +231,7 @@ export function isStep(value: unknown): value is Step {
       return isOs(value.os)
     case 'swipe':
       return (
+        isClosingKeyboard(value.closesKeyboard, value.os) &&
         isOs(value.os) &&
         DIRECTIONS.includes(value.direction as string) &&
         isOptionalElement(value.element) &&
@@ -222,6 +241,7 @@ export function isStep(value: unknown): value is Step {
     case 'scrollTo':
       return (
         isElementTarget(value.element) &&
+        isClosingKeyboard(value.closesKeyboard, value.element.os) &&
         value.element.os !== undefined &&
         isOptionalElement(value.container) &&
         (value.container === undefined ||

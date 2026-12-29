@@ -175,9 +175,15 @@ export function describeStep(step: Step): StepDescription {
     case 'openApp':
       return { key: `${P}.openApp`, values: {} }
     case 'swipe':
-      return { key: `${P}.swipe.${step.direction}`, values: {} }
+      return {
+        key: `${P}.${step.closesKeyboard ? 'swipeWithoutKeyboard' : 'swipe'}.${step.direction}`,
+        values: {}
+      }
     case 'scrollTo':
-      return { key: `${P}.scrollTo`, values: { element: elementName(step.element) } }
+      return {
+        key: `${P}.${step.closesKeyboard ? 'scrollToWithoutKeyboard' : 'scrollTo'}`,
+        values: { element: elementName(step.element) }
+      }
     case 'back':
       return { key: `${P}.back`, values: {} }
     default:

@@ -1352,6 +1352,14 @@ describe('recording on a phone', () => {
       expect(api.stopRecordingMain).toHaveBeenCalledTimes(1)
     })
 
+    it('adds nothing twice when the page is left', async () => {
+      const { unmount } = await recordOnPhone()
+      await emit('new-recorded-step', tap)
+      unmount()
+      await act(async () => finish([events[1]]))
+      expect(savedSteps().slice(1)).toEqual(['sw', 'tap'])
+    })
+
     it('ends no recording that was started since', async () => {
       const { unmount } = await recordOnPhone()
       unmount()

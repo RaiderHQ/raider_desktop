@@ -780,12 +780,19 @@
       "tapRegion": "Tap an area without a name",
       "clearText": "Clear \"{{element}}\"",
       "scrollTo": "Scroll to \"{{element}}\"",
+      "scrollToWithoutKeyboard": "Close the keyboard and scroll to \"{{element}}\"",
       "back": "Go back",
       "swipe": {
         "up": "Swipe up",
         "down": "Swipe down",
         "left": "Swipe left",
         "right": "Swipe right"
+      },
+      "swipeWithoutKeyboard": {
+        "up": "Close the keyboard and swipe up",
+        "down": "Close the keyboard and swipe down",
+        "left": "Close the keyboard and swipe left",
+        "right": "Close the keyboard and swipe right"
       },
       "pressKey": "Press the {{key}} key on \"{{element}}\"",
       "typeText": "Type \"{{text}}\" into \"{{element}}\"",

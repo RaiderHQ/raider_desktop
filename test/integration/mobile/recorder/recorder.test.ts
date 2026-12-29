@@ -606,6 +606,44 @@ describe('on Android', () => {
     expect(fake.received.some(({ path }) => path === '/execute/sync')).toBe(false)
   })
 
+  it('closes an open keyboard first, which a swipe would type on, and so does the test', async () => {
+    let isOpen = true
+    const done: unknown[] = []
+    const keyboard = ({ body }: { body: Record<string, unknown> }): unknown => {
+      if (typeof body.script !== 'string') return undefined
+      done.push(body.script)
+      if (body.script !== 'mobile: hideKeyboard') return undefined
+      const was = isOpen
+      isOpen = false
+      return was
+    }
+    await openLists()
+    fake.answer = keyboard
+    await swipeAt(1700)
+    await swipeAt(1700)
+    expect(done).toEqual([
+      'mobile: hideKeyboard',
+      'mobile: swipeGesture',
+      'mobile: hideKeyboard',
+      'mobile: swipeGesture'
+    ])
+    const [first, second] = steps()
+    expect(first).toMatchObject({ kind: 'swipe', closesKeyboard: true })
+    expect(second).not.toHaveProperty('closesKeyboard')
+    await showRow()
+    const { step } = scrolled()[0] as { step: Step }
+    expect(step).toMatchObject({ kind: 'scrollTo', closesKeyboard: true })
+    done.length = 0
+    expect(await replayStepsOnPhone([first, second, step])).toMatchObject({ success: true })
+    expect(done).toEqual([
+      'mobile: hideKeyboard',
+      'mobile: swipeGesture',
+      'mobile: swipeGesture',
+      'mobile: hideKeyboard',
+      'mobile: scroll'
+    ])
+  })
+
   it('swipes sideways, in the direction the finger went', async () => {
     await openLists()
     await swipeAt(1700, 100, 1690)
@@ -616,7 +654,7 @@ describe('on Android', () => {
       'right',
       'down'
     ])
-    const told = fake.received.filter(({ path }) => path === '/execute/sync')
+    const told = fake.received.filter(({ body }) => body.script === 'mobile: swipeGesture')
     expect(told.map(({ body }) => body)).toMatchObject(
       ['left', 'right', 'down'].map((direction) => ({
         script: 'mobile: swipeGesture',
@@ -695,6 +733,22 @@ describe('swipes', () => {
         element: (click as Extract<Step, { kind: 'click' }>).element
       })
     })
+  })
+
+  it('stay when a keyboard was open, over which iOS does not scroll to an element', async () => {
+    await open('ios', 'ios-catalog')
+    await startPhoneRecording(project)
+    const shown = fixture('ios-catalog')
+    const key =
+      '<XCUIElementTypeKey name="q" label="q" visible="true" x="0" y="700" width="40" height="40"/>'
+    fake.show(hidden(shown).replace('</XCUIElementTypeApplication>', `${key}$&`))
+    await act({ kind: 'refresh' })
+    await act({ kind: 'swipe', fromX: 200, fromY: 600, toX: 200, toY: 300 })
+    fake.show(shown)
+    await act({ kind: 'refresh' })
+    await tapAt(100, 222)
+    expect(steps().map(({ kind }) => kind)).toEqual(['swipe', 'click'])
+    expect(sent<MobileEvent>('mobile-event').some(({ type }) => type === 'scrolledTo')).toBe(false)
   })
 
   it('stay when the element was in view all along', async () => {

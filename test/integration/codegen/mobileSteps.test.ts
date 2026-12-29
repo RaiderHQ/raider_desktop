@@ -67,6 +67,20 @@ describe('Ruby for a phone', () => {
       },
       `driver.execute_script('mobile: scroll', { elementId: driver.find_element(uiautomator: 'new UiSelector().resourceId("list")').id, strategy: 'accessibility id', selector: 'login-button' })`
     ],
+    [
+      {
+        kind: 'swipe',
+        os: 'android',
+        direction: 'up',
+        element: byId('android', 'list'),
+        closesKeyboard: true
+      },
+      "driver.execute_script('mobile: hideKeyboard')\nswipe('up', driver.find_element(accessibility_id: 'list'))"
+    ],
+    [
+      { kind: 'scrollTo', element: byId('android'), closesKeyboard: true },
+      "driver.execute_script('mobile: hideKeyboard')\ndriver.execute_script('mobile: scroll', { strategy: 'accessibility id', selector: 'login-button' })"
+    ],
     [{ kind: 'back' }, 'driver.back'],
     [
       { kind: 'type', element: byId('ios'), text: '' },

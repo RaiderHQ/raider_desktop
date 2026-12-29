@@ -105,9 +105,11 @@ export async function replayOnPhone(
         return true
       }
       case 'swipe':
+        if (step.closesKeyboard) await phone.hideKeyboard()
         await phone.swipe(step.direction, step.element ? await ready(step.element) : null)
         return true
       case 'scrollTo':
+        if (step.closesKeyboard) await phone.hideKeyboard()
         await phone.scrollTo(step.element, step.container)
         return true
       case 'back':
