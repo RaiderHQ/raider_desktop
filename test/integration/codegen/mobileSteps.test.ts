@@ -31,6 +31,15 @@ const ruby = (step: object): string =>
   renderStep({ id: 's', ...step } as Step, { receiver: 'helper' })
 
 describe('Ruby for a phone', () => {
+  it.each<Locator>([
+    { by: 'accessibilityId', value: 'login' },
+    { by: 'resourceId', value: 'login' },
+    { by: 'mobileText', text: 'Buy' }
+  ])('is not written for an element of a page ($by)', (locator) => {
+    const element: ElementTarget = { strategy: 'xpath', value: '//x', locator }
+    expect(() => ruby({ kind: 'click', element })).toThrow(`'${locator.by}' is for a phone`)
+  })
+
   it.each([
     [
       { kind: 'click', element: byId('ios') },

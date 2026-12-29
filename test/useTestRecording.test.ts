@@ -1268,6 +1268,8 @@ describe('recording on a phone', () => {
     })
     await act(() => vi.waitFor(() => expect(picked).toBeTruthy(), 3000))
     expect(api.startRecordingMain).toHaveBeenLastCalledWith('ios')
+    // Main needs to know it is for a check: that may be on any text, not only what can be tapped
+    expect(api.setPickMode.mock.lastCall).toEqual([true, 'repickCheck'])
     await act(async () => {
       picked?.({ element: at('Done') })
       await outcome
@@ -1275,6 +1277,28 @@ describe('recording on a phone', () => {
     await expect(outcome).resolves.toEqual({ kind: 'picked' })
     const saved = api.saveRecording.mock.lastCall![1] as Test
     expect(saved.steps[1]).toEqual({ ...check, expected: 'Done', element: at('Done') })
+  })
+
+  it('picks an element to tap again as one to tap', async () => {
+    const element: ElementTarget = {
+      strategy: 'xpath',
+      value: '//x',
+      os: 'ios',
+      locator: { by: 'mobileText', text: 'Buy' }
+    }
+    const steps: Test['steps'] = [phoneSteps[0], { id: 'c', kind: 'click', element }]
+    useRecorderStore.setState({ activeTest: { ...test1, steps }, activeTestSaved: true })
+    const rec = await mount()
+    let outcome: Promise<unknown> = Promise.resolve()
+    act(() => {
+      outcome = rec.rePick(1)
+    })
+    await act(() => vi.waitFor(() => expect(picked).toBeTruthy(), 3000))
+    expect(api.setPickMode.mock.lastCall).toEqual([true])
+    await act(async () => {
+      picked?.({ element })
+      await outcome
+    })
   })
 
   const problem = (): RecordingProblem | null => useMobileStore.getState().recordingProblem
