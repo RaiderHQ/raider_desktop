@@ -375,10 +375,14 @@ describe('handleMediaRequest', () => {
 })
 
 describe('registration', () => {
+  // Not standard, a video plays only when its first request brings all that is needed
   it('registers a privileged streaming scheme and a handler', () => {
     registerMediaScheme()
     expect(protocol.registerSchemesAsPrivileged).toHaveBeenCalledWith([
-      { scheme: 'raider-media', privileges: { stream: true, supportFetchAPI: true } }
+      {
+        scheme: 'raider-media',
+        privileges: { standard: true, stream: true, supportFetchAPI: true }
+      }
     ])
     registerMediaHandler()
     expect(protocol.handle).toHaveBeenCalledWith('raider-media', handleMediaRequest)
