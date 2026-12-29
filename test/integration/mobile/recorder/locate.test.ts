@@ -6,6 +6,7 @@ import { mobileQuery } from '../../../../src/shared/mobileLocators'
 import {
   locate,
   looksGeneratedNative,
+  nameOf,
   sameRect,
   type LivePhone
 } from '../../../../src/main/handlers/mobile/recorder/locate'
@@ -303,5 +304,15 @@ describe('sameRect', () => {
     for (const side of ['x', 'y', 'width', 'height'] as const) {
       expect(sameRect(rect, { ...rect, [side]: rect[side] + 2 })).toBe(false)
     }
+  })
+})
+
+describe('the name of an element', () => {
+  it('is cut after a whole word, and the locator stays as it is', () => {
+    const words = 'Free returns within thirty days on everything that you order from this shop'
+    const xml = `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800"><XCUIElementTypeStaticText name="${words}" label="${words}" x="0" y="0" width="9" height="9"/></XCUIElementTypeApplication></AppiumAUT>`
+    const [, text] = readTree(xml, 'ios').nodes
+    expect(nameOf(text)).toBe('Free returns within thirty days on everything that you…')
+    expect(text.label).toBe(words)
   })
 })

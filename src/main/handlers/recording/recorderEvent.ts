@@ -5,6 +5,7 @@ import { webContents } from 'electron'
 import { appState } from '../appState'
 import { pageSecrets } from './pageSecrets'
 import { signsOf } from '../../../shared/fieldSecrecy'
+import { shortenName } from '../../../shared/shortenName'
 import { renderStep } from '../../codegen/steps'
 import { isLocator, type ElementTarget, type Step } from '../../../shared/types/step'
 import type { TraceStep } from '../../../shared/types/traceStep'
@@ -38,8 +39,6 @@ export interface LabelHints {
   region?: unknown
 }
 
-const LABEL_MAX = 60
-
 // DOM key names the recorder keeps; anything else (letters, modifiers) is part of typing
 const RECORDABLE_KEYS = new Set([
   'Enter',
@@ -59,20 +58,12 @@ const RECORDABLE_KEYS = new Set([
 
 const clean = (text: string | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim()
 
-/** Cuts on a word boundary with an ellipsis; inside a word only when there is no boundary to use. */
-function shorten(text: string): string {
-  if (text.length <= LABEL_MAX) return text
-  const boundary = text.lastIndexOf(' ', LABEL_MAX - 1)
-  const kept = boundary > LABEL_MAX / 2 ? text.slice(0, boundary) : text.slice(0, LABEL_MAX - 1)
-  return `${kept.replace(/[\s,;:.\-–—]+$/, '')}…`
-}
-
 /** Human name for an element: its text (shortened), else aria-label, else placeholder. */
 function elementLabel(hints: LabelHints): string | undefined {
   const label =
-    shorten(clean(hints.innerText)) ||
-    shorten(clean(hints.ariaLabel)) ||
-    shorten(clean(hints.placeholder))
+    shortenName(clean(hints.innerText)) ||
+    shortenName(clean(hints.ariaLabel)) ||
+    shortenName(clean(hints.placeholder))
   return label || undefined
 }
 

@@ -2,6 +2,7 @@ import { isWeakLocator } from './types/step'
 import type { AssertKind, ElementTarget, InnerLocator, Locator, Step } from './types/step'
 import { secretNameOf } from './secretSteps'
 import { looksGenerated } from './looksGenerated'
+import { shortenName } from './shortenName'
 import { englishText } from './describeStepEnglish'
 
 /** An i18n key plus its interpolation values; the friendly view never shows Ruby. */
@@ -128,10 +129,10 @@ export function foundBy(el?: ElementTarget): FoundBy | null {
       return { key: `${F}.testId`, values: { value: l.value }, weak }
     case 'text':
     case 'mobileText':
-      return { key: `${F}.text`, values: { text: l.text }, weak }
+      return { key: `${F}.text`, values: { text: shortenName(l.text) }, weak }
     case 'accessibilityId':
     case 'resourceId':
-      return { key: `${F}.mobileId`, values: { value: l.value }, weak }
+      return { key: `${F}.mobileId`, values: { value: shortenName(l.value) }, weak }
     case 'id':
       return { key: `${F}.id`, values: {}, weak }
     case 'css':

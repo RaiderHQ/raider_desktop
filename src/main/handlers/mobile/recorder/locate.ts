@@ -6,12 +6,12 @@ import type { MobileOs } from '@shared/types/mobile'
 import type { Rect } from '../../../../shared/types/mobileScreen'
 import type { ElementTarget, Locator } from '../../../../shared/types/step'
 import { mobileQuery, type MobileQuery } from '../../../../shared/mobileLocators'
+import { shortenName } from '../../../../shared/shortenName'
 import { xpathLiteral } from '../../../../shared/locatorSelectors'
 import { ancestors, type ScreenTree, type TreeNode } from './tree'
 import { WebDriverError } from './webdriver'
 
 const MAX_WORDS = 200
-const MAX_NAME = 80
 const MAX_MATCHES = 6
 // An app can put thousands of elements in one box
 const MAX_BOX = 100
@@ -165,7 +165,7 @@ export function nameOf(node: TreeNode): string {
   const inside = (outer: TreeNode): string[] =>
     outer.children.flatMap((child) => (child.text && !child.field ? [child.text] : inside(child)))
   const name = node.label || inside(node).join(' ')
-  return name.replace(/\s+/g, ' ').trim().slice(0, MAX_NAME)
+  return shortenName(name.replace(/\s+/g, ' ').trim())
 }
 
 /** What a field is called, by the app or in it */
