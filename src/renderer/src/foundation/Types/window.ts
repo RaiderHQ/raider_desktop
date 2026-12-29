@@ -27,6 +27,13 @@ import type {
   SchedulesList,
   SchedulesStatus
 } from '@shared/types/schedules'
+import type {
+  DeviceSettings,
+  DeviceSettingsChange,
+  MobileDevice,
+  MobileOs,
+  MobileReadiness
+} from '@shared/types/mobile'
 import type { AcceptBaselineResult } from '@shared/types/acceptBaseline'
 import type {
   TraceEntryResult,
@@ -129,6 +136,20 @@ export interface WindowApi extends RunApi {
     projectPath: string,
     browser: string
   ) => Promise<{ success: boolean; output?: string; error?: string }>
+
+  // --- Mobile projects ---
+  getDeviceSettings: (projectPath: string) => Promise<DeviceSettings | { error: string }>
+  saveDeviceSettings: (
+    projectPath: string,
+    change: DeviceSettingsChange
+  ) => Promise<{ ok: true } | { error: string }>
+  checkMobileReady: (projectPath: string) => Promise<MobileReadiness | { error: string }>
+  chooseAppFile: (
+    projectPath: string,
+    os: MobileOs
+  ) => Promise<{ path: string } | { cancelled: true } | { error: string }>
+  /** The simulators or emulators on this computer; none when their tools aren't installed */
+  listMobileDevices: (os: MobileOs) => Promise<MobileDevice[]>
 
   // --- Test Execution ---
   runCommand: (command: string) => Promise<CommandType>

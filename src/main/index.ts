@@ -108,6 +108,13 @@ import {
 } from './handlers/project/recentProjects'
 import updateRecordingSettings from './handlers/config/updateRecordingSettings'
 import { closeApp } from './handlers/closeApp'
+import {
+  getDeviceSettingsHandler,
+  saveDeviceSettingsHandler
+} from './handlers/mobile/deviceSettingsIpc'
+import { checkMobileReadyHandler } from './handlers/mobile/checkMobileReady'
+import { chooseAppFileHandler } from './handlers/mobile/chooseAppFile'
+import { listMobileDevicesHandler } from './handlers/mobile/devices'
 import { listSavedLoginsHandler, forgetSavedLoginHandler } from './handlers/logins/savedLoginsIpc'
 import scaffoldGenerate from './handlers/project/scaffoldGenerate'
 import updateTimeout from './handlers/config/updateTimeout'
@@ -341,6 +348,19 @@ app.whenReady().then(() => {
     updateBrowserType(event, projectPath, browser)
   )
   ipcMain.handle('run-command', runCommand)
+  ipcMain.handle('get-device-settings', (_event, projectPath: unknown) =>
+    getDeviceSettingsHandler(projectPath)
+  )
+  ipcMain.handle('save-device-settings', (_event, projectPath: unknown, change: unknown) =>
+    saveDeviceSettingsHandler(projectPath, change)
+  )
+  ipcMain.handle('check-mobile-ready', (_event, projectPath: unknown) =>
+    checkMobileReadyHandler(projectPath)
+  )
+  ipcMain.handle('choose-app-file', (_event, projectPath: unknown, os: unknown) =>
+    chooseAppFileHandler(projectPath, os)
+  )
+  ipcMain.handle('list-mobile-devices', (_event, os: unknown) => listMobileDevicesHandler(os))
   ipcMain.handle('is-ruby-installed', isRubyInstalled)
   ipcMain.handle('is-rbenv-ruby-installed', isRbenvRubyInstalled)
   ipcMain.handle('is-rvm-ruby-installed', isRvmRubyInstalled)

@@ -27,6 +27,13 @@ import type {
   SchedulesList,
   SchedulesStatus
 } from '@shared/types/schedules'
+import type {
+  DeviceSettings,
+  DeviceSettingsChange,
+  MobileDevice,
+  MobileOs,
+  MobileReadiness
+} from '@shared/types/mobile'
 import type { AcceptBaselineResult } from '@shared/types/acceptBaseline'
 import type {
   TraceEntryResult,
@@ -183,6 +190,25 @@ const api = {
     output?: string
     error?: string
   }> => ipcRenderer.invoke('install-rbenv-and-ruby'),
+
+  // --- Mobile projects ---
+
+  getDeviceSettings: async (projectPath: string): Promise<DeviceSettings | { error: string }> =>
+    ipcRenderer.invoke('get-device-settings', projectPath),
+  saveDeviceSettings: async (
+    projectPath: string,
+    change: DeviceSettingsChange
+  ): Promise<{ ok: true } | { error: string }> =>
+    ipcRenderer.invoke('save-device-settings', projectPath, change),
+  checkMobileReady: async (projectPath: string): Promise<MobileReadiness | { error: string }> =>
+    ipcRenderer.invoke('check-mobile-ready', projectPath),
+  chooseAppFile: async (
+    projectPath: string,
+    os: MobileOs
+  ): Promise<{ path: string } | { cancelled: true } | { error: string }> =>
+    ipcRenderer.invoke('choose-app-file', projectPath, os),
+  listMobileDevices: async (os: MobileOs): Promise<MobileDevice[]> =>
+    ipcRenderer.invoke('list-mobile-devices', os),
 
   // --- Recorder and recorded tests APIs ---
 
