@@ -14,7 +14,12 @@ import {
   withConnectTime,
   type SetupOptions
 } from '../../../src/main/handlers/mobile/setupAppium'
+import { stopAppium } from '../../../src/main/handlers/mobile/appiumServer'
 import { fakeTools, installed, nodeFolder, program } from './fakePrograms'
+
+vi.mock('../../../src/main/handlers/mobile/appiumServer', () => ({
+  stopAppium: vi.fn(async () => {})
+}))
 
 const REPORT = `
 const fs = require('fs')
@@ -87,6 +92,29 @@ describe('what is installed', () => {
     })
   })
 
+  it.each([
+    ['ios', ['ios']],
+    ['android', ['android']],
+    ['both', ['ios', 'android']]
+  ] as Array<[string, MobileOs[]]>)(
+    'is locked down to every package for %s',
+    async (file, needed) => {
+      const path = `../../../src/main/handlers/mobile/locks/${file}.json`
+      const { packages } = JSON.parse(await readFile(new URL(path, import.meta.url), 'utf-8'))
+      const { '': root, ...all } = packages as Record<string, Record<string, unknown>>
+      const names = setupInfo(needed, data).packages
+      expect(root.dependencies).toEqual(
+        Object.fromEntries(names.map(({ name, version }) => [name, version]))
+      )
+      for (const { resolved, integrity, inBundle } of Object.values(all)) {
+        // Comes inside the package above it, under that one's checksum
+        if (inBundle) continue
+        expect(resolved).toMatch(/^https:\/\/registry\.npmjs\.org\//)
+        expect(integrity).toMatch(/^sha512-/)
+      }
+    }
+  )
+
   it('keeps a driver that is there already', async () => {
     await installed(join(data, 'appium'), 'appium-uiautomator2-driver')
     expect(await platformsToInstall(['ios'], data)).toEqual(['ios', 'android'])
@@ -104,13 +132,16 @@ describe('setUpAppium', () => {
   it("installs into the app's own folder, without any package's scripts", async () => {
     expect(await setUpAppium(await options(GOOD))).toEqual({ ok: true })
     const { args, env, cwd } = await report()
-    expect(args[0]).toBe('install')
+    expect(args[0]).toBe('ci')
     expect(args).toEqual(
       expect.arrayContaining([
         `--prefix=${join(data, 'appium-setup')}`,
         '--global=false',
         '--registry=https://registry.npmjs.org/',
-        '--ignore-scripts'
+        '--ignore-scripts',
+        // What an .npmrc of the user must not change
+        '--replace-registry-host=never',
+        '--dry-run=false'
       ])
     )
     expect(cwd).toMatch(/My Data\/appium-setup$/)
@@ -123,6 +154,41 @@ describe('setUpAppium', () => {
     const driver = join(data, 'appium/node_modules/appium-xcuitest-driver/package.json')
     expect(JSON.parse(await readFile(driver, 'utf-8')).version).toBe('12.22.8')
     expect(progress.at(-1)).toBe(2)
+  })
+
+  it('keeps a working Appium when npm says it is done but installed nothing', async () => {
+    await installed(join(data, 'appium'), 'appium', { version: '3.0.0' })
+    expect(await setUpAppium(await options(REPORT))).toEqual({ error: 'failed' })
+    const other = GOOD.replace(
+      'version, bin',
+      "version: name === 'appium' ? version : '1.0.0', bin"
+    )
+    expect(await setUpAppium(await options(other))).toEqual({ error: 'failed' })
+    const kept = join(data, 'appium/node_modules/appium/package.json')
+    expect(JSON.parse(await readFile(kept, 'utf-8')).version).toBe('3.0.0')
+  })
+
+  it('stops the running Appium before it is replaced', async () => {
+    await installed(join(data, 'appium'), 'appium', { version: '3.0.0' })
+    const seen: string[] = []
+    vi.mocked(stopAppium).mockImplementationOnce(async () => {
+      const file = join(data, 'appium/node_modules/appium/package.json')
+      seen.push(JSON.parse(await readFile(file, 'utf-8')).version)
+    })
+    expect(await setUpAppium(await options(GOOD))).toEqual({ ok: true })
+    expect(seen).toEqual(['3.0.0'])
+  })
+
+  it('leaves the folder to another copy of the app that is setting up', async () => {
+    const lock = join(data, 'appium-setup.lock')
+    await writeFile(lock, String(process.ppid))
+    await mkdir(join(data, 'appium-setup'))
+    expect(await setUpAppium(await options(GOOD))).toEqual({ error: 'busy' })
+    expect(existsSync(join(data, 'appium-setup'))).toBe(true)
+    // One that crashed
+    await writeFile(lock, '999999999')
+    expect(await setUpAppium(await options(GOOD))).toEqual({ ok: true })
+    expect(existsSync(lock)).toBe(false)
   })
 
   it.each([

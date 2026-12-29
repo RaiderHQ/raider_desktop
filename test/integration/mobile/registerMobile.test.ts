@@ -7,7 +7,10 @@ const app = vi.hoisted(() => ({ listeners: [] as Array<() => void> }))
 vi.mock('electron', () => ({
   BrowserWindow: class {},
   dialog: {},
-  app: { on: (_name: string, listener: () => void): number => app.listeners.push(listener) }
+  app: {
+    getPath: (): string => '/data',
+    on: (_name: string, listener: () => void): number => app.listeners.push(listener)
+  }
 }))
 vi.mock('../../../src/main/handlers/mobile/ensureReady', () => ({
   cancelPrepare: vi.fn(),

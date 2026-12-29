@@ -1,10 +1,11 @@
 // Set up Appium: installs fixed versions of Appium and the drivers a project needs into the
 // app's own data folder, with npm. Nothing is installed globally and no package's own scripts
-// run. Everything about what is installed is fixed here; the renderer only says "go".
+// run. Everything about what is installed is fixed here, down to the last package's address and
+// checksum in locks/; the renderer only says "go".
 
 import { spawn, type ChildProcess } from 'child_process'
 import { constants } from 'fs'
-import { access, mkdir, rename, rm, statfs, writeFile } from 'fs/promises'
+import { access, mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'fs/promises'
 import { delimiter, dirname, join } from 'path'
 import type {
   AppiumSetupError,
@@ -15,7 +16,7 @@ import type {
 import { safeWarn } from '../../utils/safeLog'
 import { stopAppium } from './appiumServer'
 import { killTree, stopTree } from './childTree'
-import { appiumFolder, downloadFolder, stagingFolder } from './folders'
+import { appiumFolder, downloadFolder, setupLock, stagingFolder } from './folders'
 import {
   DRIVERS,
   findNode,
@@ -29,12 +30,21 @@ const REGISTRY = 'https://registry.npmjs.org/'
 const APPIUM_VERSION = '3.9.1'
 // Tested together with this Appium, which runs on more Node.js versions than Appium 4 does
 const DRIVER_VERSIONS: Record<MobileOs, string> = { ios: '12.22.8', android: '8.7.3' }
+// npm's package-lock.json for each set. To change a version: write a package.json with the new
+// ones, run `npm install --package-lock-only --ignore-scripts` next to it, and copy the result.
+const LOCKS: Record<string, () => Promise<{ default: string }>> = {
+  ios: () => import('./locks/ios.json?raw'),
+  android: () => import('./locks/android.json?raw'),
+  'ios,android': () => import('./locks/both.json?raw')
+}
 // Measured once installed
 const SIZE_MB: Record<string, number> = { ios: 160, android: 150, 'ios,android': 230 }
 // The installed files, npm's downloads (up to 130 MB) and some room
 const NEEDED_BYTES = 700 * 1024 * 1024
 const STALL_MS = 4 * 60_000
 const LOG_TAIL = 8000
+// No setup takes this long: a lock this old was left behind
+const LOCK_MS = 60 * 60_000
 
 const PLATFORMS: MobileOs[] = ['ios', 'android']
 
@@ -156,6 +166,67 @@ function runNpm(
   })
 }
 
+/** npm's settings that a user's own .npmrc could have, each of which would change what it does */
+const NPM_OPTIONS = [
+  '--global=false',
+  `--registry=${REGISTRY}`,
+  // Else npm takes another registry's address for the lock's own ones
+  '--replace-registry-host=never',
+  '--ignore-scripts',
+  '--dry-run=false',
+  '--package-lock=true',
+  '--install-strategy=hoisted',
+  '--legacy-peer-deps=false',
+  '--include=prod',
+  '--include=peer',
+  '--include=optional',
+  '--no-audit',
+  '--no-fund',
+  '--no-update-notifier',
+  '--color=false',
+  '--loglevel=http'
+]
+
+/** Whether npm really installed what it was asked for */
+async function isComplete(folder: string, packages: AppiumSetupInfo['packages']): Promise<boolean> {
+  const versions = await Promise.all(
+    packages.map(async ({ name }) => {
+      const file = join(folder, 'node_modules', name, 'package.json')
+      return (JSON.parse(await readFile(file, 'utf-8')) as { version?: unknown }).version
+    })
+  ).catch(() => [])
+  return packages.every(({ version }, i) => versions[i] === version)
+}
+
+const isRunning = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** False when another copy of the app is setting up Appium in the same folder */
+async function takeLock(path: string): Promise<boolean> {
+  try {
+    const { mtimeMs } = await stat(path)
+    const pid = Number(await readFile(path, 'utf-8'))
+    if (pid > 0 && isRunning(pid) && Date.now() - mtimeMs < LOCK_MS) return false
+    await rm(path, { force: true })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+  // Refused when the other copy was faster
+  return writeFile(path, String(process.pid), { flag: 'wx' }).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'EEXIST') return false
+      throw error
+    }
+  )
+}
+
 async function install(setup: Setup, options: SetupOptions): Promise<AppiumSetupError | null> {
   const { tools, needed, userData, freeBytes = freeSpace } = options
   // npm is a .cmd file on Windows, which can't be started without a shell
@@ -172,30 +243,18 @@ async function install(setup: Setup, options: SetupOptions): Promise<AppiumSetup
 
   const target = appiumFolder(userData)
   const staging = stagingFolder(userData)
-  const { packages } = setupInfo(await platformsToInstall(needed, userData), userData)
+  const platforms = await platformsToInstall(needed, userData)
+  const { packages } = setupInfo(platforms, userData)
+  const lock = (await LOCKS[platforms.join(',')]()).default
   await rm(staging, { recursive: true, force: true })
   await mkdir(staging, { recursive: true, mode: 0o700 })
+  const dependencies = Object.fromEntries(packages.map(({ name, version }) => [name, version]))
   await writeFile(
     join(staging, 'package.json'),
-    JSON.stringify({
-      name: 'raider-appium',
-      private: true,
-      dependencies: Object.fromEntries(packages.map(({ name, version }) => [name, version]))
-    })
+    JSON.stringify({ name: 'raider-appium', private: true, dependencies })
   )
-  const args = [
-    'install',
-    `--prefix=${staging}`,
-    '--global=false',
-    `--registry=${REGISTRY}`,
-    '--ignore-scripts',
-    '--no-audit',
-    '--no-fund',
-    '--no-update-notifier',
-    '--color=false',
-    '--loglevel=http',
-    `--cache=${downloadFolder(userData)}`
-  ]
+  await writeFile(join(staging, 'package-lock.json'), lock)
+  const args = ['ci', `--prefix=${staging}`, ...NPM_OPTIONS, `--cache=${downloadFolder(userData)}`]
   const env: NodeJS.ProcessEnv = {
     ...tools.env,
     // npm starts with `env node`, which has to be the Node.js that was checked
@@ -209,6 +268,10 @@ async function install(setup: Setup, options: SetupOptions): Promise<AppiumSetup
   const failed = await runNpm(setup, npm, args, staging, env, options)
   if (setup.cancelled) return 'cancelled'
   if (failed) return failed
+  if (!(await isComplete(staging, packages))) {
+    safeWarn('Setting up Appium failed: npm left something out')
+    return 'failed'
+  }
   await rm(target, { recursive: true, force: true })
   await rename(staging, target)
   return null
@@ -219,6 +282,18 @@ export async function setUpAppium(options: SetupOptions): Promise<AppiumSetupRes
   if (current) return { error: 'busy' }
   const setup: Setup = { cancelled: false, child: null }
   current = setup
+  const lock = setupLock(options.userData)
+  try {
+    // The other copy's files must stay as they are
+    if (!(await takeLock(lock))) {
+      current = null
+      return { error: 'busy' }
+    }
+  } catch (caught) {
+    current = null
+    safeWarn('Setting up Appium failed:', caught)
+    return { error: 'failed' }
+  }
   let error: AppiumSetupError | null = 'failed'
   try {
     error = await install(setup, options)
@@ -236,6 +311,7 @@ export async function setUpAppium(options: SetupOptions): Promise<AppiumSetupRes
   } catch (caught) {
     safeWarn('Cleaning up after setting up Appium failed:', caught)
   } finally {
+    await rm(lock, { force: true }).catch(() => undefined)
     current = null
   }
   return error ? { error } : { ok: true }
