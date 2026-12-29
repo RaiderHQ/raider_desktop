@@ -1,10 +1,10 @@
-import { app, type IpcMain } from 'electron'
+import { app } from 'electron'
 import type { AppiumSetupInfo, AppiumSetupResult, MobileOs } from '@shared/types/mobile'
 import { activeProject } from '../project/activeProject'
 import { isRunActive } from '../run/runner'
 import { readDeviceSettings } from './deviceFiles'
-import { cancelPrepare, sendMobileEvent } from './ensureReady'
-import { cancelSetup, platformsToInstall, setUpAppium, setupInfo } from './setupAppium'
+import { sendMobileEvent } from './ensureReady'
+import { platformsToInstall, setUpAppium, setupInfo } from './setupAppium'
 import { deviceTools } from './tools'
 
 /** The platforms the open project tests on; none when it isn't an open mobile project */
@@ -39,12 +39,4 @@ export async function setUpAppiumHandler(projectPath: unknown): Promise<AppiumSe
     sendMobileEvent({ type: 'setupFinished', result })
   }
   return result
-}
-
-/** Setting up Appium and getting a phone ready; events are pushed on 'mobile-event' */
-export function registerMobileSetupIpc(ipcMain: IpcMain): void {
-  ipcMain.handle('get-appium-setup', (_event, path: unknown) => appiumSetupHandler(path))
-  ipcMain.handle('set-up-appium', (_event, path: unknown) => setUpAppiumHandler(path))
-  ipcMain.handle('cancel-appium-setup', () => cancelSetup())
-  ipcMain.handle('cancel-mobile-prepare', () => cancelPrepare())
 }

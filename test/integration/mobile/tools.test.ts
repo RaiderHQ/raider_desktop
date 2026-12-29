@@ -146,7 +146,6 @@ describe('Java, Xcode and the environment', () => {
     expect(env.PATH?.startsWith('/n:')).toBe(true)
     expect(env).not.toHaveProperty('ELECTRON_RUN_AS_NODE')
   })
-
 })
 
 describe("the login shell's variables", () => {

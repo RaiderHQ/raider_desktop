@@ -103,6 +103,13 @@ type RunFields = {
   loginState?: 'off' | 'refresh'
 }
 
+/**
+ * The page whose run panel shows a run that was started from `origin`: the Tests list has no
+ * panel of its own, so Overview's does for it.
+ */
+export const panelRoute = (origin: RunOrigin | null | undefined): string | undefined =>
+  origin?.route === '/overview/tests' ? '/overview' : origin?.route
+
 export const useRunStore = create<RunStore>((set, get): RunStore => {
   /** Starts a run with the project's run settings; `send` makes the call. */
   const launch = async (

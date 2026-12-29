@@ -907,7 +907,7 @@ describe('runner', () => {
       unsupportedReason: 'mobile'
     }
     const missing: MobileCheck[] = [
-      { id: 'appium', ok: false, detail: '', problem: 'notInstalled', canSkip: true }
+      { id: 'appium', ok: false, detail: '', problem: 'notInstalled' }
     ]
 
     it('waits for a project switch, then checks the mobile project it lands on', async () => {

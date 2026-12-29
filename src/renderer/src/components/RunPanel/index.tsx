@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useRunStore, type RunOrigin } from '@foundation/Stores/runStore'
+import { panelRoute, useRunStore } from '@foundation/Stores/runStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { useRecordedTests } from '../../hooks/useTestsList'
 import { loadRaiderResults } from '@foundation/raiderResults'
@@ -149,11 +149,8 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   }, [active])
 
   // A mobile run that is being prepared, or didn't start, says so where it was started from.
-  // The Tests list has no panel of its own, so Overview's shows for it.
-  const askedHere = (asked: RunOrigin | undefined | null): boolean =>
-    (asked?.route === '/overview/tests' ? '/overview' : asked?.route) === routeKey
-  if (preparing && askedHere(startingFrom)) return <MobilePreparing />
-  if (notReady && askedHere(notReady.origin)) return <MobileNotReady notReady={notReady} />
+  if (preparing && panelRoute(startingFrom) === routeKey) return <MobilePreparing />
+  if (notReady && panelRoute(notReady.origin) === routeKey) return <MobileNotReady notReady={notReady} />
 
   if (!run) return null
 

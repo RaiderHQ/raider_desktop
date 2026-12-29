@@ -17,7 +17,6 @@ const MobileNotReady: React.FC<{ notReady: NotReady }> = ({ notReady }) => {
   const { checks, scope, origin } = notReady
   const missing = checks.filter((check) => !check.ok)
   const inSettings = missing.some(({ id }) => id === 'app' || id === 'device')
-  const canSkip = missing.length > 0 && missing.every((check) => !check.ok && check.canSkip)
 
   const start = (skipMobileCheck: boolean): void => {
     void useRunStore.getState().start(scope, origin, { skipMobileCheck })
@@ -57,8 +56,8 @@ const MobileNotReady: React.FC<{ notReady: NotReady }> = ({ notReady }) => {
             {t('mobileRun.openDeviceSettings')}
           </button>
         )}
-        {canSkip && (
-          // For a project whose own code connects to an Appium somewhere else, or a real phone
+        {missing.length > 0 && (
+          // For a project whose own code uses an Appium somewhere else, or a real phone
           <button className={buttonClass} disabled={starting} onClick={() => start(true)}>
             {t('mobileRun.runAnyway')}
           </button>

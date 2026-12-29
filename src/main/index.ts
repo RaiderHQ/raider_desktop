@@ -53,10 +53,7 @@ import { mapFailedStepHandler } from './handlers/tests/mapFailedStep'
 import { runTestHandler } from './handlers/testing/runProjectTests'
 import getTests from './handlers/getTests'
 import { registerRunIpc } from './handlers/run/runIpc'
-import { registerMobileSetupIpc } from './handlers/mobile/setupIpc'
-import { cancelPrepare } from './handlers/mobile/ensureReady'
-import { stopAppiumOnQuit } from './handlers/mobile/appiumServer'
-import { killSetupOnQuit } from './handlers/mobile/setupAppium'
+import { registerMobile } from './handlers/mobile/registerMobile'
 import { registerSchedulesIpc } from './handlers/schedules/schedulesIpc'
 import { openTraceFromDialog, registerTraceIpc } from './handlers/trace/traceIpc'
 import { makeBaselineConfirm } from './handlers/results/baselineConfirm'
@@ -112,13 +109,6 @@ import {
 } from './handlers/project/recentProjects'
 import updateRecordingSettings from './handlers/config/updateRecordingSettings'
 import { closeApp } from './handlers/closeApp'
-import {
-  getDeviceSettingsHandler,
-  saveDeviceSettingsHandler
-} from './handlers/mobile/deviceSettingsIpc'
-import { checkMobileReadyHandler } from './handlers/mobile/checkMobileReady'
-import { chooseAppFileHandler } from './handlers/mobile/chooseAppFile'
-import { listMobileDevicesHandler } from './handlers/mobile/devices'
 import { listSavedLoginsHandler, forgetSavedLoginHandler } from './handlers/logins/savedLoginsIpc'
 import scaffoldGenerate from './handlers/project/scaffoldGenerate'
 import updateTimeout from './handlers/config/updateTimeout'
@@ -259,12 +249,7 @@ app.whenReady().then(() => {
   // A quit can still be cancelled at before-quit (unsaved changes), so the watcher stops here
   app.on('will-quit', () => {
     stopScheduleWatcher()
-    cancelPrepare()
-    killSetupOnQuit()
-    stopAppiumOnQuit()
   })
-  // Getting a phone ready is for the project that asked
-  onActiveProjectChange(() => cancelPrepare())
   // Only the open project's schedules are watched: its scheduled runs and failed-run banners
   onActiveProjectChange((projectPath) =>
     projectPath ? startScheduleWatcher(projectPath) : stopScheduleWatcher()
@@ -359,19 +344,6 @@ app.whenReady().then(() => {
     updateBrowserType(event, projectPath, browser)
   )
   ipcMain.handle('run-command', runCommand)
-  ipcMain.handle('get-device-settings', (_event, projectPath: unknown) =>
-    getDeviceSettingsHandler(projectPath)
-  )
-  ipcMain.handle('save-device-settings', (_event, projectPath: unknown, change: unknown) =>
-    saveDeviceSettingsHandler(projectPath, change)
-  )
-  ipcMain.handle('check-mobile-ready', (_event, projectPath: unknown) =>
-    checkMobileReadyHandler(projectPath)
-  )
-  ipcMain.handle('choose-app-file', (_event, projectPath: unknown, os: unknown) =>
-    chooseAppFileHandler(projectPath, os)
-  )
-  ipcMain.handle('list-mobile-devices', (_event, os: unknown) => listMobileDevicesHandler(os))
   ipcMain.handle('is-ruby-installed', isRubyInstalled)
   ipcMain.handle('is-rbenv-ruby-installed', isRbenvRubyInstalled)
   ipcMain.handle('is-rvm-ruby-installed', isRvmRubyInstalled)
@@ -392,7 +364,7 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('map-failed-step', (_e, p, id, f) => mapFailedStepHandler(p, id, f))
   registerRunIpc(ipcMain)
-  registerMobileSetupIpc(ipcMain)
+  registerMobile(ipcMain)
   registerSchedulesIpc(ipcMain)
   registerTraceIpc(ipcMain)
   ipcMain.handle('accept-baseline', (event, actualPath: unknown, baselinePath: unknown) =>

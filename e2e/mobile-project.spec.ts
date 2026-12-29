@@ -21,8 +21,7 @@ const appMissing = {
       id: 'app' as const,
       ok: false as const,
       detail: 'RaiderTestApp.app',
-      problem: 'missing' as const,
-      canSkip: false
+      problem: 'missing' as const
     }
   ]
 }
@@ -112,14 +111,14 @@ test.describe('Mobile (Appium) project', () => {
       startResult: {
         error: 'mobileNotReady',
         checks: [
-          { id: 'appium', ok: false, detail: '', problem: 'portTaken', canSkip: true }
+          { id: 'appium', ok: false, detail: '', problem: 'portTaken' }
         ]
       }
     })
     await goToOverviewFiles(page)
     await page.getByTitle('Run tests').click()
     await expect(page.getByTestId('mobile-not-ready')).toContainText(
-      'Another program is using port 4723'
+      'Another program is in the place where the tests look for Appium'
     )
     await page.getByRole('button', { name: 'Run anyway' }).click()
     await expect

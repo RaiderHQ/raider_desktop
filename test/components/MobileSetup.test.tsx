@@ -30,8 +30,8 @@ const OK: MobileCheck[] = [
   { id: 'app', ok: true, detail: 'a.app' }
 ]
 const NO_APPIUM: MobileCheck[] = [
-  { id: 'appium', ok: false, detail: '', problem: 'notInstalled', canSkip: true },
-  { id: 'driver', ok: false, detail: '', problem: 'notInstalled', canSkip: true },
+  { id: 'appium', ok: false, detail: '', problem: 'notInstalled' },
+  { id: 'driver', ok: false, detail: '', problem: 'notInstalled' },
   OK[1]
 ]
 const INFO = {
@@ -97,7 +97,14 @@ describe('the checklist', () => {
     expect(screen.getByText('2 things to do before the first run')).toBeInTheDocument()
     expect(screen.getByTestId('mobile-check-appium')).toHaveTextContent('Raider can set it up')
     answer(OK)
+    // The checks start programs: not again for each change of window
+    const now = vi.spyOn(performance, 'now')
     await act(async () => void window.dispatchEvent(new Event('focus')))
+    expect(api.checkMobileReady).toHaveBeenCalledTimes(1)
+    now.mockReturnValue(performance.now() + 10_000)
+    await act(async () => void window.dispatchEvent(new Event('focus')))
+    expect(api.checkMobileReady).toHaveBeenCalledTimes(2)
+    now.mockRestore()
     expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
   })
 
@@ -109,7 +116,13 @@ describe('the checklist', () => {
       useMobileStore.setState({ readiness: { projectPath: PROJECT, checks: OK } })
     })
     expect(screen.getByTestId('mobile-setup')).toBeInTheDocument()
-    const origin = { route: '/overview', label: '' }
+    // A test's own page has a panel of its own for it
+    const elsewhere = { route: '/overview/tests/login', label: '' }
+    await act(async () => {
+      useRunStore.setState({ notReady: { checks: OK, scope: { kind: 'all' }, origin: elsewhere } })
+    })
+    expect(screen.getByTestId('mobile-setup')).toBeInTheDocument()
+    const origin = { route: '/overview/tests', label: '' }
     await act(async () => {
       useRunStore.setState({ notReady: { checks: OK, scope: { kind: 'all' }, origin } })
     })
@@ -160,10 +173,7 @@ describe('Set up Appium', () => {
   })
 
   it('links to Node.js instead when that is missing', async () => {
-    answer([
-      { id: 'appium', ok: false, detail: '', problem: 'noNode', canSkip: true },
-      NO_APPIUM[1]
-    ])
+    answer([{ id: 'appium', ok: false, detail: '', problem: 'noNode' }, NO_APPIUM[1]])
     await show()
     expect(screen.queryByRole('button', { name: 'Set up Appium' })).not.toBeInTheDocument()
     await press('Get Node.js')

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { FaChevronDown, FaChevronRight } from 'react-icons/fa'
 import Tooltip from '@components/Tooltip'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
-import { useRunStore } from '@foundation/Stores/runStore'
+import { panelRoute, useRunStore } from '@foundation/Stores/runStore'
 import CheckList from './CheckList'
 import SetUpAppium from './SetUpAppium'
 
@@ -15,7 +15,7 @@ const MobileSetup: React.FC<{ projectPath: string }> = ({ projectPath }) => {
   const { t } = useTranslation()
   const readiness = useMobileStore((s) => s.readiness)
   // A run that didn't start shows the same list in its own panel
-  const shownByRun = useRunStore((s) => s.notReady?.origin.route.startsWith('/overview') ?? false)
+  const shownByRun = useRunStore((s) => panelRoute(s.notReady?.origin) === '/overview')
   const [toggled, setToggled] = useState<boolean | null>(null)
   const [checking, setChecking] = useState(false)
 
@@ -39,7 +39,9 @@ const MobileSetup: React.FC<{ projectPath: string }> = ({ projectPath }) => {
   // Something was missing: the user may come back from installing it
   useEffect(() => {
     if (missing === 0) return undefined
-    const onFocus = (): void => void check()
+    const onFocus = (): void => {
+      if (useMobileStore.getState().isStale()) void check()
+    }
     window.addEventListener('focus', onFocus)
     return (): void => window.removeEventListener('focus', onFocus)
   }, [missing > 0, projectPath])

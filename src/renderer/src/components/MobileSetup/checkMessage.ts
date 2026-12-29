@@ -16,6 +16,7 @@ const MESSAGES: Record<ProblemKey, string> = {
   'xcode.notFinished': 'mobileSetup.problem.xcodeNotFinished',
   'androidTools.missing': 'mobileSetup.problem.androidToolsMissing',
   'java.missing': 'mobileSetup.problem.javaMissing',
+  'device.noPlatform': 'mobileSetup.problem.noPlatform',
   'device.notChosen': 'mobileSetup.problem.deviceNotChosen',
   'device.notFound': 'mobileSetup.problem.deviceNotFound',
   'device.noneFound': 'mobileSetup.problem.noDevices',

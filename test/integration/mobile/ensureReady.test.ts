@@ -14,9 +14,7 @@ import {
 
 const phone = { os: 'ios' as const, id: 'U1', name: 'iPhone 17', version: '26.0' }
 const install = { main: '/a/index.js', home: '/a' }
-const missing: MobileCheck[] = [
-  { id: 'java', ok: false, detail: '', problem: 'missing', canSkip: true }
-]
+const missing: MobileCheck[] = [{ id: 'java', ok: false, detail: '', problem: 'missing' }]
 
 let events: MobileEvent[]
 let found: MobileFindings

@@ -35,7 +35,7 @@ const noApp = (detail: string): MobileReadiness => ({
   ready: false,
   checks: [
     { id: 'appium', ok: true, detail: '' },
-    { id: 'app', ok: false, detail, problem: detail ? 'missing' : 'notChosen', canSkip: false }
+    { id: 'app', ok: false, detail, problem: detail ? 'missing' : 'notChosen' }
   ]
 })
 

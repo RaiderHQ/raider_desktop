@@ -27,8 +27,14 @@ const GRACE_MS = 15_000
 const messageOf = (error: unknown): unknown => (error instanceof Error ? error.message : error)
 
 /** Whether a simulator runs or is starting, whoever started it */
-async function isBooting(udid: string, { run }: DeviceTools, signal: AbortSignal): Promise<boolean> {
-  const list = await run(systemProgram('xcrun'), ['simctl', 'list', 'devices', '--json'], { signal })
+async function isBooting(
+  udid: string,
+  { run }: DeviceTools,
+  signal: AbortSignal
+): Promise<boolean> {
+  const list = await run(systemProgram('xcrun'), ['simctl', 'list', 'devices', '--json'], {
+    signal
+  })
   const { devices } = JSON.parse(list) as {
     devices: Record<string, Array<{ udid?: string; state?: string }>>
   }
@@ -141,8 +147,7 @@ async function startEmulator(
     if (serial) {
       const booted = await adb('-s', serial, 'shell', 'getprop', 'sys.boot_completed')
       if (booted.trim() === '1') return 'ready'
-    }
-    else if (Date.now() >= giveUpAt) return 'deviceFailed'
+    } else if (Date.now() >= giveUpAt) return 'deviceFailed'
     await sleep(pollMs, undefined, { signal })
   }
   return 'deviceTimeout'

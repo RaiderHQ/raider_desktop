@@ -8,6 +8,8 @@ interface MobileStore {
   readiness: { projectPath: string; checks: MobileCheck[] } | null
   /** Asks again. An answer that a later question or a project switch overtook is dropped. */
   refresh: (projectPath: string) => Promise<void>
+  /** Whether the last answer is worth asking for again just because the window is back */
+  isStale: () => boolean
   /** What main is doing before a run or a recording */
   preparing: { step: PrepareStep; device: string } | null
   /** Set while Appium is being set up; the setup goes on when the user changes pages */
@@ -19,7 +21,12 @@ interface MobileStore {
   ingest: (event: MobileEvent) => void
 }
 
+// The checks start a dozen programs, and people switch windows often
+const FRESH_MS = 5000
+
 let newest = 0
+let answeredAt = -Infinity
+let asking = 0
 
 export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
   const finishSetup = (error: AppiumSetupError | null): void => {
@@ -36,11 +43,15 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
     refresh: async (projectPath): Promise<void> => {
       const token = ++newest
       let checks: MobileCheck[] | null = null
+      asking++
       try {
         const result = await window.api.checkMobileReady(projectPath)
         if ('checks' in result) checks = result.checks
       } catch (error) {
         console.error('Checking the mobile project failed:', error)
+      } finally {
+        asking--
+        answeredAt = performance.now()
       }
       if (token !== newest || useProjectStore.getState().projectPath !== projectPath) return
       set({ readiness: checks && { projectPath, checks } })
@@ -48,6 +59,7 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
       const { notReady } = useRunStore.getState()
       if (checks && notReady) useRunStore.setState({ notReady: { ...notReady, checks } })
     },
+    isStale: (): boolean => asking === 0 && performance.now() - answeredAt > FRESH_MS,
     preparing: null,
     setup: null,
     setupError: null,

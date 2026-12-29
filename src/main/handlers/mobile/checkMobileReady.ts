@@ -15,7 +15,7 @@ import { queueConfigWrite } from '../config/projectSettings'
 import { activeProject } from '../project/activeProject'
 import { ownsAppium } from './appiumServer'
 import { appiumStatus, type PortState } from './appiumStatus'
-import { activeDevice, readDeviceSettings } from './deviceFiles'
+import { activeDevice, capabilitiesPath, readDeviceSettings, readSettingsFile } from './deviceFiles'
 import { listDevices, matchDevice } from './devices'
 import { appiumFolder } from './folders'
 import {
@@ -56,7 +56,7 @@ export interface MobileFindings {
   tools: DeviceTools
 }
 
-type Problem<Id extends MobileCheckId> = { problem: MobileProblems[Id]; canSkip: boolean } | null
+type Problem<Id extends MobileCheckId> = MobileProblems[Id] | null
 
 interface Check<Id extends MobileCheckId> {
   id: Id
@@ -65,45 +65,41 @@ interface Check<Id extends MobileCheckId> {
   problem: (found: MobileFindings) => Problem<Id> | Promise<Problem<Id>>
 }
 
-// Whether Run anyway is offered: a project's own code can use an Appium on another computer,
-// which has its own tools and phones, and a real phone is in no list. So everything about this
-// computer can be skipped. A device without a name or an app file that is gone can't: those are
-// the project's own settings, and no Appium anywhere can test with them.
-const skippable = <P>(problem: P | null): { problem: P; canSkip: boolean } | null =>
-  problem && { problem, canSkip: true }
+// None of these has to stop a run: a project's own code can use an Appium on another computer,
+// which has its own tools, phones and app files, and a real phone is in no list. So Run anyway
+// is always offered.
 
 const appium: Check<'appium'> = {
   id: 'appium',
   problem: ({ appiumAnswers, portTaken, node, install }) => {
     if (appiumAnswers) return null
-    if (portTaken) return skippable('portTaken')
-    if (!node) return skippable('noNode')
-    return install ? null : skippable('notInstalled')
+    if (portTaken) return 'portTaken'
+    if (!node) return 'noNode'
+    return install ? null : 'notInstalled'
   }
 }
 
 const driver: Check<'driver'> = {
   id: 'driver',
-  problem: ({ appiumAnswers, hasDriver }) =>
-    appiumAnswers || hasDriver ? null : skippable('notInstalled')
+  problem: ({ appiumAnswers, hasDriver }) => (appiumAnswers || hasDriver ? null : 'notInstalled')
 }
 
 const xcode: Check<'xcode'> = {
   id: 'xcode',
   only: 'ios',
-  problem: async ({ tools }) => skippable(await xcodeProblem(tools))
+  problem: ({ tools }) => xcodeProblem(tools)
 }
 
 const androidTools: Check<'androidTools'> = {
   id: 'androidTools',
   only: 'android',
-  problem: async ({ tools }) => ((await findAndroidSdk(tools))?.adb ? null : skippable('missing'))
+  problem: async ({ tools }) => ((await findAndroidSdk(tools))?.adb ? null : 'missing')
 }
 
 const java: Check<'java'> = {
   id: 'java',
   only: 'android',
-  problem: async ({ tools }) => ((await findJavaHome(tools)) ? null : skippable('missing'))
+  problem: async ({ tools }) => ((await findJavaHome(tools)) ? null : 'missing')
 }
 
 const device: Check<'device'> = {
@@ -111,9 +107,9 @@ const device: Check<'device'> = {
   detail: ({ fields: { deviceName, platformVersion } }) =>
     deviceName && platformVersion ? `${deviceName} (${platformVersion})` : deviceName,
   problem: (found) => {
-    if (found.fields.deviceName === '') return { problem: 'notChosen', canSkip: false }
+    if (found.fields.deviceName === '') return 'notChosen'
     if (found.device) return null
-    return skippable(found.devices.length === 0 ? 'noneFound' : 'notFound')
+    return found.devices.length === 0 ? 'noneFound' : 'notFound'
   }
 }
 
@@ -122,11 +118,11 @@ const appFile: Check<'app'> = {
   detail: ({ fields }) => fields.app,
   problem: async ({ project, fields, tools }) => {
     // Tests can start an app that is on the phone already, by its id
-    if (fields.app === '') return skippable('notChosen')
+    if (fields.app === '') return 'notChosen'
     // An iOS .app is a folder, so any kind of entry counts. Ruby expands ~/ too.
     const path = fields.app.replace(/^~(?=\/)/, tools.home)
     const found = await stat(resolve(project, path)).catch(() => null)
-    return found ? null : { problem: 'missing', canSkip: false }
+    return found ? null : 'missing'
   }
 }
 
@@ -140,13 +136,13 @@ async function runCheck<Id extends MobileCheckId>(
   const wrong = await problem(found)
   const base = { id, detail: detail?.(found) ?? '' }
   // The id and its problem come from one Check, which TypeScript can't follow through a union
-  return (wrong ? { ...base, ok: false, ...wrong } : { ...base, ok: true }) as MobileCheck
+  return (wrong ? { ...base, ok: false, problem: wrong } : { ...base, ok: true }) as MobileCheck
 }
 
 /**
  * Whether the project's tests can run now, check by check, with what was found. Starts nothing.
- * A run on BrowserStack uses nothing on this computer, and a project whose settings can't be
- * read is left to its own run to explain: both are ready, with no checks and no findings.
+ * A run on BrowserStack uses nothing on this computer, and neither does a project without a
+ * settings file, as far as can be told: both are ready, with no checks and no findings.
  */
 export async function inspectMobile(
   project: string,
@@ -160,9 +156,16 @@ export async function inspectMobile(
   const nothing = { ready: true, checks: [], found: null }
   if ((overrides?.env ?? process.env).TEST_ENV === 'browserstack') return nothing
   // After a save that is still being written, which can name another device or app
-  const settings = await queueConfigWrite(project, () => readDeviceSettings(project))
+  const [settings, hasFile] = await queueConfigWrite(project, async () => [
+    await readDeviceSettings(project),
+    (await readSettingsFile(capabilitiesPath(project))) !== null
+  ])
+  if (!hasFile) return nothing
   const active = settings && activeDevice(settings)
-  if (!active) return nothing
+  if (!active) {
+    const check: MobileCheck = { id: 'device', ok: false, detail: '', problem: 'noPlatform' }
+    return { ready: false, checks: [check], found: null }
+  }
   const { os, fields } = active
   const tools = await deviceTools(overrides)
   const [port, node, appiumFound, devices] = await Promise.all([

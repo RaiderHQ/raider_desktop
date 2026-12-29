@@ -57,12 +57,10 @@ const options = (): ReadyOptions => ({
   ownServer: () => own
 })
 
-/** The problems found, as `id: problem`, with ` !` when the run can't go on without it */
+/** The problems found, as `id: problem` */
 const problems = async (): Promise<string[]> => {
   const { ready, checks } = await checkMobileReady(project, options())
-  const found = checks.flatMap((c) =>
-    c.ok ? [] : [`${c.id}: ${c.problem}${c.canSkip ? '' : ' !'}`]
-  )
+  const found = checks.flatMap((c) => (c.ok ? [] : [`${c.id}: ${c.problem}`]))
   expect(ready).toBe(found.length === 0)
   return found
 }
@@ -147,18 +145,17 @@ describe('checkMobileReady', () => {
       id: 'device',
       ok: false,
       detail: 'My iPhone (26.1)',
-      problem: 'notFound',
-      canSkip: true
+      problem: 'notFound'
     })
     simulators = []
     expect(await problems()).toEqual(['device: noneFound'])
     await writeCaps(ios('Shop.app', ''))
-    expect(await problems()).toEqual(['device: notChosen !'])
+    expect(await problems()).toEqual(['device: notChosen'])
   })
 
   it('looks for the app file, in the project or anywhere else', async () => {
     await writeCaps(ios('gone.app'))
-    expect(await problems()).toEqual(['app: missing !'])
+    expect(await problems()).toEqual(['app: missing'])
     await writeCaps(ios(''))
     expect(await problems()).toEqual(['app: notChosen'])
     await writeCaps(ios(join(project, 'Shop.app')))
@@ -173,9 +170,25 @@ describe('checkMobileReady', () => {
         `android:\n  platformName: 'Android'\n  appium:options:\n${fields('Pixel 9', '15', 'gone.apk', '    ')}`
     )
     await writeFile(join(project, 'config', 'config.yml'), 'platform: android\n')
-    expect(await problems()).toContain('app: missing !')
+    expect(await problems()).toContain('app: missing')
     await writeFile(join(project, 'config', 'config.yml'), 'platform: ios\n')
     expect(await problems()).toEqual([])
+  })
+
+  it('asks for the platform when the settings name none', async () => {
+    const both =
+      `ios:\n  appium:options:\n${fields('iPhone 17', '26.0', 'Shop.app', '    ')}` +
+      `android:\n  appium:options:\n${fields('Pixel 9', '15', 'shop.apk', '    ')}`
+    for (const [caps, config] of [
+      [both, ''],
+      [both, 'platform: windows\n'],
+      ["platformName: 'Windows'\nappium:options:\n  app: 'x'\n", ''],
+      ['nothing here', '']
+    ]) {
+      await writeCaps(caps)
+      await writeFile(join(project, 'config', 'config.yml'), config)
+      expect(await problems()).toEqual(['device: noPlatform'])
+    }
   })
 
   it('waits for a save that is still being written', async () => {

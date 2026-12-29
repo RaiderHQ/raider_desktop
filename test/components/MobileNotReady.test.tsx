@@ -28,15 +28,13 @@ const appium: MobileCheck = {
   id: 'appium',
   ok: false,
   detail: '',
-  problem: 'portTaken',
-  canSkip: true
+  problem: 'portTaken'
 }
 const app = (detail: string): MobileCheck => ({
   id: 'app',
   ok: false,
   detail,
-  problem: detail ? 'missing' : 'notChosen',
-  canSkip: false
+  problem: detail ? 'missing' : 'notChosen'
 })
 const appOk: MobileCheck = { id: 'app', ok: true, detail: 'a.app' }
 
@@ -76,7 +74,9 @@ describe('MobileNotReady', () => {
     const value = notReady(appium, appOk)
     renderAt('/overview/tests/x', <MobileNotReady notReady={value} />)
 
-    expect(screen.getByText(/Another program is using port 4723/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Another program is in the place where the tests look for Appium/)
+    ).toBeInTheDocument()
     expect(screen.queryByTestId('mobile-check-app')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open device settings' })).not.toBeInTheDocument()
 
@@ -86,11 +86,11 @@ describe('MobileNotReady', () => {
     expect(start).toHaveBeenLastCalledWith(scope, origin, { skipMobileCheck: true })
   })
 
-  it('says the app file is missing, with Try again and Open device settings', () => {
+  it('says the app file is missing, with every way forward', () => {
     renderAt('/overview', <MobileNotReady notReady={notReady(app('/apps/Shop.app'))} />)
 
     expect(screen.getByText(/Raider can't find the app file \/apps\/Shop.app/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run anyway' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(start).toHaveBeenLastCalledWith(scope, origin, { skipMobileCheck: false })
   })
@@ -102,14 +102,14 @@ describe('MobileNotReady', () => {
     expect(screen.queryByText(/can't find the app file/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open device settings' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run anyway' })).toBeInTheDocument()
   })
 
-  it('lists everything that is missing, and offers no Run anyway without the app', () => {
+  it('lists everything that is missing', () => {
     renderAt('/overview', <MobileNotReady notReady={notReady(appium, app('a.app'))} />)
     expect(screen.getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Open device settings' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run anyway' })).toBeInTheDocument()
   })
 
   it('says everything is ready once the last thing was fixed', () => {

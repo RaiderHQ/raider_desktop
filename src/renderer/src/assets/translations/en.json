@@ -1680,7 +1680,7 @@
     "checkAgain": "Check again",
     "check": {
       "appium": "Appium",
-      "driver": "Phone support for Appium",
+      "driver": "Control of this kind of phone",
       "xcode": "Xcode",
       "androidTools": "Android tools",
       "java": "Java",
@@ -1690,13 +1690,14 @@
     "problem": {
       "noNode": "Raider needs Node.js 20.19 or newer to set up Appium. Install it, then check again.",
       "appiumMissing": "This program controls the phone during a test. Raider can set it up for you.",
-      "portTaken": "Another program is using port 4723, which Appium needs. Close that program, then check again.",
+      "portTaken": "Another program is in the place where the tests look for Appium. Close that program, then check again.",
       "driverMissing": "Appium can't control this kind of phone yet. Raider can add what is missing.",
       "macOnly": "iPhone tests run only on a Mac.",
       "xcodeMissing": "Install Xcode from the App Store, open it once, then check again.",
       "xcodeNotFinished": "Open Xcode once to finish installing it, then check again.",
       "androidToolsMissing": "Install Android Studio and open it once to get the Android tools, then check again.",
       "javaMissing": "Install Android Studio, which includes Java, then check again.",
+      "noPlatform": "This project doesn't say which kind of phone to test on. Choose it in the device settings.",
       "deviceNotChosen": "Choose a device in the device settings.",
       "deviceNotFound": "{{name}} isn't among the simulators and emulators on this computer. Choose another one in the device settings.",
       "noDevices": "There are no simulators or emulators on this computer. Add one in Xcode for iPhone, or in Android Studio for Android.",
@@ -1716,7 +1717,7 @@
     "error": {
       "noNode": "Raider needs Node.js 20.19 or newer to set up Appium.",
       "unsupported": "Raider can't set up Appium on Windows. Install it yourself, then check again.",
-      "busy": "Wait until the tests have finished, then try again.",
+      "busy": "Raider is running tests or setting up Appium in another window. Wait until that is done, then try again.",
       "stalled": "The download stopped making progress. Check your connection, then try again.",
       "offline": "Raider couldn't reach the download server. Check your connection, then try again.",
       "diskFull": "There is not enough free disk space. Free up 1 GB, then try again.",

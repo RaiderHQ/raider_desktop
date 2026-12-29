@@ -16,14 +16,19 @@ export type PortState = 'appium' | 'other' | 'free'
 
 const MAX_ANSWER = 64 * 1024
 
-/** An Appium's /status: ready, with the version of its build. Selenium's lists its nodes instead. */
+/**
+ * An Appium's /status: the version of its build, and not `ready: false`, which one that is
+ * stopping says (Appium 1 says nothing about it). Selenium's lists its nodes instead.
+ */
 function isAppium(body: string): boolean {
   try {
     const { value } = JSON.parse(body) as {
       value?: { ready?: unknown; build?: { version?: unknown }; nodes?: unknown }
     }
     return (
-      value?.ready === true && typeof value.build?.version === 'string' && value.nodes === undefined
+      value?.ready !== false &&
+      typeof value?.build?.version === 'string' &&
+      value.nodes === undefined
     )
   } catch {
     return false

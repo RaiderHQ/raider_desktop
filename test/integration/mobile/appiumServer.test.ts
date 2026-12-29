@@ -79,6 +79,8 @@ describe('appiumStatus', () => {
 
   it('knows Appium from another program', async () => {
     expect(await state(JSON.stringify(STATUS))).toBe('appium')
+    expect(await state('{"value":{"build":{"version":"1.22.3"}}}')).toBe('appium')
+    expect(await state('{"value":{"ready":false,"build":{"version":"3.9.1"}}}')).toBe('other')
     expect(await state(JSON.stringify(STATUS), 500)).toBe('other')
     expect(await state('<html>')).toBe('other')
     expect(await state('null')).toBe('other')
@@ -176,7 +178,10 @@ describe('startAppium', () => {
 
   it('ends only what it started, not another program that got the same number', async () => {
     // The child becomes another program while Appium stops
-    const main = FAKE_APPIUM.replace("spawn('sleep', ['300']", "spawn('/bin/sh', ['-c', process.env.CHILD]").replace(
+    const main = FAKE_APPIUM.replace(
+      "spawn('sleep', ['300']",
+      "spawn('/bin/sh', ['-c', process.env.CHILD]"
+    ).replace(
       'process.exit(0)',
       "{ process.kill(child.pid, 'SIGUSR1'); setTimeout(() => process.exit(0), 500) }"
     )

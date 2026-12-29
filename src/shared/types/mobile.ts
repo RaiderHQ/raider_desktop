@@ -46,8 +46,11 @@ export interface MobileProblems {
   xcode: 'macOnly' | 'missing' | 'notFinished'
   androidTools: 'missing'
   java: 'missing'
-  /** noneFound: there is no device at all on this computer */
-  device: 'notChosen' | 'notFound' | 'noneFound'
+  /**
+   * noPlatform: the settings don't say whether to test on iOS or Android;
+   * noneFound: there is no device at all on this computer
+   */
+  device: 'noPlatform' | 'notChosen' | 'notFound' | 'noneFound'
   app: 'notChosen' | 'missing'
 }
 
@@ -63,8 +66,6 @@ export type MobileCheck = {
     | {
         ok: false
         problem: MobileProblems[Id]
-        /** Whether the tests may be run in spite of it */
-        canSkip: boolean
       }
   )
 }[MobileCheckId]
