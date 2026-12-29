@@ -308,6 +308,26 @@ describe('CodeTestPane', () => {
     expect(screen.queryByRole('button', { name: 'run.rerunFailed' })).not.toBeInTheDocument()
   })
 
+  it('says above the test that a run from this page could not start', async () => {
+    renderPane()
+    const example = await screen.findByRole('button', { name: 'logs in' })
+    act(() =>
+      useRunStore.setState({
+        notReady: {
+          checks: [],
+          scope: { kind: 'all' },
+          origin: { route: '/overview/tests/x', label: 'Login' }
+        }
+      })
+    )
+    const notReady = screen.getByTestId('mobile-not-ready')
+    expect(
+      notReady.compareDocumentPosition(example) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    act(() => useRunStore.setState({ notReady: null }))
+    expect(screen.queryByTestId('mobile-not-ready')).toBeNull()
+  })
+
   it('Edit code opens the file editor with the exact state', async () => {
     renderPane()
     fireEvent.click(await screen.findByRole('button', { name: 'testPage.editCode' }))

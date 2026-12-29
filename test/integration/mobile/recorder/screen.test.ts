@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { elementAt } from '../../../../src/shared/types/mobileScreen'
 import {
+  controlOf,
   readTree,
   tapsAnother,
   type TreeNode
@@ -135,6 +136,22 @@ describe('what takes the tap in the middle of an element', () => {
     expect(ios('accessible="false"', inMiddle('Button', 'Button'))).toBe(true)
     expect(ios('accessible="false"', inMiddle('StaticText', 'Link'))).toBe(true)
     expect(ios('accessible="false"', inMiddle('Other', ''))).toBe(true)
+  })
+})
+
+describe('the button that words are in', () => {
+  const control = (bounds: string): string | undefined => {
+    const tree = readTree(
+      `<hierarchy width="100" height="100"><a.Card class="a.Card" resource-id="card" clickable="true" bounds="${bounds}"><a.Text class="a.Text" text="Hi" bounds="[10,10][20,20]"/></a.Card></hierarchy>`,
+      'android'
+    )
+    const words = tree.nodes.find(({ attributes }) => attributes.text === 'Hi')!
+    return controlOf(tree, words)?.attributes['resource-id']
+  }
+
+  it('is what takes the tap around them, but not what covers most of the screen', () => {
+    expect(control('[0,0][100,40]')).toBe('card')
+    expect(control('[0,0][100,90]')).toBeUndefined()
   })
 })
 

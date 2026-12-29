@@ -243,6 +243,8 @@ describe('the messages of ruby_raider 4.3.0', () => {
   it('is not fooled by a text that says "not found"', () => {
     const message = seen('have text "a"', ' ", last seen: not found after 1s"')
     expect(reason(NOT_MET, message, assertText).key).toBe(`${R}expected`)
+    const stale = seen('have text "a, but the element is stale"', ' "b"')
+    expect(reason(NOT_MET, stale, assertText).key).toBe(`${R}expected`)
   })
 
   it('knows a stale element, and an address after the time it waited', () => {
