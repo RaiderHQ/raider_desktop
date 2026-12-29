@@ -430,7 +430,20 @@ Appium capabilities are stored separately in `config/capabilities.yml`. The desk
 
 `ensureReady(project)` (`src/main/handlers/mobile/ensureReady.ts`) does those checks and then starts what isn't running: Appium on `127.0.0.1:4723`, where generated projects connect, and the simulator or emulator the project names. The names in the project are only compared with this computer's own device list; what is started is always an id from that list. An Appium that already answers is used as it is and never stopped. The app's own one is stopped on quit, and by its guard script (`appiumServer.ts`) when the app dies. Simulators and emulators stay on.
 
-Set up Appium (`setupAppium.ts`) installs fixed versions of Appium and the drivers the project needs into `<userData>/appium` with npm and `--ignore-scripts`. To move to other versions, change them there together and measure `SIZE_MB` again.
+Set up Appium (`setupAppium.ts`) installs fixed versions of Appium and the drivers the project needs into `<userData>/appium` with `npm ci`, `--ignore-scripts` and the lockfiles in `src/main/handlers/mobile/locks`, and checks them before they replace an older setup. To move to other versions, change them there together, make the lockfiles again and measure `SIZE_MB` again.
+
+Recording on a phone (`src/main/handlers/mobile/recorder/`) holds one Appium session after `ensureReady`. Its settings are the few that `capabilities.ts` lists, read from the project's `config/capabilities.yml`; others are left out. The renderer gets a picture and rectangles, and sends points and typed text; main finds the element in the tree, proves on the phone that its locator finds that one element (`locate.ts`), does the action and says the step. Recorded specs use what a 4.3 project has:
+
+| Step | Ruby |
+| ---- | ---- |
+| Element with an accessibility id | `driver.find_element(accessibility_id: '...')` |
+| Android resource id | `id:` with a package, `uiautomator: 'new UiSelector().resourceId("...")'` without (React Native): the driver's `id` puts the app's package in front |
+| Element by its words | `predicate: 'label == "..."'` or `uiautomator: 'new UiSelector().text("...")'` |
+| Scroll to an element | `driver.execute_script('mobile: scrollToElement', ...)` on iOS, `'mobile: scroll'` on Android. `scroll_to` in GestureHelper 4.3.0 doesn't scroll on iOS, and can leave the app on Android |
+| Swipe | `swipe('up', element)` from GestureHelper; always with an element on Android |
+| Value of a field | `have_value` on iOS, `have_text(..., exact: true)` on Android, which has no `value` |
+
+A generated `spec_helper` starts the driver, and so the app, for each test.
 
 ---
 
@@ -501,7 +514,7 @@ The gem auto-detects the project's automation type and framework by reading the 
 - `rspec` gem → rspec
 - `appium_lib`, `eyes_selenium` and `axe-core-*` gems are also mapped (`project_detector.rb`)
 
-If nothing matches, it warns and defaults to selenium + rspec. The desktop reads the Gemfile directly (`src/main/handlers/project/projectLayout.ts`): `appium_lib` → mobile (`automation: 'appium'`, `unsupportedReason: 'mobile'`: opens and runs, not recordable), `minitest` without `rspec` or `capybara` → not recordable, and the ruby_raider version from `Gemfile.lock` (`    ruby_raider (x.y.z)`) or the Gemfile pin → below 4 is not recordable or runnable (`unsupportedReason: 'gemTooOld'`).
+If nothing matches, it warns and defaults to selenium + rspec. The desktop reads the Gemfile directly (`src/main/handlers/project/projectLayout.ts`): `appium_lib` → mobile (`automation: 'appium'`), `minitest` without `rspec` or `capybara` → not recordable, and the ruby_raider version from `Gemfile.lock` (`    ruby_raider (x.y.z)`) or the Gemfile pin → below 4 is not recordable or runnable (`unsupportedReason: 'gemTooOld'`).
 
 ---
 

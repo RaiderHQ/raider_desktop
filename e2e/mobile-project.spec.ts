@@ -140,7 +140,7 @@ test.describe('Mobile (Appium) project', () => {
     await expect(page.getByTestId('device-ios-app')).toBeHidden()
     await tab(page, 'Tests').click()
     await page.locator('li[role="button"]').filter({ hasText: 'Login' }).click()
-    await expect(page.getByRole('button', { name: 'Record', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Record', exact: true })).toBeEnabled()
     await page.getByRole('button', { name: 'Run', exact: true }).click()
     await expect(page.getByTestId('mobile-not-ready')).toContainText(
       "Raider can't find the app file RaiderTestApp.app"
