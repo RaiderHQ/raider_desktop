@@ -290,12 +290,11 @@ export async function startRun(
         void deps
           .endMobile()
           .catch((error: unknown) => safeWarn('Stopping Appium failed:', message(error)))
-      const skip = valid.skipMobileCheck === true
       const result = await deps
-        .prepareMobile(projectPath, { skip })
-        .catch((error: unknown): PrepareResult => {
+        .prepareMobile(projectPath, { skip: valid.skipMobileCheck === true })
+        .catch((error: unknown): never => {
           safeError('Checking the mobile project failed:', error)
-          if (skip) return { ready: true }
+          // With Run anyway too: what is left then is not knowing which phone the tests would use
           throw new Error(NOT_CHECKED)
         })
       if (!result.ready) {

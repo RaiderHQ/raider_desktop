@@ -29,6 +29,8 @@ export interface MobileNotReady {
 /** The project's file has to be changed first, so this can't be a message that goes away */
 export type UnsureDevice =
   | { reason: 'anyPhone' }
+  /** Which devices are connected couldn't be found out */
+  | { reason: 'unknownPhones' }
   /** The ids of the connected devices the tests could run on */
   | { reason: 'otherPhone'; devices: string[] }
 
@@ -170,7 +172,7 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
       }
       if (result.error === 'mobileNotStarted' && 'reason' in result) {
         const { reason, devices = [] } = result
-        if (reason === 'otherPhone' || reason === 'anyPhone') {
+        if (reason === 'otherPhone' || reason === 'anyPhone' || reason === 'unknownPhones') {
           if (useProjectStore.getState().projectPath === projectPath) {
             const unsure = reason === 'otherPhone' ? { reason, devices } : { reason }
             set({ notReady: { checks: [], unsure, scope, origin } })

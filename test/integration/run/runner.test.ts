@@ -1003,13 +1003,16 @@ describe('runner', () => {
       await vi.waitFor(() => expect(mobile.endRunAppium).toHaveBeenCalledTimes(1))
     })
 
-    it('lets nothing stop it when asked to run anyway', async () => {
+    it('does not run when the check itself fails, not even with Run anyway', async () => {
+      // Then it isn't known which phone the tests would use
       appState.layout = MOBILE
       deps.prepareMobile = vi.fn(async () => {
         throw new Error('EACCES')
       })
-      await finishedEvent(await run({ ...ALL, skipMobileCheck: true }))
+      const answer = await startRun({ ...ALL, skipMobileCheck: true }, deps)
+      expect(answer).toEqual({ error: "Couldn't check this project." })
       expect(deps.prepareMobile).toHaveBeenCalledWith(project, { skip: true })
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
     })
 
     it('says why the phone could not be started, or that it was cancelled', async () => {

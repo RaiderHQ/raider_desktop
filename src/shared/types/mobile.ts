@@ -99,6 +99,8 @@ export type PrepareError =
   | 'deviceTimeout'
   /** Only before a run: another Android device is connected, and Appium could take that one */
   | 'otherPhone'
+  /** Only before a run: the same, but it couldn't be found out what is connected */
+  | 'unknownPhones'
   /** Only before a run: the project asks for any iPhone that is connected */
   | 'anyPhone'
 

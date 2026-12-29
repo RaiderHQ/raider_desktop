@@ -2,13 +2,15 @@
 
 import { app } from 'electron'
 import type { MobileCheck, MobileEvent, PrepareError, PrepareStep } from '@shared/types/mobile'
+import { safeError } from '../../utils/safeLog'
 import { appState } from '../appState'
 import { startAppium, waitForOldServer } from './appiumServer'
 import { inspectMobile } from './checkMobileReady'
-import { namedDevice, otherAndroidsConnected } from './exactDevice'
+import { namedDevice, otherAndroidsConnected, runSystems } from './exactDevice'
 import { serverFolder } from './folders'
 import { isSettingUp } from './setupAppium'
 import { startDevice } from './startDevice'
+import { deviceTools, type DeviceTools } from './tools'
 
 export type PrepareResult =
   /** `udid` is what Appium calls the chosen simulator or emulator */
@@ -19,7 +21,10 @@ export type PrepareResult =
   | { ready: false; error: PrepareError; devices?: string[] }
 
 export interface PrepareOptions {
-  /** Run anyway: starts what can be started, and lets nothing but a cancel stop the run */
+  /**
+   * Run anyway: starts what can be started, whatever is missing. A cancel still stops the run,
+   * and so does a phone nobody chose that the tests could be on.
+   */
   skip?: boolean
   /**
    * For a run, whose tests start their own session from the project's file: makes sure that it
@@ -33,8 +38,10 @@ export interface PrepareDeps {
   startAppium: typeof startAppium
   waitForOldServer: typeof waitForOldServer
   startDevice: typeof startDevice
+  runSystems: typeof runSystems
   namedDevice: typeof namedDevice
   otherAndroidsConnected: typeof otherAndroidsConnected
+  deviceTools: () => Promise<DeviceTools>
   isSettingUp: () => boolean
   serverFolder: () => string
   send: (event: MobileEvent) => void
@@ -50,8 +57,10 @@ const defaultDeps: PrepareDeps = {
   startAppium,
   waitForOldServer,
   startDevice,
+  runSystems,
   namedDevice,
   otherAndroidsConnected,
+  deviceTools,
   isSettingUp,
   serverFolder: () => serverFolder(app.getPath('userData')),
   send: sendMobileEvent
@@ -65,6 +74,38 @@ function orAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
     signal.addEventListener('abort', abort, { once: true })
     work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
   })
+}
+
+/**
+ * Stops a run whose tests Appium could start on another Android device than `chosen`. Not even
+ * Run anyway goes on: the tests would open and change an app on somebody's phone. A phone that is
+ * plugged in after this isn't seen, up to the moment the tests start.
+ */
+async function stopForOthers(
+  tools: DeviceTools,
+  chosen: string | undefined,
+  signal: AbortSignal,
+  deps: PrepareDeps
+): Promise<PrepareResult | null> {
+  const devices = await deps.otherAndroidsConnected(tools, chosen, signal)
+  if (!devices) return { ready: false, error: 'unknownPhones' }
+  return devices.length > 0 ? { ready: false, error: 'otherPhone', devices } : null
+}
+
+/** Run anyway when it isn't known which device was chosen, or not even which system */
+async function runUnprepared(
+  project: string,
+  signal: AbortSignal,
+  deps: PrepareDeps
+): Promise<PrepareResult> {
+  for (const os of await deps.runSystems(project)) {
+    const named = await deps.namedDevice(project, os)
+    if (named === 'anyPhone') return { ready: false, error: 'anyPhone' }
+    if (os === 'ios' || named === 'exact') continue
+    const stopped = await stopForOthers(await deps.deviceTools(), undefined, signal, deps)
+    if (stopped) return stopped
+  }
+  return { ready: true }
 }
 
 async function prepare(
@@ -83,7 +124,8 @@ async function prepare(
   await deps.waitForOldServer(deps.serverFolder(), signal)
   const { ready, checks, found } = await orAborted(deps.inspect(project), signal)
   if (!ready && !skip) return { ready: false, checks }
-  if (!found) return { ready: true }
+  // Ready without findings: nothing on this computer is used, or the project has no settings file
+  if (!found) return ready || !forRun ? { ready: true } : runUnprepared(project, signal, deps)
 
   const { os, appiumAnswers, portTaken, node, install, hasDriver, device, tools } = found
   const named = forRun ? await deps.namedDevice(project, os) : 'exact'
@@ -105,9 +147,8 @@ async function prepare(
   // Without an id an iPhone's tests only ever get a simulator
   const open = os === 'android' && (named === 'none' || named === 'blank')
   const onlyDevice = open && named === 'none' && startsAppium ? udid : undefined
-  // Not even with Run anyway: the tests would open and change an app on somebody's phone
-  const devices = open && !onlyDevice ? await deps.otherAndroidsConnected(tools, udid, signal) : []
-  if (devices.length > 0) return { ready: false, error: 'otherPhone', devices }
+  const stopped = open && !onlyDevice && (await stopForOthers(tools, udid, signal, deps))
+  if (stopped) return stopped
   if (startsAppium) {
     // The setup may have begun during the checks
     if (deps.isSettingUp()) return settingUp
@@ -115,6 +156,9 @@ async function prepare(
     const folder = deps.serverFolder()
     const started = await deps.startAppium({ tools, node, install, folder, signal, onlyDevice })
     if (!started && !skip) return { ready: false, error: 'appiumFailed' }
+    // The tests can still find an Appium there, and that one wasn't told which device
+    const unpinned = !started && onlyDevice && (await stopForOthers(tools, udid, signal, deps))
+    if (unpinned) return unpinned
   }
   return { ready: true, udid }
 }
@@ -125,7 +169,8 @@ const active = new Set<AbortController>()
 /**
  * Checks what the project's tests need, then starts Appium and the chosen device when they
  * aren't running. One at a time, so two callers never start two servers: the second finds the
- * first one's. Progress goes out as 'mobile-event'; throws only when the checks themselves fail.
+ * first one's. Progress goes out as 'mobile-event'; throws only when the checks themselves fail,
+ * which Run anyway goes on after.
  */
 export function ensureReady(
   project: string,
@@ -138,7 +183,11 @@ export function ensureReady(
   const work = queue.then(async (): Promise<PrepareResult> => {
     try {
       controller.signal.throwIfAborted()
-      const result = await prepare(project, options, controller.signal, deps)
+      const result = await prepare(project, options, controller.signal, deps).catch((error) => {
+        if (controller.signal.aborted || !options.skip || !options.forRun) throw error
+        safeError('Getting the phone ready failed:', error)
+        return runUnprepared(project, controller.signal, deps)
+      })
       controller.signal.throwIfAborted()
       return result
     } catch (error) {

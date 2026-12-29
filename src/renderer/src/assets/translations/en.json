@@ -816,6 +816,7 @@
       "notFound": "Couldn't find {{element}}",
       "checkFailed": "This check didn't pass.",
       "notDone": "The phone couldn't do this step.",
+      "keyboardOpen": "Raider couldn't close the phone's keyboard, and the swipe would type on it.",
       "delete": "Delete step",
       "secretRename": "Change variable",
       "secretNameLabel": "Variable name",
@@ -1702,6 +1703,7 @@
       "keyboard": "To type, click a field on the picture and type here.",
       "noText": "There is nothing with words there. Click on a text or a field.",
       "notScrollable": "Nothing scrolls there. Start on a part that does.",
+      "keyboardOpen": "Raider couldn't close the phone's keyboard, and this swipe would type on it. Press Back, or swipe a part in the upper half of the screen.",
       "failed": "The phone couldn't do that. Try again.",
       "unreadable": "Raider can't read this screen, so nothing on it can be tapped. Press Refresh to try again.",
       "ended": "The recording ended."
@@ -1744,7 +1746,12 @@
       "why": "The tests could run on a phone or emulator that you didn't choose, because this project's settings don't say exactly which one to use. Unplug it or close it, then try again.",
       "add_one": "To run the tests on it instead, open the config folder on the Files tab, then the file capabilities.yml. Add this line right below the line that starts with deviceName:",
       "add_other": "To run the tests on one of them instead, open the config folder on the Files tab, then the file capabilities.yml. Add one of these lines right below the line that starts with deviceName:",
-      "where": "Put the same number of spaces in front of it as deviceName has. If the file has a part for ios and one for android, add it in the android part. If a line there already starts with udid, change that line instead. Save the file, then try again."
+      "where": "Use the first deviceName, under appium:options, not the one under browserstack. If the file has a part for ios and one for android, use the one in the android part. Put the same number of spaces in front of the new line as deviceName has. If a line there already starts with udid, change that line instead. Save the file, then try again."
+    },
+    "unknownPhones": {
+      "why": "Raider couldn't check which phones are connected, so the tests could run on one that you didn't choose.",
+      "tools": "Unplug any phone that the tests shouldn't use. Then open Android Studio and check in its settings, under Android SDK, SDK Tools, that Android SDK Platform-Tools is installed. Then try again.",
+      "add": "If you know the id of the phone or emulator to use, you can add it instead. Open the config folder on the Files tab, then the file capabilities.yml. Right below the line that starts with deviceName, add a line with udid, a colon, a space and the id in quotes."
     },
     "anyPhone": {
       "why": "The tests could run on any iPhone that is connected, because this project's settings don't name one.",

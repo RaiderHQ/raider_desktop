@@ -40,6 +40,8 @@ beforeEach(() => {
     startAppium: vi.fn(async () => true),
     waitForOldServer: vi.fn(async () => {}),
     startDevice: vi.fn(async () => 'ready' as const),
+    runSystems: vi.fn(async () => ['ios' as const, 'android' as const]),
+    deviceTools: vi.fn(async () => found.tools),
     namedDevice: vi.fn(async () => 'none' as const),
     otherAndroidsConnected: vi.fn(async () => []),
     isSettingUp: () => false,
@@ -170,6 +172,69 @@ describe('ensureReady', () => {
       found.device = null
       expect(await ensureReady('/p', anyway, deps)).toEqual(other)
       expect(deps.startAppium).not.toHaveBeenCalled()
+    })
+
+    it('stops when it cannot be found out what is connected, not even with Run anyway', async () => {
+      const unknown = { ready: false, error: 'unknownPhones' }
+      deps.otherAndroidsConnected = vi.fn(async () => null)
+      expect(await ensureReady('/p', run, deps)).toMatchObject({ ready: true })
+      found.appiumAnswers = true
+      expect(await ensureReady('/p', run, deps)).toEqual(unknown)
+      expect(await ensureReady('/p', anyway, deps)).toEqual(unknown)
+    })
+
+    it('looks again when Appium did not start: the tests can find another one', async () => {
+      deps.startAppium = vi.fn(async () => false)
+      expect(await ensureReady('/p', anyway, deps)).toMatchObject({ ready: true })
+      deps.otherAndroidsConnected = vi.fn(async () => ['R58M'])
+      expect(await ensureReady('/p', anyway, deps)).toMatchObject({ error: 'otherPhone' })
+    })
+
+    describe('with Run anyway, when it is not known what to run on', () => {
+      const other = { ready: false, error: 'otherPhone', devices: ['R58M'] }
+      const cases: Array<[string, () => void]> = [
+        [
+          'no system is chosen',
+          (): void => {
+            deps.inspect = vi.fn(async () => ({ ready: false, checks: missing, found: null }))
+          }
+        ],
+        [
+          'the checks fail',
+          (): void => {
+            deps.inspect = vi.fn().mockRejectedValue(new Error('EACCES'))
+          }
+        ],
+        [
+          'starting the device fails',
+          (): void => {
+            deps.startDevice = vi.fn().mockRejectedValue(new Error('EACCES'))
+          }
+        ]
+      ]
+      it.each(cases)('stops for a connected device (%s)', async (_when, breaks) => {
+        breaks()
+        expect(await ensureReady('/p', anyway, deps)).toEqual({ ready: true })
+        deps.otherAndroidsConnected = vi.fn(async () => ['R58M'])
+        expect(await ensureReady('/p', anyway, deps)).toEqual(other)
+        deps.otherAndroidsConnected = vi.fn(async () => null)
+        expect(await ensureReady('/p', anyway, deps)).toMatchObject({ error: 'unknownPhones' })
+        // The project names one itself, or its tests aren't for Android
+        deps.runSystems = vi.fn(async () => ['ios' as const])
+        expect(await ensureReady('/p', anyway, deps)).toEqual({ ready: true })
+        deps.namedDevice = vi.fn(async () => 'anyPhone' as const)
+        expect(await ensureReady('/p', anyway, deps)).toMatchObject({ error: 'anyPhone' })
+        deps.runSystems = vi.fn(async () => ['android' as const])
+        deps.namedDevice = vi.fn(async () => 'exact' as const)
+        expect(await ensureReady('/p', anyway, deps)).toEqual({ ready: true })
+      })
+
+      it('is no reason to go on without Run anyway, or when the settings cannot be read', async () => {
+        deps.inspect = vi.fn().mockRejectedValue(new Error('EACCES'))
+        await expect(ensureReady('/p', run, deps)).rejects.toThrow('EACCES')
+        deps.runSystems = vi.fn().mockRejectedValue(new Error('Too large'))
+        await expect(ensureReady('/p', anyway, deps)).rejects.toThrow('Too large')
+      })
     })
 
     it('goes on with an Appium the user started when nothing else is connected', async () => {

@@ -25,6 +25,16 @@ const WhichDevice: React.FC<{ unsure: UnsureDevice }> = ({ unsure }) => {
       </div>
     )
   }
+  if (unsure.reason === 'unknownPhones') {
+    return (
+      <div className="text-sm text-neutral-dk space-y-1">
+        <p>{t('mobileRun.unknownPhones.why')}</p>
+        <p>{t('mobileRun.unknownPhones.tools')}</p>
+        <p>{t('mobileRun.unknownPhones.add')}</p>
+        <p>{t('mobileRun.otherPhone.where')}</p>
+      </div>
+    )
+  }
   const { devices } = unsure
   return (
     <div className="text-sm text-neutral-dk space-y-1">
@@ -90,7 +100,7 @@ const MobileNotReady: React.FC<{ notReady: NotReady }> = ({ notReady }) => {
             {t('mobileRun.openDeviceSettings')}
           </button>
         )}
-        {missing.length > 0 && (
+        {!unsure && missing.length > 0 && (
           // For a project whose own code uses an Appium somewhere else, or a real phone
           <button className={buttonClass} disabled={starting} onClick={() => start(true)}>
             {t('mobileRun.runAnyway')}

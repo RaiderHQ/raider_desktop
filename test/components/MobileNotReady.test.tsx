@@ -136,6 +136,19 @@ describe('MobileNotReady', () => {
       expect(screen.getByText('udid: "emulator-5556"')).toBeInTheDocument()
     })
 
+    it('says what to do when Raider cannot tell which phones are connected', () => {
+      show({ reason: 'unknownPhones' })
+      expect(screen.getByText(/couldn't check which phones are connected/)).toBeInTheDocument()
+      expect(screen.getByText(/Platform-Tools is installed/)).toBeInTheDocument()
+      expect(screen.getByText(/add a line with udid/)).toBeInTheDocument()
+    })
+
+    it('never offers Run anyway, whatever else is missing', () => {
+      const unsure = { reason: 'anyPhone' } as const
+      renderAt('/overview', <MobileNotReady notReady={{ ...notReady(appium), unsure }} />)
+      expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+    })
+
     it('says which line lets the tests run on any iPhone', () => {
       show({ reason: 'anyPhone' })
       expect(screen.getByText(/Delete the line that says udid: auto/)).toBeInTheDocument()

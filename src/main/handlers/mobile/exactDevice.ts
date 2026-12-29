@@ -5,7 +5,7 @@
 import yaml from 'js-yaml'
 import type { MobileDevice, MobileOs } from '@shared/types/mobile'
 import { detectMobilePlatform } from './capabilitiesFile'
-import { capabilitiesPath, readSettingsFile } from './deviceFiles'
+import { activeDevice, capabilitiesPath, readDeviceSettings, readSettingsFile } from './deviceFiles'
 import { findAndroidSdk, type DeviceTools } from './tools'
 
 export type NamedDevice =
@@ -17,7 +17,9 @@ export type NamedDevice =
   | 'blank'
   | 'none'
 
-const EMULATOR_ID = /^emulator-\d+$/
+// Ids that an emulator gets when it starts, so any emulator can have them
+const EMULATOR_ID = /^(emulator-\d+|(localhost|127\.0\.0\.1):\d+)$/
+const ANY_IPHONE = /udid['"]?\s*:\s*['"]?auto\b/i
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -34,9 +36,12 @@ function namesIn(capsText: string, os: MobileOs): Names {
   const nothing = { avd: '', udid: '', hasUdid: false }
   let root: unknown
   try {
-    root = yaml.load(capsText)
+    // `json`: of two lines with the same key the last one counts, as in Ruby
+    root = yaml.load(capsText, { json: true })
   } catch {
-    return nothing
+    // Ruby may still understand it, so whatever can't be ruled out counts as there
+    const auto = os === 'ios' && ANY_IPHONE.test(capsText)
+    return { avd: '', udid: auto ? 'auto' : '', hasUdid: true }
   }
   const block =
     isRecord(root) && detectMobilePlatform(capsText) === 'cross_platform' ? root[os] : root
@@ -71,12 +76,14 @@ export function namesOtherDevice(
 ): boolean {
   if (!chosen || readNamedDevice(capsText, os) !== 'exact') return false
   const { avd, udid } = namesIn(capsText, os)
-  // An emulator gets such an id when it starts, so it can be the chosen one's
+  // It can be the chosen one's
   if (!avd && EMULATOR_ID.test(udid)) return false
+  // The driver leaves an @ out of an emulator's name, and Apple's ids are the same in any case
+  const named = avd ? avd.replace('@', '') : os === 'ios' ? udid.toLowerCase() : udid
+  const same = (id: string): boolean => (os === 'ios' ? id.toLowerCase() : id) === named
   // The app saves a name and a version, so it can't tell two devices apart that share them
   return !devices.some(
-    ({ id, name, version }) =>
-      id === (avd || udid) && name === chosen.name && version === chosen.version
+    ({ id, name, version }) => same(id) && name === chosen.name && version === chosen.version
   )
 }
 
@@ -84,26 +91,38 @@ export async function namedDevice(project: string, os: MobileOs): Promise<NamedD
   return readNamedDevice((await readSettingsFile(capabilitiesPath(project))) ?? '', os)
 }
 
-/**
- * The ids of the Android devices that Appium could take instead of `chosen`. Without a chosen
- * one, those of the real phones that are connected.
- */
-export function otherAndroids(devices: string, chosen: string | undefined): string[] {
-  // Each device is a line with its id, a tab and its state; other lines are adb's own words
-  const connected = [...devices.matchAll(/^(\S+)\t(?!offline)\S/gm)].map(([, serial]) => serial)
-  return connected.filter((serial) =>
-    chosen === undefined ? !EMULATOR_ID.test(serial) : serial !== chosen
-  )
+/** The systems the tests could run on: both when the project's settings don't say which */
+export async function runSystems(project: string): Promise<MobileOs[]> {
+  const settings = await readDeviceSettings(project)
+  const os = settings && activeDevice(settings)?.os
+  if (os) return [os]
+  const caps = (await readSettingsFile(capabilitiesPath(project))) ?? ''
+  const platform = detectMobilePlatform(caps)
+  return platform === 'ios' || platform === 'android' ? [platform] : ['ios', 'android']
 }
 
-/** Only lists what is connected; nothing is asked of the devices themselves */
+/**
+ * The ids of the connected Android devices other than `chosen`, from what `adb devices` says.
+ * Null when that isn't a list: no answer doesn't mean that nothing is connected.
+ */
+export function otherAndroids(devices: string, chosen: string | undefined): string[] | null {
+  if (!/^List of devices/m.test(devices)) return null
+  // Each device is a line with its id, a tab and its state. An id can have spaces. An emulator
+  // that was closed stays in the list as offline for a while; a phone can come back
+  const connected = [...devices.matchAll(/^([^\t\r\n]+)\t(\S+)/gm)]
+    .filter(([, id, state]) => !(state === 'offline' && EMULATOR_ID.test(id)))
+    .map(([, id]) => id)
+  return connected.filter((id) => id !== chosen)
+}
+
+/** Only lists what is connected; nothing is asked of the devices themselves. Null: not known. */
 export async function otherAndroidsConnected(
   tools: DeviceTools,
   chosen: string | undefined,
   signal: AbortSignal
-): Promise<string[]> {
+): Promise<string[] | null> {
   const sdk = await findAndroidSdk(tools)
-  if (!sdk?.adb) return []
+  if (!sdk?.adb) return null
   const list = await tools.run(sdk.adb, ['devices'], { signal, timeoutMs: 15_000 }).catch(() => '')
   signal.throwIfAborted()
   return otherAndroids(list, chosen)

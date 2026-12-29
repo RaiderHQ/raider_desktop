@@ -177,7 +177,8 @@ describe('runStore.start, mobile', () => {
 
   it.each([
     ['otherPhone', { devices: ['R58M'] }],
-    ['anyPhone', {}]
+    ['anyPhone', {}],
+    ['unknownPhones', {}]
   ])('keeps what to change in the file (%s), and shows no toast', async (reason, more) => {
     api.startRun.mockResolvedValue({ error: 'mobileNotStarted', reason, ...more })
     expect(await useRunStore.getState().start(scope, origin)).toBe('error')

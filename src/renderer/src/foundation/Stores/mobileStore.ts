@@ -78,7 +78,8 @@ export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
       set({ readiness: checks && { projectPath, checks, ...(otherDevice && { otherDevice }) } })
       // The panel of a run that didn't start shows the same list
       const { notReady } = useRunStore.getState()
-      if (checks && notReady) useRunStore.setState({ notReady: { ...notReady, checks } })
+      if (checks && notReady && !notReady.unsure)
+        useRunStore.setState({ notReady: { ...notReady, checks } })
       const problem = get().recordingProblem
       if (checks && problem && 'checks' in problem) {
         set({ recordingProblem: { ...problem, checks } })

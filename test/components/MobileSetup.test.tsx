@@ -142,6 +142,19 @@ describe('the checklist', () => {
     })
     expect(screen.queryByTestId('mobile-setup')).not.toBeInTheDocument()
   })
+
+  it('leaves a run that was stopped for its device as it is', async () => {
+    const run = { scope: { kind: 'all' }, origin: { route: '/overview', label: '' } } as const
+    const stopped = { ...run, checks: [], unsure: { reason: 'anyPhone' } } as const
+    useRunStore.setState({ notReady: { ...stopped, checks: [] } })
+    answer(NO_APPIUM)
+    await act(() => useMobileStore.getState().refresh(PROJECT))
+    expect(useRunStore.getState().notReady).toEqual(stopped)
+    // One that lacks something hears about it
+    useRunStore.setState({ notReady: { ...run, checks: [] } })
+    await act(() => useMobileStore.getState().refresh(PROJECT))
+    expect(useRunStore.getState().notReady).toEqual({ ...run, checks: NO_APPIUM })
+  })
 })
 
 describe('Set up Appium', () => {
