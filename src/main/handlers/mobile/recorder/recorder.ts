@@ -486,7 +486,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     const found = secret ? foundText('') : await phone.text(element)
     const text = recording.known.toCheck(found, secret)
     // Known by its content only: typing into it later is typing a password too
-    if (field && text === null) recording.known.addField(signs)
+    if (field && secret) recording.known.addField(signs)
     const state = control && (await locate(tree, control, phone, { itself: true }))
     // Stopped, or no longer picking: a menu would come from nowhere
     if (current !== recording || recording.pick !== pick) return {}

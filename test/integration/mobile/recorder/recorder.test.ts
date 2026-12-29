@@ -1464,6 +1464,10 @@ describe('checks', () => {
         )
         await act({ kind: 'refresh' })
         expect((await tapAt(200, email)).field).toMatchObject({ secret: false })
+        // Its value can't be checked, but what is typed there next is an address again
+        await check(os, email)
+        expect(labels()).not.toContain(VALUE)
+        expect((await tapAt(200, email)).field).toMatchObject({ secret: false })
       }
     )
 
