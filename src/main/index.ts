@@ -161,6 +161,7 @@ let quitting = false
 // Only a build made with `electron-vite build --mode e2e` allows that; any other build
 // keeps isolation on whatever NODE_ENV says at runtime.
 const E2E_BUILD = import.meta.env.MODE === 'e2e'
+const IS_E2E = E2E_BUILD && process.env.NODE_ENV === 'test'
 
 const devServerUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -176,7 +177,7 @@ function createWindow(): void {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false,
-      contextIsolation: !(E2E_BUILD && process.env.NODE_ENV === 'test'),
+      contextIsolation: !IS_E2E,
       webviewTag: true
     }
   })
@@ -214,7 +215,9 @@ function createWindow(): void {
   }
 
   appState.mainWindow!.on('ready-to-show', () => {
-    appState.mainWindow!.show()
+    // Every test opens a window, which would take the focus from whoever works on this computer
+    if (IS_E2E) appState.mainWindow!.showInactive()
+    else appState.mainWindow!.show()
   })
 
   installWindowGuards(appState.mainWindow!.webContents, {
