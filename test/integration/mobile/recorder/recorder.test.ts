@@ -1413,6 +1413,40 @@ describe('checks', () => {
         fake.show(next)
         await act({ kind: 'refresh' })
         expect((await tapAt(200, y)).field).toMatchObject({ secret: true })
+
+        // Recording on from the password step, which only has what is saved
+        const saved = steps().find((step) => step.kind === 'type' && step.secret)!
+        await stopPhoneRecording()
+        await startPhoneRecording(project)
+        fake.show(xml)
+        await replayStepsOnPhone([{ ...saved, secretName: 'RAIDER_SECRET_1' } as Step])
+        for (const [screen, secret] of [
+          [next.replaceAll('Enter password', 'Nickname'), false],
+          [next, true]
+        ] as const) {
+          fake.show(screen)
+          await act({ kind: 'refresh' })
+          expect((await tapAt(200, y)).field).toMatchObject({ secret })
+        }
+      }
+    )
+
+    it.each(['ios', 'android'] as const)(
+      'is known on %s by the password in it when all else changed',
+      async (os) => {
+        const shown = (os === 'ios' ? shownIos : shownAndroid)(
+          fixture(os === 'ios' ? 'ios-login' : 'and-login')
+        ).replace(/password-input|Password input|Enter password/g, 'Hide it')
+        await open(os)
+        await startPhoneRecording(project)
+        fake.show(shown)
+        await act({ kind: 'refresh' })
+        const y = os === 'ios' ? 360 : 980
+        expect((await tapAt(200, y)).field).toMatchObject({ secret: false })
+        await replayStepsOnPhone(typed({ strategy: 'xpath', value: '//gone', os }))
+        fake.show(shown)
+        await act({ kind: 'refresh' })
+        expect((await tapAt(200, y)).field).toMatchObject({ secret: true })
       }
     )
 

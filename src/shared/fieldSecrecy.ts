@@ -138,10 +138,11 @@ export class KnownSecrets {
    */
   toCheck(found: FoundText, isSecret: boolean): ShownText | null {
     const text = readFound(found).trim()
-    return isSecret || this.hasSecret(text) ? null : mayBeShown(text)
+    return isSecret || this.isIn(text) ? null : mayBeShown(text)
   }
 
-  private hasSecret(text: string): boolean {
+  /** Whether it holds a password that was typed */
+  isIn(text: string): boolean {
     return [...this.secrets].some(
       (secret) =>
         !this.plain.has(secret) &&

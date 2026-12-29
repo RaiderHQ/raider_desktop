@@ -61,7 +61,8 @@ function iosShape(tag: string, a: Record<string, string>): Shape {
     resourceId: '',
     // A password's dots are no words
     text: secret ? '' : field ? value : label || value,
-    label: label || (field ? '' : value),
+    // As on Android, so that a step says which field it means when a form uses one for all
+    label: label || (field ? (a.placeholderValue ?? '') : value),
     field,
     secret,
     scrollable: IOS_SCROLLABLE.includes(type),

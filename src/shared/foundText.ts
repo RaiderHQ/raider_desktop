@@ -38,7 +38,9 @@ export class FoundText {
 
   /** Called by readFound only */
   static read(found: FoundText): string {
-    return texts.get(found) ?? ''
+    const text = texts.get(found)
+    if (text === undefined) throw new TypeError('This text was not wrapped here')
+    return text
   }
 }
 

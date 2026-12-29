@@ -477,7 +477,9 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const { field } = node
   // One that shows its password now is no password field to the phone
   const signs = field ? signsOnScreen(tree, node, target) : []
-  const secret = node.secret || recording.known.isField(signs)
+  // Its placeholder can change along with that, but not what is in it
+  const secret =
+    node.secret || recording.known.isField(signs) || (!!field && recording.known.isIn(node.text))
   if (pick === 'assert') {
     const found = secret ? foundText('') : await phone.text(element)
     const text = recording.known.toCheck(found, secret)
