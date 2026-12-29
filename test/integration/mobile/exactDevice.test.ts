@@ -65,6 +65,7 @@ describe('what the settings file names', () => {
 
   it('takes the last of two lines with the same key, as Ruby does', () => {
     expect(readNamedDevice(file('  udid: R58M', '  udid:'), 'android')).toBe('blank')
+    expect(readNamedDevice(file('  udid:', '  udid: R58M'), 'android')).toBe('exact')
     expect(readNamedDevice(file('  udid: U1', '  udid: auto'), 'ios')).toBe('anyPhone')
   })
 
