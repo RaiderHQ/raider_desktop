@@ -1,0 +1,153 @@
+// One Appium session, with the same commands that a recorded test's Ruby sends.
+
+import { setTimeout as sleep } from 'timers/promises'
+import type { MobileOs } from '@shared/types/mobile'
+import type { MobileDirection, Rect } from '../../../../shared/types/mobileScreen'
+import type { ElementTarget } from '../../../../shared/types/step'
+import { mobileQuery, scrollQuery, type MobileQuery } from '../../../../shared/mobileLocators'
+import type { LivePhone } from './locate'
+import { readTree, type ScreenTree } from './tree'
+import { call, WebDriverError, type CallOptions } from './webdriver'
+
+// Building what controls an iPhone can take minutes the first time
+const SESSION_MS = 10 * 60_000
+const SETTLE_MS = 5000
+const SETTLE_PAUSE_MS = 150
+const ELEMENT_KEY = 'element-6066-11e4-a52e-4f735466cecf'
+// GestureHelper's
+const SWIPE_PERCENT = 0.75
+
+const elementId = (value: unknown): string => {
+  const id = (value as Record<string, unknown> | null)?.[ELEMENT_KEY]
+  if (typeof id !== 'string') throw new WebDriverError('unknown error', 'Not an element')
+  return id
+}
+
+const queryOf = (target: ElementTarget): MobileQuery => {
+  const query = mobileQuery(target)
+  if (!query) throw new WebDriverError('invalid selector', 'Not an element of a phone')
+  return query
+}
+
+export class Phone implements LivePhone {
+  private constructor(
+    readonly os: MobileOs,
+    private readonly id: string
+  ) {}
+
+  static async open(os: MobileOs, capabilities: Record<string, unknown>): Promise<Phone> {
+    const body = { capabilities: { alwaysMatch: capabilities, firstMatch: [{}] } }
+    const value = await call('POST', '/session', body, { timeoutMs: SESSION_MS })
+    const { sessionId } = (value ?? {}) as { sessionId?: unknown }
+    if (typeof sessionId !== 'string') throw new WebDriverError('unknown error', 'No session')
+    return new Phone(os, sessionId)
+  }
+
+  private send(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: object,
+    options?: CallOptions
+  ): Promise<unknown> {
+    return call(method, `/session/${encodeURIComponent(this.id)}${path}`, body, options)
+  }
+
+  private element(id: string, path: string): string {
+    return `/element/${encodeURIComponent(id)}${path}`
+  }
+
+  private run(script: string, argument: object): Promise<unknown> {
+    return this.send('POST', '/execute/sync', { script, args: [argument] })
+  }
+
+  async close(timeoutMs = 30_000): Promise<void> {
+    await this.send('DELETE', '', undefined, { timeoutMs })
+  }
+
+  /** The tree once it stays the same, or after a few seconds for a screen that never does */
+  async settledTree(): Promise<ScreenTree> {
+    const source = async (): Promise<string> => String(await this.send('GET', '/source'))
+    const deadline = Date.now() + SETTLE_MS
+    await sleep(SETTLE_PAUSE_MS)
+    let last = await source()
+    while (Date.now() < deadline) {
+      await sleep(SETTLE_PAUSE_MS)
+      const next = await source()
+      if (next === last) break
+      last = next
+    }
+    return readTree(last, this.os)
+  }
+
+  async picture(): Promise<string> {
+    const png = String(await this.send('GET', '/screenshot')).replace(/\s/g, '')
+    if (!/^[A-Za-z0-9+/]+=*$/.test(png)) throw new WebDriverError('unknown error', 'No picture')
+    return `data:image/png;base64,${png}`
+  }
+
+  async findAll({ using, value }: MobileQuery): Promise<string[]> {
+    const found = await this.send('POST', '/elements', { using, value })
+    return Array.isArray(found) ? found.map(elementId) : []
+  }
+
+  async find(target: ElementTarget): Promise<string> {
+    const { using, value } = queryOf(target)
+    return elementId(await this.send('POST', '/element', { using, value }))
+  }
+
+  async rect(id: string): Promise<Rect> {
+    return (await this.send('GET', this.element(id, '/rect'))) as Rect
+  }
+
+  async text(id: string): Promise<string> {
+    const text = await this.send('GET', this.element(id, '/text'))
+    return typeof text === 'string' ? text : ''
+  }
+
+  async isVisible(id: string): Promise<boolean> {
+    return (await this.send('GET', this.element(id, '/displayed'))) === true
+  }
+
+  async isEnabled(id: string): Promise<boolean> {
+    return (await this.send('GET', this.element(id, '/enabled'))) === true
+  }
+
+  async tap(id: string): Promise<void> {
+    await this.send('POST', this.element(id, '/click'), {})
+  }
+
+  async clear(id: string): Promise<void> {
+    await this.send('POST', this.element(id, '/clear'), {})
+  }
+
+  /** Always sent as sensitive: nothing anyone types belongs in Appium's log */
+  async type(id: string, text: string): Promise<void> {
+    await this.send('POST', this.element(id, '/value'), { text }, { sensitive: true })
+  }
+
+  async swipe(direction: MobileDirection, element: string | null): Promise<void> {
+    if (this.os === 'ios') {
+      await this.run('mobile: swipe', { direction, ...(element && { element }) })
+    } else {
+      await this.run('mobile: swipeGesture', {
+        elementId: element,
+        direction,
+        percent: SWIPE_PERCENT
+      })
+    }
+  }
+
+  async scrollTo(target: ElementTarget): Promise<void> {
+    if (this.os === 'ios') {
+      await this.run('mobile: scrollToElement', { elementId: await this.find(target) })
+      return
+    }
+    const query = scrollQuery(target)
+    if (!query) throw new WebDriverError('invalid selector', 'Cannot scroll to this')
+    await this.run('mobile: scroll', { strategy: query.using, selector: query.value })
+  }
+
+  async back(): Promise<void> {
+    await this.send('POST', '/back', {})
+  }
+}

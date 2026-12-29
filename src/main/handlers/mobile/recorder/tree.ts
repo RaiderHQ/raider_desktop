@@ -1,0 +1,135 @@
+// The element tree of the phone's screen, in one shape for iOS and Android.
+
+import type { MobileOs } from '@shared/types/mobile'
+import type { Rect, ScreenElement } from '../../../../shared/types/mobileScreen'
+import { parseXml, XmlError, type XmlNode } from './xml'
+
+export interface TreeNode extends ScreenElement {
+  tag: string
+  parent: TreeNode | null
+  children: TreeNode[]
+  attributes: Record<string, string>
+  /** What an accessibility id finds it by */
+  accessibilityId: string
+  /** Android's own id; '' on iOS */
+  resourceId: string
+  /** The words it shows, or a field's content */
+  text: string
+  /** The words it is known by: a field's label rather than its content */
+  label: string
+  field: boolean
+  secret: boolean
+  scrollable: boolean
+  webView: boolean
+  /** A key of the keyboard on the screen, which iOS has in its tree */
+  key: boolean
+}
+
+export interface ScreenTree {
+  os: MobileOs
+  width: number
+  height: number
+  /** In the tree's order */
+  nodes: TreeNode[]
+}
+
+const IOS_FIELDS = ['TextField', 'SecureTextField', 'TextView', 'SearchField']
+const IOS_SCROLLABLE = ['ScrollView', 'Table', 'CollectionView']
+// They lie on top of the content's edge and nobody means them
+const IOS_SCROLL_BAR = /^(?:Vertical|Horizontal) scroll bar/
+
+const isTrue = (value: string | undefined): boolean => value === 'true'
+
+type Shape = Omit<TreeNode, 'parent' | 'children' | 'tag' | 'attributes' | 'hasText' | 'rect'>
+
+function iosShape(tag: string, a: Record<string, string>): Shape {
+  const type = tag.replace(/^XCUIElementType/, '')
+  const { name = '', label = '', value = '' } = a
+  const field = IOS_FIELDS.includes(type)
+  const secret = type === 'SecureTextField'
+  return {
+    accessibilityId: name,
+    resourceId: '',
+    // A password's dots are no words
+    text: secret ? '' : field ? value : label || value,
+    label: label || (field ? '' : value),
+    field,
+    secret,
+    scrollable: IOS_SCROLLABLE.includes(type),
+    webView: type === 'WebView',
+    key: type === 'Key' || (a.traits ?? '').includes('KeyboardKey'),
+    tappable: isTrue(a.accessible),
+    visible: isTrue(a.visible) && !IOS_SCROLL_BAR.test(label)
+  }
+}
+
+function androidShape(_tag: string, a: Record<string, string>): Shape {
+  const { text = '', class: type = '' } = a
+  const description = a['content-desc'] ?? ''
+  const field = type.endsWith('EditText') || type.endsWith('AutoCompleteTextView')
+  const secret = isTrue(a.password)
+  return {
+    accessibilityId: description,
+    resourceId: a['resource-id'] ?? '',
+    text: secret ? '' : text,
+    label: description || (field ? (a.hint ?? '') : text),
+    field,
+    secret,
+    scrollable: isTrue(a.scrollable),
+    webView: type === 'android.webkit.WebView',
+    key: false,
+    tappable: isTrue(a.clickable),
+    visible: a.displayed !== 'false'
+  }
+}
+
+const EMPTY: Rect = { x: 0, y: 0, width: 0, height: 0 }
+
+function iosRect(a: Record<string, string>): Rect {
+  const [x, y, width, height] = [a.x, a.y, a.width, a.height].map(Number)
+  return [x, y, width, height].every(Number.isFinite) ? { x, y, width, height } : EMPTY
+}
+
+function androidRect({ bounds = '' }: Record<string, string>): Rect {
+  const found = bounds.match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/)
+  if (!found) return EMPTY
+  const [left, top, right, bottom] = found.slice(1).map(Number)
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+/** Throws XmlError when the text isn't a screen's tree */
+export function readTree(xml: string, os: MobileOs): ScreenTree {
+  const root = parseXml(xml)
+  const shape = os === 'ios' ? iosShape : androidShape
+  const rectOf = os === 'ios' ? iosRect : androidRect
+  const nodes: TreeNode[] = []
+  const add = (source: XmlNode, parent: TreeNode | null): void => {
+    const own = shape(source.tag, source.attributes)
+    const rect = rectOf(source.attributes)
+    const node: TreeNode = {
+      ...own,
+      tag: source.tag,
+      parent,
+      children: [],
+      attributes: source.attributes,
+      rect,
+      visible: own.visible && rect.width > 0 && rect.height > 0,
+      hasText: own.text !== '' || own.field
+    }
+    parent?.children.push(node)
+    nodes.push(node)
+    source.children.forEach((child) => add(child, node))
+  }
+  // Around the app itself there is one more element, which is no part of the screen
+  root.children.forEach((child) => add(child, null))
+  const size =
+    os === 'ios'
+      ? nodes[0]?.rect
+      : { width: Number(root.attributes.width), height: Number(root.attributes.height) }
+  if (!size || !(size.width > 0) || !(size.height > 0)) throw new XmlError('no screen')
+  return { os, width: size.width, height: size.height, nodes }
+}
+
+export function* ancestors(node: TreeNode): Generator<TreeNode> {
+  for (let at = node.parent; at; at = at.parent) yield at
+}

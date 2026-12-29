@@ -1,3 +1,6 @@
+import type { MobileScreen } from './mobileScreen'
+import type { Step } from './step'
+
 /** One of the two systems a mobile test runs on */
 export type MobileOs = 'ios' | 'android'
 
@@ -77,7 +80,13 @@ export interface MobileReadiness {
 }
 
 /** What the app is doing to get a phone ready for a run or a recording */
-export type PrepareStep = 'checking' | 'startingAppium' | 'startingDevice' | 'waitingForDevice'
+export type PrepareStep =
+  | 'checking'
+  | 'startingAppium'
+  | 'startingDevice'
+  | 'waitingForDevice'
+  /** For a recording: Appium opens the app on the phone */
+  | 'openingApp'
 
 /** Why nothing could be started, when every check was fine */
 export type PrepareError =
@@ -86,6 +95,18 @@ export type PrepareError =
   | 'appiumFailed'
   | 'deviceFailed'
   | 'deviceTimeout'
+
+/** Why a recording on a phone didn't start */
+export type StartRecordingError =
+  | PrepareError
+  /** A run is going on */
+  | 'running'
+  /** The test's steps were recorded on the other system, or on a website */
+  | 'otherPlatform'
+  /** BrowserStack, or settings that name no phone */
+  | 'noPhone'
+  /** Appium couldn't open the app on the phone */
+  | 'sessionFailed'
 
 /** What Set up Appium would download. Fixed in main; nothing here comes back from the renderer. */
 export interface AppiumSetupInfo {
@@ -116,3 +137,7 @@ export type MobileEvent =
   /** `packages`: how many have been downloaded so far */
   | { type: 'setup'; packages: number }
   | { type: 'setupFinished'; result: AppiumSetupResult }
+  /** The phone's screen while recording; null when the recording is over */
+  | { type: 'screen'; screen: MobileScreen | null }
+  /** Swipes that only looked for something are one step to it: `step` takes their place */
+  | { type: 'scrolledTo'; swipes: string[]; step: Step }

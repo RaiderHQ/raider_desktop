@@ -1,3 +1,6 @@
+import type { MobileOs } from './mobile'
+import type { MobileDirection } from './mobileScreen'
+
 export type Strategy = 'id' | 'css' | 'xpath'
 
 /** A semantic way to find an element, richer than the strategy/value pair. */
@@ -17,6 +20,12 @@ export type Locator =
   | { by: 'id'; value: string }
   | { by: 'css'; value: string; positional: boolean }
   | { by: 'xpath'; value: string }
+  // The next three are for a phone's screen, and need the target's `os`
+  | { by: 'accessibilityId'; value: string }
+  /** Android only */
+  | { by: 'resourceId'; value: string }
+  /** The exact words shown; `type` is the element's type, when the words alone aren't enough */
+  | { by: 'mobileText'; text: string; type?: string }
 
 export interface ElementTarget {
   strategy: Strategy
@@ -24,6 +33,8 @@ export interface ElementTarget {
   label?: string // human name, e.g. 'Login button' (from innerText/aria-label)
   ref?: { page: string; name: string }
   locator?: Locator // semantic locator the recorder captured; strategy/value stay as the fallback
+  /** Set for an element of a phone's screen: which system it was recorded on */
+  os?: MobileOs
   region?: boolean // a layout element with no words of its own: the step says "an empty area"
 }
 
@@ -56,6 +67,12 @@ export type Step =
   | { id: string; kind: 'assert'; check: AssertKind; element?: ElementTarget; expected?: string }
   | { id: string; kind: 'switchFrame'; element?: ElementTarget }
   | { id: string; kind: 'custom'; code: string }
+  // The last four are for a phone only
+  | { id: string; kind: 'openApp'; os: MobileOs }
+  /** `element` is what is swiped; without one the whole screen (iOS only) */
+  | { id: string; kind: 'swipe'; os: MobileOs; direction: MobileDirection; element?: ElementTarget }
+  | { id: string; kind: 'scrollTo'; element: ElementTarget }
+  | { id: string; kind: 'back' }
 
 const STRATEGIES = ['id', 'css', 'xpath']
 /**
@@ -118,7 +135,11 @@ export function isLocator(v: unknown): v is Locator {
       return isNonEmpty(v.attribute) && isNonEmpty(v.value)
     case 'id':
     case 'xpath':
+    case 'accessibilityId':
+    case 'resourceId':
       return isNonEmpty(v.value)
+    case 'mobileText':
+      return isNonEmpty(v.text) && (v.type === undefined || isNonEmpty(v.type))
     case 'css':
       return isNonEmpty(v.value) && typeof v.positional === 'boolean'
     default:
@@ -131,6 +152,11 @@ export function isWeakLocator(l: Locator | undefined): boolean {
   return l !== undefined && (l.by === 'xpath' || (l.by === 'css' && l.positional))
 }
 
+const MOBILE_LOCATORS: Array<Locator['by']> = ['accessibilityId', 'resourceId', 'mobileText']
+const DIRECTIONS = ['up', 'down', 'left', 'right']
+
+const isOs = (v: unknown): v is MobileOs => v === 'ios' || v === 'android'
+
 function isElementTarget(v: unknown): v is ElementTarget {
   if (!isObj(v)) return false
   if (!isStr(v.strategy) || !STRATEGIES.includes(v.strategy) || !isStr(v.value)) return false
@@ -138,10 +164,15 @@ function isElementTarget(v: unknown): v is ElementTarget {
   if (v.ref !== undefined && !(isObj(v.ref) && isStr(v.ref.page) && isStr(v.ref.name))) return false
   if (v.locator !== undefined && !isLocator(v.locator)) return false
   if (v.region !== undefined && typeof v.region !== 'boolean') return false
-  return true
+  if (v.os !== undefined && !isOs(v.os)) return false
+  const by = v.locator?.by
+  if (by === undefined || by === 'xpath') return true
+  // A phone's locators mean nothing on a page, and the other way round
+  if (by === 'resourceId' && v.os !== 'android') return false
+  return MOBILE_LOCATORS.includes(by) === (v.os !== undefined)
 }
 
-const isOptionalElement = (v: unknown): boolean => v === undefined || isElementTarget(v)
+const isOptionalElement = (v: unknown): v is ElementTarget | undefined => v === undefined || isElementTarget(v)
 
 export function isStep(value: unknown): value is Step {
   if (!isObj(value) || !isStr(value.id)) return false
@@ -177,7 +208,57 @@ export function isStep(value: unknown): value is Step {
       return isOptionalElement(value.element)
     case 'custom':
       return isStr(value.code)
+    case 'openApp':
+      return isOs(value.os)
+    case 'swipe':
+      return (
+        isOs(value.os) &&
+        DIRECTIONS.includes(value.direction as string) &&
+        isOptionalElement(value.element) &&
+        // An Android swipe over the whole screen starts at its edge, which leaves the app
+        (value.element === undefined ? value.os === 'ios' : value.element.os === value.os)
+      )
+    case 'scrollTo':
+      return isElementTarget(value.element) && value.element.os !== undefined
+    case 'back':
+      return true
     default:
       return false
   }
+}
+
+/**
+ * The system a step was recorded on: null for a website's step, undefined for one that fits
+ * both (custom code). Going back is Android's.
+ */
+export function stepOs(step: Step): MobileOs | null | undefined {
+  switch (step.kind) {
+    case 'custom':
+      return undefined
+    case 'openApp':
+    case 'swipe':
+      return step.os
+    case 'back':
+      return 'android'
+    default:
+      return ('element' in step && step.element?.os) || null
+  }
+}
+
+/** The system a test's steps were recorded on; null for a website's test, or one without steps */
+export const testOs = (steps: Step[]): MobileOs | null =>
+  steps.map(stepOs).find((os) => os !== undefined) ?? null
+
+/** Whether a project of this kind can run the steps: an app on a phone, or a website */
+export const stepsFitProject = (steps: Step[], automation: 'selenium' | 'appium'): boolean =>
+  stepsFitTogether(steps) &&
+  steps.every((step) => {
+    const os = stepOs(step)
+    return os === undefined || (os !== null) === (automation === 'appium')
+  })
+
+/** Whether all steps can run in one test: a website's and a phone's can't, nor two phones' */
+export function stepsFitTogether(steps: Step[]): boolean {
+  const systems = new Set(steps.map(stepOs).filter((os) => os !== undefined))
+  return systems.size <= 1
 }

@@ -1,0 +1,109 @@
+import type { MobileCheck, MobileOs, StartRecordingError } from './mobile'
+
+/** In the tree's own units: points on iOS, pixels on Android */
+export interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** What the recorder needs to know about an element to outline it and to choose it */
+export interface ScreenElement {
+  rect: Rect
+  visible: boolean
+  /** Reacts to a tap of its own, so a tap on something inside it is meant for it */
+  tappable: boolean
+  /** Shows words, or is a field: worth a check */
+  hasText: boolean
+}
+
+export type MobileDirection = 'up' | 'down' | 'left' | 'right'
+
+/** The phone's screen as the recorder shows it. Actions name its `revision`. */
+export interface MobileScreen {
+  revision: number
+  os: MobileOs
+  width: number
+  height: number
+  /** PNG, as a data URL */
+  image: string
+  /** In the tree's order: what comes later lies on top */
+  elements: ScreenElement[]
+}
+
+/** A field that was tapped: typing goes to it */
+export interface ChosenField {
+  name: string
+  /** A password: what is typed is never kept */
+  secret: boolean
+}
+
+/** What the user does on the picture; points are in the screen's own units */
+export type MobileAction =
+  | { kind: 'tap'; x: number; y: number }
+  | { kind: 'swipe'; fromX: number; fromY: number; toX: number; toY: number }
+  /** To the chosen field */
+  | { kind: 'type'; text: string }
+  | { kind: 'clear' }
+  | { kind: 'tapField' }
+  | { kind: 'back' }
+  | { kind: 'refresh' }
+
+/** Why nothing happened: said to the user, who can go on */
+export type MobileHint =
+  /** The screen isn't the one the user saw any more */
+  | 'changed'
+  | 'nothingHere'
+  | 'webView'
+  | 'keyboard'
+  | 'noText'
+  | 'notScrollable'
+  | 'failed'
+  /** The session is over: the app or the phone was closed */
+  | 'ended'
+
+/** The new screen comes as a 'mobile-event', before this answer */
+export interface MobileActionResult {
+  hint?: MobileHint
+  field?: ChosenField
+}
+
+/** What starting a recording answers with */
+export interface StartRecordingResult {
+  success: boolean
+  /** The website's address, and what records it; '' for a phone */
+  url: string
+  preloadPath: string
+  /** The address isn't an http(s) website the recorder can open */
+  reason?: 'unsupportedUrl'
+  /** Set when a phone is recorded */
+  os?: MobileOs
+  /** What is missing on this computer to use a phone */
+  checks?: MobileCheck[]
+  phoneError?: StartRecordingError
+}
+
+const contains = ({ x, y, width, height }: Rect, px: number, py: number): boolean =>
+  px >= x && py >= y && px < x + width && py < y + height
+
+const area = ({ rect }: ScreenElement): number => rect.width * rect.height
+
+const smallest = <T extends ScreenElement>(elements: T[]): T | null =>
+  // On a tie the first, which is the outer one
+  elements.reduce<T | null>((best, e) => (best && area(best) <= area(e) ? best : e), null)
+
+/**
+ * The element a click at this point means: for a tap the topmost one that reacts to taps, else
+ * the smallest; for a check the smallest that shows words.
+ */
+export function elementAt<T extends ScreenElement>(
+  elements: T[],
+  x: number,
+  y: number,
+  purpose: 'tap' | 'check'
+): T | null {
+  const here = elements.filter((e) => e.visible && contains(e.rect, x, y))
+  if (purpose === 'check') return smallest(here.filter((e) => e.hasText)) ?? null
+  return here.filter((e) => e.tappable).at(-1) ?? smallest(here)
+}
