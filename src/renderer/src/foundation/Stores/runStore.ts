@@ -29,6 +29,8 @@ interface RunStore {
   isActive: boolean
   /** A start is on its way: main checks a mobile project first, which can take a moment */
   isStarting: boolean
+  /** Where the start on its way was asked for */
+  startingFrom: RunOrigin | null
   notReady: MobileNotReady | null
   dismissNotReady: () => void
   /** Asks Overview to show the device settings, with the app file focused */
@@ -117,7 +119,7 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
       toast.error(i18n.t('recorder.noRuby'))
       return 'error'
     }
-    set({ isStarting: true, notReady: null })
+    set({ isStarting: true, startingFrom: origin, notReady: null })
     try {
       const settings = loadRunSettings(projectPath)
       const defaults = await window.api.getRunDefaults()
@@ -138,6 +140,12 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
         }
         return 'error'
       }
+      if (result.error === 'mobileNotStarted' && 'reason' in result) {
+        if (result.reason !== 'cancelled') {
+          toast.error(i18n.t(`mobileRun.notStarted.${result.reason}`))
+        }
+        return 'error'
+      }
       const { text, busy } = refusal(result)
       toast.error(text)
       return busy ? 'busy' : 'error'
@@ -145,7 +153,7 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
       toast.error(error instanceof Error ? error.message : String(error))
       return 'error'
     } finally {
-      set({ isStarting: false })
+      set({ isStarting: false, startingFrom: null })
     }
   }
 
@@ -154,6 +162,7 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
     origin: null,
     isActive: false,
     isStarting: false,
+    startingFrom: null,
     notReady: null,
     dismissNotReady: (): void => set({ notReady: null }),
     deviceFocusRequested: false,

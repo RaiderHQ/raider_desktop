@@ -36,18 +36,81 @@ export interface MobileDevice {
   version: string
 }
 
-/** The things a mobile run needs, in the order they are shown */
-export type MobileCheckId = 'appium' | 'app'
-
-export interface MobileCheck {
-  id: MobileCheckId
-  ok: boolean
-  /** What the message names, such as the app file; '' when there is nothing to name */
-  detail: string
+/** The things a mobile run needs, each with what can be wrong with it */
+export interface MobileProblems {
+  /** portTaken: another program answers where the tests look for Appium */
+  appium: 'noNode' | 'notInstalled' | 'portTaken'
+  driver: 'notInstalled'
+  /** notFinished: installed, but it still has to be opened once */
+  xcode: 'macOnly' | 'missing' | 'notFinished'
+  androidTools: 'missing'
+  java: 'missing'
+  /** noneFound: there is no device at all on this computer */
+  device: 'notChosen' | 'notFound' | 'noneFound'
+  app: 'notChosen' | 'missing'
 }
+
+export type MobileCheckId = keyof MobileProblems
+
+export type MobileCheck = {
+  [Id in MobileCheckId]: {
+    id: Id
+    /** What the message names, such as the app file; '' when there is nothing to name */
+    detail: string
+  } & (
+    | { ok: true }
+    | {
+        ok: false
+        problem: MobileProblems[Id]
+        /** Whether the tests may be run in spite of it */
+        canSkip: boolean
+      }
+  )
+}[MobileCheckId]
 
 export interface MobileReadiness {
   /** True when every check is ok */
   ready: boolean
   checks: MobileCheck[]
 }
+
+/** What the app is doing to get a phone ready for a run or a recording */
+export type PrepareStep = 'checking' | 'startingAppium' | 'startingDevice' | 'waitingForDevice'
+
+/** Why nothing could be started, when every check was fine */
+export type PrepareError =
+  | 'cancelled'
+  | 'settingUp'
+  | 'appiumFailed'
+  | 'deviceFailed'
+  | 'deviceTimeout'
+
+/** What Set up Appium would download. Fixed in main; nothing here comes back from the renderer. */
+export interface AppiumSetupInfo {
+  packages: Array<{ name: string; version: string }>
+  source: string
+  sizeMb: number
+  folder: string
+  /** A setup is going on right now */
+  installing: boolean
+}
+
+export type AppiumSetupError =
+  | 'noNode'
+  | 'unsupported'
+  | 'busy'
+  | 'cancelled'
+  | 'stalled'
+  | 'offline'
+  | 'diskFull'
+  | 'failed'
+
+export type AppiumSetupResult = { ok: true } | { error: AppiumSetupError }
+
+/** Pushed on 'mobile-event' */
+export type MobileEvent =
+  | { type: 'prepare'; step: PrepareStep; device: string }
+  | { type: 'prepared' }
+  /** `packages`: how many have been downloaded so far */
+  | { type: 'setup'; packages: number }
+  | { type: 'setupFinished'; result: AppiumSetupResult }

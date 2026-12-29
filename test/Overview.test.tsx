@@ -144,6 +144,7 @@ const mockApi = {
   }),
   checkMobileReady: vi.fn().mockResolvedValue({ ready: true, checks: [] }),
   listMobileDevices: vi.fn().mockResolvedValue([]),
+  getAppiumSetup: vi.fn().mockResolvedValue(null),
   startRun: vi.fn().mockResolvedValue({ runId: 'r1' }),
   getRunDefaults: vi.fn().mockResolvedValue({ recommendedWorkers: 2, maxWorkers: 8 }),
   onTestsUpdated: vi.fn(() => vi.fn()),

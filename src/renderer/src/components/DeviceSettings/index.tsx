@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import SegmentedControl from '@components/SegmentedControl'
 import useProjectStore from '@foundation/Stores/projectStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import type {
   DeviceEdit,
   DeviceSettings as Settings,
@@ -22,9 +23,12 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
   const { t } = useTranslation()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [readFailed, setReadFailed] = useState(false)
-  const [appMissing, setAppMissing] = useState(false)
-  // Only the newest answer about the app file counts
-  const checkRef = useRef(0)
+  // Only a missing app is this section's concern; the checklist and the run panel tell the rest
+  const appMissing = useMobileStore(
+    ({ readiness }) =>
+      readiness?.projectPath === projectPath &&
+      readiness.checks.some(({ id, ok }) => id === 'app' && !ok)
+  )
 
   // An answer that arrives after the user switched projects is about the old one
   const isCurrentProject = useCallback(
@@ -32,18 +36,10 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
     [projectPath]
   )
 
-  // Only a missing app is this section's concern; the run panel tells the rest
-  const checkApp = useCallback(async (): Promise<void> => {
-    const token = ++checkRef.current
-    let missing = false
-    try {
-      const result = await window.api.checkMobileReady(projectPath)
-      missing = 'checks' in result && result.checks.some(({ id, ok }) => id === 'app' && !ok)
-    } catch (error) {
-      console.error('Checking the app file failed:', error)
-    }
-    if (token === checkRef.current) setAppMissing(missing)
-  }, [projectPath])
+  const check = useCallback(
+    (): Promise<void> => useMobileStore.getState().refresh(projectPath),
+    [projectPath]
+  )
 
   useEffect(() => {
     let current = true
@@ -58,12 +54,12 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
       }
     }
     void load()
-    void checkApp()
+    // Overview's checklist has usually asked already
+    if (useMobileStore.getState().readiness?.projectPath !== projectPath) void check()
     return (): void => {
       current = false
-      checkRef.current++
     }
-  }, [projectPath, checkApp])
+  }, [projectPath, check])
 
   const save = async (change: DeviceSettingsChange): Promise<boolean> => {
     let saved = false
@@ -85,7 +81,7 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
       const fields = now?.[os]
       return now && fields ? { ...now, [os]: { ...fields, ...edit } } : now
     })
-    if (edit.app !== undefined) void checkApp()
+    void check()
     return true
   }
 
@@ -93,7 +89,7 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
     const previous = settings?.runOn
     if (!previous || previous === runOn) return
     setSettings((now) => now && { ...now, runOn })
-    if (await save({ runOn })) void checkApp()
+    if (await save({ runOn })) void check()
     else setSettings((now) => now && { ...now, runOn: previous })
   }
 
@@ -143,7 +139,7 @@ const DeviceSettings: React.FC<DeviceSettingsProps> = ({ projectPath, appFileRef
                 appMissing={active && appMissing && fields.app !== ''}
                 appFileRef={active ? appFileRef : undefined}
                 onSave={(edit) => saveFields(os, edit)}
-                onAppChosen={checkApp}
+                onAppChosen={check}
               />
             )
           )

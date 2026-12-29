@@ -24,8 +24,21 @@ vi.mock('i18next', () => ({ default: { t: (key: string): string => key } }))
 const scope = { kind: 'all' } as const
 const origin = { route: '/overview/tests/x', label: 'Login works' }
 const notReady = (...checks: MobileCheck[]): NotReady => ({ checks, scope, origin })
-const appium: MobileCheck = { id: 'appium', ok: false, detail: '' }
-const app = (detail: string): MobileCheck => ({ id: 'app', ok: false, detail })
+const appium: MobileCheck = {
+  id: 'appium',
+  ok: false,
+  detail: '',
+  problem: 'portTaken',
+  canSkip: true
+}
+const app = (detail: string): MobileCheck => ({
+  id: 'app',
+  ok: false,
+  detail,
+  problem: detail ? 'missing' : 'notChosen',
+  canSkip: false
+})
+const appOk: MobileCheck = { id: 'app', ok: true, detail: 'a.app' }
 
 const renderAt = (path: string, ui: JSX.Element): void => {
   render(
@@ -59,13 +72,12 @@ beforeEach(async () => {
 })
 
 describe('MobileNotReady', () => {
-  it('says Appium is unreachable, with Try again and Run anyway', () => {
-    const value = notReady(appium, { ...app('a.app'), ok: true })
+  it('says what Appium lacks, with Try again and Run anyway', () => {
+    const value = notReady(appium, appOk)
     renderAt('/overview/tests/x', <MobileNotReady notReady={value} />)
 
-    expect(
-      screen.getByText("Appium isn't running on this computer. Start it, then try again.")
-    ).toBeInTheDocument()
+    expect(screen.getByText(/Another program is using port 4723/)).toBeInTheDocument()
+    expect(screen.queryByTestId('mobile-check-app')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Open device settings' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -77,11 +89,7 @@ describe('MobileNotReady', () => {
   it('says the app file is missing, with Try again and Open device settings', () => {
     renderAt('/overview', <MobileNotReady notReady={notReady(app('/apps/Shop.app'))} />)
 
-    expect(
-      screen.getByText(
-        "Raider can't find the app file /apps/Shop.app. Choose it in the device settings."
-      )
-    ).toBeInTheDocument()
+    expect(screen.getByText(/Raider can't find the app file \/apps\/Shop.app/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(start).toHaveBeenLastCalledWith(scope, origin, { skipMobileCheck: false })
@@ -90,7 +98,7 @@ describe('MobileNotReady', () => {
   it('asks for an app file when none is chosen yet', () => {
     renderAt('/overview', <MobileNotReady notReady={notReady(app(''))} />)
 
-    expect(screen.getByText('Choose the app file to test before running.')).toBeInTheDocument()
+    expect(screen.getByText(/Choose the app file to test before running/)).toBeInTheDocument()
     expect(screen.queryByText(/can't find the app file/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open device settings' })).toBeInTheDocument()
@@ -104,12 +112,15 @@ describe('MobileNotReady', () => {
     expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
   })
 
+  it('says everything is ready once the last thing was fixed', () => {
+    renderAt('/overview', <MobileNotReady notReady={notReady(appOk)} />)
+    expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+  })
+
   it('can be dismissed', () => {
-    useRunStore.setState({ notReady: notReady(appium, { ...app('a.app'), ok: true }) })
-    renderAt(
-      '/overview',
-      <MobileNotReady notReady={notReady(appium, { ...app('a.app'), ok: true })} />
-    )
+    useRunStore.setState({ notReady: notReady(appium, appOk) })
+    renderAt('/overview', <MobileNotReady notReady={notReady(appium, appOk)} />)
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(useRunStore.getState().notReady).toBeNull()
   })
@@ -130,7 +141,7 @@ describe('MobileNotReady', () => {
 
 describe('RunPanel with a not-ready run', () => {
   it('shows it where the run was started from', () => {
-    useRunStore.setState({ notReady: notReady(appium, { ...app('a.app'), ok: true }) })
+    useRunStore.setState({ notReady: notReady(appium, appOk) })
     renderAt('/overview/tests/x', <RunPanel routeKey="/overview/tests/x" />)
     expect(screen.getByRole('button', { name: 'Run anyway' })).toBeInTheDocument()
   })
@@ -143,14 +154,14 @@ describe('RunPanel with a not-ready run', () => {
   })
 
   it('shows nothing on another page', () => {
-    useRunStore.setState({ notReady: notReady(appium, { ...app('a.app'), ok: true }) })
+    useRunStore.setState({ notReady: notReady(appium, appOk) })
     renderAt('/overview', <RunPanel routeKey="/overview" />)
     expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
   })
 
   it('clears when the project switches', async () => {
     useRunStore.setState({
-      notReady: notReady(appium, { ...app('a.app'), ok: true }),
+      notReady: notReady(appium, appOk),
       deviceFocusRequested: true
     })
     await act(async () => {

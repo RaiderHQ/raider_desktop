@@ -74,6 +74,7 @@ beforeAll(() => {
       .mockResolvedValue({ success: true, rubyCommand: 'ruby', rubyVersion: '3.2.0' }),
     closeApp: vi.fn(),
     onRunEvent: vi.fn(() => vi.fn()),
+    onMobileEvent: vi.fn(() => vi.fn()),
     onScheduledRunFinished: vi.fn(() => vi.fn()),
     onFocusSchedules: vi.fn(() => vi.fn()),
     getActiveRun: vi.fn().mockResolvedValue(null),

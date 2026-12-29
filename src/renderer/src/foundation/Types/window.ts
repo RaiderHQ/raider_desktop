@@ -30,7 +30,10 @@ import type {
 import type {
   DeviceSettings,
   DeviceSettingsChange,
+  AppiumSetupInfo,
+  AppiumSetupResult,
   MobileDevice,
+  MobileEvent,
   MobileOs,
   MobileReadiness
 } from '@shared/types/mobile'
@@ -150,6 +153,12 @@ export interface WindowApi extends RunApi {
   ) => Promise<{ path: string } | { cancelled: true } | { error: string }>
   /** The simulators or emulators on this computer; none when their tools aren't installed */
   listMobileDevices: (os: MobileOs) => Promise<MobileDevice[]>
+  /** What setting up Appium would download; null when the project isn't an open mobile one */
+  getAppiumSetup: (projectPath: string) => Promise<AppiumSetupInfo | null>
+  setUpAppium: (projectPath: string) => Promise<AppiumSetupResult>
+  cancelAppiumSetup: () => Promise<void>
+  cancelMobilePrepare: () => Promise<void>
+  onMobileEvent: (callback: (event: MobileEvent) => void) => () => void
 
   // --- Test Execution ---
   runCommand: (command: string) => Promise<CommandType>

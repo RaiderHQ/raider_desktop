@@ -1,13 +1,15 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { useRunStore } from '@foundation/Stores/runStore'
+import { useRunStore, type RunOrigin } from '@foundation/Stores/runStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { useRecordedTests } from '../../hooks/useTestsList'
 import { loadRaiderResults } from '@foundation/raiderResults'
 import { fixInTestRoute, recordedTestForFile } from '@foundation/recordedTestForFile'
 import { failedStepLine, resolveFailedStep } from '../../hooks/useFailedStep'
 import MobileNotReady from '@components/MobileNotReady'
+import MobilePreparing from '@components/MobilePreparing'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import Tooltip from '@components/Tooltip'
 import Icon from '@components/Icon'
 import {
@@ -124,6 +126,9 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   const run = useRunStore((s) => s.run)
   const origin = useRunStore((s) => s.origin)
   const notReady = useRunStore((s) => s.notReady)
+  const startingFrom = useRunStore((s) => s.startingFrom)
+  const preparing = useMobileStore((s) => s.preparing !== null)
+  const mobile = useProjectStore((s) => s.layout?.automation === 'appium')
   const collapsed = useRunStore((s) => s.resultsCollapsed)
   const hiddenRunStartedAt = useRunStore((s) => s.hiddenRunStartedAt)
   const resultsId = useId()
@@ -142,10 +147,12 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
     return () => clearInterval(timer)
   }, [active])
 
-  // A mobile run that didn't start says why where it was started from. The Tests list has no
-  // panel of its own, so Overview's shows for it.
-  const from = notReady?.origin.route === '/overview/tests' ? '/overview' : notReady?.origin.route
-  if (notReady && from === routeKey) return <MobileNotReady notReady={notReady} />
+  // A mobile run that is being prepared, or didn't start, says so where it was started from.
+  // The Tests list has no panel of its own, so Overview's shows for it.
+  const askedHere = (asked: RunOrigin | undefined | null): boolean =>
+    (asked?.route === '/overview/tests' ? '/overview' : asked?.route) === routeKey
+  if (preparing && askedHere(startingFrom)) return <MobilePreparing />
+  if (notReady && askedHere(notReady.origin)) return <MobileNotReady notReady={notReady} />
 
   if (!run) return null
 
@@ -327,6 +334,11 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
       {/* Only a project's first run installs its gems, so this shows once per project */}
       {!finished && run.phase === 'installing' && (
         <p className="px-3 py-2 text-xs text-neutral-dk">{t('run.installingHint')}</p>
+      )}
+
+      {/* Until the first test is done: the first session on a phone builds and installs things */}
+      {mobile && !finished && done === 0 && run.phase !== 'installing' && (
+        <p className="px-3 py-2 text-xs text-neutral-dk">{t('mobileRun.firstTime')}</p>
       )}
 
       {/* Why a run could not run stays in view even when minimised */}

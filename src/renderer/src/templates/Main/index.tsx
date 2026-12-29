@@ -17,6 +17,7 @@ import useProjectStore from '@foundation/Stores/projectStore'
 import { useTestsListStore } from '@foundation/Stores/testsListStore'
 import useOverlayStore from '@foundation/Stores/overlayStore'
 import { subscribeRunEvents } from '@foundation/Stores/runStore'
+import { subscribeMobileEvents } from '@foundation/Stores/mobileStore'
 import useTitleStore from '@foundation/Stores/titleStore'
 import { useSchedulesFocusStore } from '@foundation/Stores/schedulesFocusStore'
 import { windowTitle } from '@shared/windowTitle'
@@ -83,6 +84,7 @@ const MainTemplate: React.FC = (): JSX.Element => {
 
   // One subscription for the whole app; the run panel and indicators read the store
   useEffect(() => subscribeRunEvents(), [])
+  useEffect(() => subscribeMobileEvents(), [])
 
   const navigate = useNavigate()
   const setProjectPath = useProjectStore((state) => state.setProjectPath)

@@ -30,7 +30,10 @@ import type {
 import type {
   DeviceSettings,
   DeviceSettingsChange,
+  AppiumSetupInfo,
+  AppiumSetupResult,
   MobileDevice,
+  MobileEvent,
   MobileOs,
   MobileReadiness
 } from '@shared/types/mobile'
@@ -209,6 +212,15 @@ const api = {
     ipcRenderer.invoke('choose-app-file', projectPath, os),
   listMobileDevices: async (os: MobileOs): Promise<MobileDevice[]> =>
     ipcRenderer.invoke('list-mobile-devices', os),
+  /** What setting up Appium would download; null when the project isn't an open mobile one */
+  getAppiumSetup: async (projectPath: string): Promise<AppiumSetupInfo | null> =>
+    ipcRenderer.invoke('get-appium-setup', projectPath),
+  setUpAppium: async (projectPath: string): Promise<AppiumSetupResult> =>
+    ipcRenderer.invoke('set-up-appium', projectPath),
+  cancelAppiumSetup: async (): Promise<void> => ipcRenderer.invoke('cancel-appium-setup'),
+  cancelMobilePrepare: async (): Promise<void> => ipcRenderer.invoke('cancel-mobile-prepare'),
+  onMobileEvent: (callback: (event: MobileEvent) => void): (() => void) =>
+    subscribe('mobile-event', callback),
 
   // --- Recorder and recorded tests APIs ---
 

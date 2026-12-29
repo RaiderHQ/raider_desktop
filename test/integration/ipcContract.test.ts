@@ -84,6 +84,11 @@ describe('IPC Contract', () => {
     'checkMobileReady',
     'chooseAppFile',
     'listMobileDevices',
+    'getAppiumSetup',
+    'setUpAppium',
+    'cancelAppiumSetup',
+    'cancelMobilePrepare',
+    'onMobileEvent',
 
     // Test Execution
     'runCommand',

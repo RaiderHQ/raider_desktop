@@ -53,6 +53,10 @@ import { mapFailedStepHandler } from './handlers/tests/mapFailedStep'
 import { runTestHandler } from './handlers/testing/runProjectTests'
 import getTests from './handlers/getTests'
 import { registerRunIpc } from './handlers/run/runIpc'
+import { registerMobileSetupIpc } from './handlers/mobile/setupIpc'
+import { cancelPrepare } from './handlers/mobile/ensureReady'
+import { stopAppiumOnQuit } from './handlers/mobile/appiumServer'
+import { killSetupOnQuit } from './handlers/mobile/setupAppium'
 import { registerSchedulesIpc } from './handlers/schedules/schedulesIpc'
 import { openTraceFromDialog, registerTraceIpc } from './handlers/trace/traceIpc'
 import { makeBaselineConfirm } from './handlers/results/baselineConfirm'
@@ -253,7 +257,14 @@ app.whenReady().then(() => {
     killActiveRun()
   })
   // A quit can still be cancelled at before-quit (unsaved changes), so the watcher stops here
-  app.on('will-quit', () => stopScheduleWatcher())
+  app.on('will-quit', () => {
+    stopScheduleWatcher()
+    cancelPrepare()
+    killSetupOnQuit()
+    stopAppiumOnQuit()
+  })
+  // Getting a phone ready is for the project that asked
+  onActiveProjectChange(() => cancelPrepare())
   // Only the open project's schedules are watched: its scheduled runs and failed-run banners
   onActiveProjectChange((projectPath) =>
     projectPath ? startScheduleWatcher(projectPath) : stopScheduleWatcher()
@@ -381,6 +392,7 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('map-failed-step', (_e, p, id, f) => mapFailedStepHandler(p, id, f))
   registerRunIpc(ipcMain)
+  registerMobileSetupIpc(ipcMain)
   registerSchedulesIpc(ipcMain)
   registerTraceIpc(ipcMain)
   ipcMain.handle('accept-baseline', (event, actualPath: unknown, baselinePath: unknown) =>

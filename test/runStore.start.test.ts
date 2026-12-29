@@ -162,6 +162,16 @@ describe('runStore.start, mobile', () => {
     expect(api.startRun.mock.calls[0][0].skipMobileCheck).toBe(true)
   })
 
+  it.each([
+    ['cancelled', null],
+    ['deviceTimeout', 'mobileRun.notStarted.deviceTimeout']
+  ])('says why the phone was not started (%s), unless the user cancelled', async (reason, text) => {
+    api.startRun.mockResolvedValue({ error: 'mobileNotStarted', reason })
+    expect(await useRunStore.getState().start(scope, origin)).toBe('error')
+    if (text) expect(toast.error).toHaveBeenCalledWith(text)
+    else expect(toast.error).not.toHaveBeenCalled()
+  })
+
   it('drops an answer about a project that is no longer open', async () => {
     api.startRun.mockImplementation(async () => {
       project.state = { projectPath: '/other', layout: null }

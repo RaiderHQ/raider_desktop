@@ -1,0 +1,201 @@
+import { render, screen, fireEvent, act } from '@testing-library/react'
+import '@testing-library/jest-dom'
+import { vi, describe, it, expect, beforeEach } from 'vitest'
+import MobileSetup from '@components/MobileSetup'
+import RunPanel from '@components/RunPanel'
+import { MemoryRouter } from 'react-router'
+import { subscribeMobileEvents, useMobileStore } from '@foundation/Stores/mobileStore'
+import { useRunStore } from '@foundation/Stores/runStore'
+import useProjectStore from '@foundation/Stores/projectStore'
+import type { AppiumSetupResult, MobileCheck, MobileEvent } from '@shared/types/mobile'
+import en from '@assets/translations/en.json'
+
+const translate = (key: string, options: Record<string, unknown> = {}): string => {
+  const find = (path: string): unknown =>
+    path
+      .split('.')
+      .reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], en)
+  const value = find(key) ?? find(`${key}_${options.count === 1 ? 'one' : 'other'}`)
+  if (typeof value !== 'string') throw new Error(`No text for ${key}`)
+  return value.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name] ?? ''))
+}
+vi.mock('react-i18next', () => ({
+  useTranslation: (): { t: typeof translate } => ({ t: translate })
+}))
+vi.mock('i18next', () => ({ default: { t: (key: string): string => key } }))
+
+const PROJECT = '/shop'
+const OK: MobileCheck[] = [
+  { id: 'appium', ok: true, detail: '' },
+  { id: 'app', ok: true, detail: 'a.app' }
+]
+const NO_APPIUM: MobileCheck[] = [
+  { id: 'appium', ok: false, detail: '', problem: 'notInstalled', canSkip: true },
+  { id: 'driver', ok: false, detail: '', problem: 'notInstalled', canSkip: true },
+  OK[1]
+]
+const INFO = {
+  packages: [{ name: 'appium', version: '3.9.1' }],
+  source: 'registry.npmjs.org',
+  sizeMb: 160,
+  folder: '/data/appium',
+  installing: false
+}
+
+let emit: (event: MobileEvent) => void
+let finish: (result: AppiumSetupResult) => void
+const api = {
+  checkMobileReady: vi.fn(),
+  getAppiumSetup: vi.fn(),
+  setUpAppium: vi.fn(),
+  cancelAppiumSetup: vi.fn().mockResolvedValue(undefined),
+  cancelMobilePrepare: vi.fn().mockResolvedValue(undefined),
+  openDocs: vi.fn().mockResolvedValue({ success: true }),
+  onMobileEvent: vi.fn((callback: (event: MobileEvent) => void) => {
+    emit = callback
+    return vi.fn()
+  }),
+  setActiveProject: vi.fn().mockResolvedValue({ success: true }),
+  readDirectory: vi.fn().mockResolvedValue([])
+}
+const answer = (checks: MobileCheck[]): void => {
+  api.checkMobileReady.mockResolvedValue({ ready: checks.every(({ ok }) => ok), checks })
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  // @ts-expect-error - partial window.api
+  window.api = api
+  api.getAppiumSetup.mockResolvedValue(INFO)
+  api.setUpAppium.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+  await act(async () => useProjectStore.setState({ projectPath: PROJECT }))
+  useMobileStore.setState({ readiness: null, setup: null, setupError: null, preparing: null })
+  useRunStore.setState({ run: null, notReady: null, isStarting: false, startingFrom: null })
+  subscribeMobileEvents()
+})
+
+const show = async (): Promise<void> => {
+  await act(async () => void render(<MobileSetup projectPath={PROJECT} />))
+}
+const press = async (name: string): Promise<void> => {
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name })))
+}
+
+describe('the checklist', () => {
+  it('is one line when everything is ready, and unfolds', async () => {
+    answer(OK)
+    await show()
+    expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
+    expect(screen.queryByTestId('mobile-check-app')).not.toBeInTheDocument()
+    await press('Testing on a phone')
+    expect(screen.getByTestId('mobile-check-app')).toHaveTextContent('App file: Ready')
+  })
+
+  it('says what to do about each thing, and looks again when the user comes back', async () => {
+    answer(NO_APPIUM)
+    await show()
+    expect(screen.getByText('2 things to do before the first run')).toBeInTheDocument()
+    expect(screen.getByTestId('mobile-check-appium')).toHaveTextContent('Raider can set it up')
+    answer(OK)
+    await act(async () => void window.dispatchEvent(new Event('focus')))
+    expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
+  })
+
+  it('is not shown for BrowserStack, or next to a stopped run', async () => {
+    answer([])
+    await show()
+    expect(screen.queryByTestId('mobile-setup')).not.toBeInTheDocument()
+    await act(async () => {
+      useMobileStore.setState({ readiness: { projectPath: PROJECT, checks: OK } })
+    })
+    expect(screen.getByTestId('mobile-setup')).toBeInTheDocument()
+    const origin = { route: '/overview', label: '' }
+    await act(async () => {
+      useRunStore.setState({ notReady: { checks: OK, scope: { kind: 'all' }, origin } })
+    })
+    expect(screen.queryByTestId('mobile-setup')).not.toBeInTheDocument()
+  })
+})
+
+describe('Set up Appium', () => {
+  it('says what is downloaded first, and does nothing when that is cancelled', async () => {
+    answer(NO_APPIUM)
+    await show()
+    await press('Set up Appium')
+    expect(
+      screen.getByText(/appium 3\.9\.1 from registry\.npmjs\.org.*160 MB in \/data\/appium/)
+    ).toBeInTheDocument()
+    await press('Cancel')
+    expect(api.setUpAppium).not.toHaveBeenCalled()
+  })
+
+  it('shows its progress, can be cancelled, and checks again when done', async () => {
+    answer(NO_APPIUM)
+    await show()
+    await press('Set up Appium')
+    await press('Download and set up')
+    expect(api.setUpAppium).toHaveBeenCalledWith(PROJECT)
+    await act(async () => emit({ type: 'setup', packages: 12 }))
+    expect(screen.getByRole('status')).toHaveTextContent('12 parts downloaded')
+    await press('Cancel')
+    expect(api.cancelAppiumSetup).toHaveBeenCalled()
+    answer(OK)
+    await act(async () => finish({ ok: true }))
+    expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
+  })
+
+  it('says why it failed and can be tried again; a cancel is no failure', async () => {
+    answer(NO_APPIUM)
+    await show()
+    for (const [error, shown] of [
+      ['stalled', true],
+      ['cancelled', false]
+    ] as const) {
+      await press('Set up Appium')
+      await press('Download and set up')
+      await act(async () => finish({ error }))
+      expect(screen.queryByRole('alert') !== null).toBe(shown)
+    }
+    expect(screen.getByRole('button', { name: 'Set up Appium' })).toBeEnabled()
+  })
+
+  it('links to Node.js instead when that is missing', async () => {
+    answer([
+      { id: 'appium', ok: false, detail: '', problem: 'noNode', canSkip: true },
+      NO_APPIUM[1]
+    ])
+    await show()
+    expect(screen.queryByRole('button', { name: 'Set up Appium' })).not.toBeInTheDocument()
+    await press('Get Node.js')
+    expect(api.openDocs).toHaveBeenCalledWith('nodejs.download')
+  })
+
+  it('takes up a setup that was going on before a reload', async () => {
+    answer(NO_APPIUM)
+    api.getAppiumSetup.mockResolvedValue({ ...INFO, installing: true })
+    await show()
+    expect(screen.getByTestId('appium-setup-progress')).toBeInTheDocument()
+    await act(async () => emit({ type: 'setupFinished', result: { error: 'offline' } }))
+    expect(screen.getByRole('alert')).toHaveTextContent("couldn't reach the download server")
+  })
+})
+
+describe('getting a phone ready for a run', () => {
+  it('shows what is happening where the run was started, with Cancel', async () => {
+    useRunStore.setState({
+      isStarting: true,
+      startingFrom: { route: '/overview/tests', label: '' }
+    })
+    render(
+      <MemoryRouter>
+        <RunPanel routeKey="/overview" />
+      </MemoryRouter>
+    )
+    await act(async () => emit({ type: 'prepare', step: 'waitingForDevice', device: 'iPhone 17' }))
+    expect(screen.getByTestId('mobile-preparing')).toHaveTextContent('Waiting for iPhone 17')
+    await press('Cancel')
+    expect(api.cancelMobilePrepare).toHaveBeenCalled()
+    await act(async () => emit({ type: 'prepared' }))
+    expect(screen.queryByTestId('mobile-preparing')).not.toBeInTheDocument()
+  })
+})

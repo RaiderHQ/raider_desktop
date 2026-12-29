@@ -11,10 +11,10 @@ import type {
   RunScope,
   StartRunResult
 } from '@shared/types/runEvents'
-import type { MobileReadiness } from '@shared/types/mobile'
 import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
-import { checkMobileReady, NOT_CHECKED, type ReadyOptions } from '../mobile/checkMobileReady'
+import { NOT_CHECKED } from '../mobile/checkMobileReady'
+import { ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
 import checkBundle from '../ruby/checkBundle'
 import bundleInstall from '../ruby/bundleInstall'
 import { pushToLongship } from '../longship/pushToLongship'
@@ -43,8 +43,8 @@ export interface RunnerDeps {
     rubyCommand: string,
     onInstalling: () => void
   ): Promise<{ ok: boolean; error?: string }>
-  /** Whether a mobile project's tests can run now. */
-  checkMobile(projectPath: string, options?: ReadyOptions): Promise<MobileReadiness>
+  /** Checks a mobile project, and starts Appium and its device when they aren't running. */
+  prepareMobile(projectPath: string, options: PrepareOptions): Promise<PrepareResult>
   /** How long a cancelled run gets after SIGINT before SIGKILL. */
   graceMs: number
 }
@@ -96,7 +96,7 @@ function defaultDeps(): RunnerDeps {
       const installed = await bundleInstall(projectPath, rubyCommand)
       return installed.success ? { ok: true } : { ok: false, error: installed.error }
     },
-    checkMobile: checkMobileReady,
+    prepareMobile: ensureReady,
     graceMs: 10_000
   }
 }
@@ -259,7 +259,7 @@ export async function startRun(
   overrides: Partial<RunnerDeps> = {},
   expectedProject?: string
 ): Promise<StartRunResult> {
-  if (starting || (current && !current.done)) return { error: 'busy' }
+  if (isRunActive()) return { error: 'busy' }
   starting = true
   let running: RunningLock | null = null
   try {
@@ -274,12 +274,20 @@ export async function startRun(
     const mobile = appState.layout?.automation === 'appium'
     const checked = await validate(request)
     const valid = mobile ? mobileRequest(checked) : checked
-    if (mobile && !valid.skipMobileCheck) {
-      const { ready, checks } = await deps.checkMobile(projectPath).catch((error: unknown) => {
-        safeError('Checking the mobile project failed:', error)
-        throw new Error(NOT_CHECKED)
-      })
-      if (!ready) return { error: 'mobileNotReady', checks }
+    if (mobile) {
+      const skip = valid.skipMobileCheck === true
+      const result = await deps
+        .prepareMobile(projectPath, { skip })
+        .catch((error: unknown): PrepareResult => {
+          safeError('Checking the mobile project failed:', error)
+          if (skip) return { ready: true }
+          throw new Error(NOT_CHECKED)
+        })
+      if (!result.ready) {
+        return 'checks' in result
+          ? { error: 'mobileNotReady', checks: result.checks }
+          : { error: 'mobileNotStarted', reason: result.error }
+      }
     }
     // The files were checked against the project open now; run only if it's still the same one
     if (appState.projectPath !== projectPath) throw new Error(PROJECT_CHANGED)
@@ -612,6 +620,9 @@ export function killActiveRun(): void {
     releaseActive(active)
   }
 }
+
+/** Whether a run is going on or about to start */
+export const isRunActive = (): boolean => starting || (current !== null && !current.done)
 
 /** The current or last run with its events, for a renderer that reloads. */
 export function getActiveRun(): ActiveRun | null {

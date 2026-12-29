@@ -2,13 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { MobileDevice } from '@shared/types/mobile'
 import {
   androidRelease,
-  findEmulator,
   listDevices,
   listMobileDevicesHandler,
+  matchDevice,
   parseSimulators
 } from '../../../src/main/handlers/mobile/devices'
+import { findAndroidSdk } from '../../../src/main/handlers/mobile/tools'
 
 const SIMCTL = JSON.stringify({
   devices: {
@@ -77,11 +79,15 @@ describe('iOS simulators', () => {
 
 describe('Android emulators', () => {
   it('finds the program in ANDROID_HOME first, then in the usual folder', async () => {
-    expect(await findEmulator({ env: {}, home })).toBeNull()
+    expect(await findAndroidSdk({ env: {}, home })).toBeNull()
     const usual = await addEmulatorProgram(join(home, 'Library', 'Android', 'sdk'))
-    expect(await findEmulator({ env: { ANDROID_HOME: 'relative' }, home })).toBe(usual)
+    expect((await findAndroidSdk({ env: { ANDROID_HOME: 'relative' }, home }))?.emulator).toBe(
+      usual
+    )
     const own = await addEmulatorProgram(join(home, 'own'))
-    expect(await findEmulator({ env: { ANDROID_HOME: join(home, 'own') }, home })).toBe(own)
+    expect(
+      (await findAndroidSdk({ env: { ANDROID_HOME: join(home, 'own') }, home }))?.emulator
+    ).toBe(own)
   })
 
   it('reads the name and Android version of each, wherever it is kept', async () => {
@@ -130,4 +136,33 @@ describe('Android emulators', () => {
 
 it.each([undefined, 'windows', { os: 'ios' }])('answers none for the platform %j', async (os) => {
   expect(await listMobileDevicesHandler(os)).toEqual([])
+})
+
+describe('matchDevice', () => {
+  const named = (id: string, name: string, version: string): MobileDevice => ({
+    os: 'android',
+    id,
+    name,
+    version
+  })
+  const devices = [
+    named('Raider_C', 'Raider C', '15'),
+    named('Old', 'Old', ''),
+    named('U1', 'X', '26.0')
+  ]
+  const id = (deviceName: string, platformVersion: string): string | undefined =>
+    matchDevice(devices, { deviceName, platformVersion })?.id
+
+  it('maps the name shown, or the id, back to the device to start', () => {
+    expect(id('Raider C', '15')).toBe('Raider_C')
+    expect(id('Raider_C', '15.0')).toBe('Raider_C')
+    expect(id('X', '26')).toBe('U1')
+  })
+
+  it('takes a version it cannot compare, but no other version', () => {
+    expect(id('Old', '12')).toBe('Old')
+    expect(id('X', '')).toBe('U1')
+    expect(id('X', '18.2')).toBeUndefined()
+    expect(id('; rm -rf /', '26')).toBeUndefined()
+  })
 })

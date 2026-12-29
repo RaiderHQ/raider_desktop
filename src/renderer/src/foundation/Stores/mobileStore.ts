@@ -1,0 +1,93 @@
+import { create } from 'zustand'
+import useProjectStore from '@foundation/Stores/projectStore'
+import { useRunStore } from '@foundation/Stores/runStore'
+import type { AppiumSetupError, MobileCheck, MobileEvent, PrepareStep } from '@shared/types/mobile'
+
+interface MobileStore {
+  /** The last answer about what the open project needs on this computer */
+  readiness: { projectPath: string; checks: MobileCheck[] } | null
+  /** Asks again. An answer that a later question or a project switch overtook is dropped. */
+  refresh: (projectPath: string) => Promise<void>
+  /** What main is doing before a run or a recording */
+  preparing: { step: PrepareStep; device: string } | null
+  /** Set while Appium is being set up; the setup goes on when the user changes pages */
+  setup: { packages: number } | null
+  setupError: AppiumSetupError | null
+  setUpAppium: (projectPath: string) => Promise<void>
+  /** After a reload: takes up a setup that is still going on */
+  resumeSetup: () => void
+  ingest: (event: MobileEvent) => void
+}
+
+let newest = 0
+
+export const useMobileStore = create<MobileStore>((set, get): MobileStore => {
+  const finishSetup = (error: AppiumSetupError | null): void => {
+    set({ setup: null, setupError: error === 'cancelled' ? null : error })
+    const { projectPath } = useProjectStore.getState()
+    // Another project than the one that asked can be open by now
+    if (projectPath && get().readiness?.projectPath === projectPath) {
+      void get().refresh(projectPath)
+    }
+  }
+
+  return {
+    readiness: null,
+    refresh: async (projectPath): Promise<void> => {
+      const token = ++newest
+      let checks: MobileCheck[] | null = null
+      try {
+        const result = await window.api.checkMobileReady(projectPath)
+        if ('checks' in result) checks = result.checks
+      } catch (error) {
+        console.error('Checking the mobile project failed:', error)
+      }
+      if (token !== newest || useProjectStore.getState().projectPath !== projectPath) return
+      set({ readiness: checks && { projectPath, checks } })
+      // The panel of a run that didn't start shows the same list
+      const { notReady } = useRunStore.getState()
+      if (checks && notReady) useRunStore.setState({ notReady: { ...notReady, checks } })
+    },
+    preparing: null,
+    setup: null,
+    setupError: null,
+    setUpAppium: async (projectPath): Promise<void> => {
+      if (get().setup) return
+      set({ setup: { packages: 0 }, setupError: null })
+      try {
+        const result = await window.api.setUpAppium(projectPath)
+        finishSetup('error' in result ? result.error : null)
+      } catch (error) {
+        console.error('Setting up Appium failed:', error)
+        finishSetup('failed')
+      }
+    },
+    resumeSetup: (): void => {
+      if (!get().setup) set({ setup: { packages: 0 } })
+    },
+    ingest: (event): void => {
+      switch (event.type) {
+        case 'prepare':
+          set({ preparing: { step: event.step, device: event.device } })
+          break
+        case 'prepared':
+          set({ preparing: null })
+          break
+        case 'setup':
+          if (get().setup) set({ setup: { packages: event.packages } })
+          break
+        case 'setupFinished':
+          // The page that asked has the answer already; this is for one that was reloaded
+          if (get().setup) finishSetup('error' in event.result ? event.result.error : null)
+      }
+    }
+  }
+})
+
+useProjectStore.subscribe(
+  (state) => state.projectPath,
+  () => useMobileStore.setState({ readiness: null, setupError: null })
+)
+
+export const subscribeMobileEvents = (): (() => void) =>
+  window.api.onMobileEvent((event) => useMobileStore.getState().ingest(event))

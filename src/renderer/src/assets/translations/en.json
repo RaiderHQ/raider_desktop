@@ -1130,6 +1130,9 @@
       "runTicked": "Run the ticked tests now",
       "scheduleTicked": "Schedule the ticked tests",
       "clearTicked": "Untick every test"
+    },
+    "mobileSetup": {
+      "toggle": "Show or hide what testing on a phone needs"
     }
   },
   "run": {
@@ -1649,10 +1652,73 @@
   },
   "mobileRun": {
     "title": "The tests can't run yet",
-    "appium": "Appium isn't running on this computer. Start it, then try again.",
-    "app": "Raider can't find the app file {{file}}. Choose it in the device settings.",
     "tryAgain": "Try again",
     "openDeviceSettings": "Open device settings",
-    "runAnyway": "Run anyway"
+    "runAnyway": "Run anyway",
+    "firstTime": "Preparing the phone. The first time takes a minute or two.",
+    "step": {
+      "checking": "Checking what the tests need…",
+      "startingAppium": "Starting Appium…",
+      "startingDevice": "Starting {{device}}…",
+      "waitingForDevice": "Waiting for {{device}} to be ready. This can take a minute or two."
+    },
+    "notStarted": {
+      "settingUp": "Appium is still being set up. Try again when it is done.",
+      "appiumFailed": "Appium didn't start. Try again.",
+      "deviceFailed": "Raider couldn't start the phone. Try to start it in Xcode or Android Studio.",
+      "deviceTimeout": "The phone took too long to start. Try again when it is ready."
+    }
+  },
+  "mobileSetup": {
+    "title": "Testing on a phone",
+    "ok": "Ready",
+    "allReady": "Everything is ready to run tests",
+    "missing_one": "{{count}} thing to do before the first run",
+    "missing_other": "{{count}} things to do before the first run",
+    "checkAgain": "Check again",
+    "check": {
+      "appium": "Appium",
+      "driver": "Phone support for Appium",
+      "xcode": "Xcode",
+      "androidTools": "Android tools",
+      "java": "Java",
+      "device": "Device",
+      "app": "App file"
+    },
+    "problem": {
+      "noNode": "Raider needs Node.js 20.19 or newer to set up Appium. Install it, then check again.",
+      "appiumMissing": "This program controls the phone during a test. Raider can set it up for you.",
+      "portTaken": "Another program is using port 4723, which Appium needs. Close that program, then check again.",
+      "driverMissing": "Appium can't control this kind of phone yet. Raider can add what is missing.",
+      "macOnly": "iPhone tests run only on a Mac.",
+      "xcodeMissing": "Install Xcode from the App Store, open it once, then check again.",
+      "xcodeNotFinished": "Open Xcode once to finish installing it, then check again.",
+      "androidToolsMissing": "Install Android Studio and open it once to get the Android tools, then check again.",
+      "javaMissing": "Install Android Studio, which includes Java, then check again.",
+      "deviceNotChosen": "Choose a device in the device settings.",
+      "deviceNotFound": "{{name}} isn't among the simulators and emulators on this computer. Choose another one in the device settings.",
+      "noDevices": "There are no simulators or emulators on this computer. Add one in Xcode for iPhone, or in Android Studio for Android.",
+      "appMissing": "Raider can't find the app file {{name}}. Choose it in the device settings."
+    },
+    "setUp": "Set up Appium",
+    "getNode": "Get Node.js",
+    "starting": "Setting up Appium…",
+    "progress_one": "Setting up Appium… {{count}} part downloaded",
+    "progress_other": "Setting up Appium… {{count}} parts downloaded",
+    "cancel": "Cancel",
+    "confirm": {
+      "title": "Set up Appium?",
+      "message": "Raider will download {{packages}} from {{source}}. It takes about {{size}} MB in {{folder}}. Nothing else on this computer changes.",
+      "download": "Download and set up"
+    },
+    "error": {
+      "noNode": "Raider needs Node.js 20.19 or newer to set up Appium.",
+      "unsupported": "Raider can't set up Appium on Windows. Install it yourself, then check again.",
+      "busy": "Wait until the tests have finished, then try again.",
+      "stalled": "The download stopped making progress. Check your connection, then try again.",
+      "offline": "Raider couldn't reach the download server. Check your connection, then try again.",
+      "diskFull": "There is not enough free disk space. Free up 1 GB, then try again.",
+      "failed": "Raider couldn't set up Appium. Try again."
+    }
   }
 }

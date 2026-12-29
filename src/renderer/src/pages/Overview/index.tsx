@@ -38,6 +38,7 @@ import DocsLink from '@components/DocsLink'
 import type { DocsLinkId } from '@shared/docsLinkIds'
 import RunPanel from '@components/RunPanel'
 import DeviceSettings from '@components/DeviceSettings'
+import MobileSetup from '@components/MobileSetup'
 import useProjectStore from '@foundation/Stores/projectStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
 import {
@@ -1124,6 +1125,8 @@ const Overview: React.FC = () => {
           onRerunFailed={handleRerunFailed}
         />
       </div>
+
+      {mobileProject && projectPath && <MobileSetup key={projectPath} projectPath={projectPath} />}
 
       {isQuick && (
         <div className="flex items-center justify-between gap-4 mb-4 px-4 py-2 rounded-lg border border-neutral-bdr bg-ruby-sub text-sm text-neutral-dk">

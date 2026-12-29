@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import '@testing-library/jest-dom'
 import DeviceSettings from '@components/DeviceSettings'
 import useProjectStore from '@foundation/Stores/projectStore'
+import { useMobileStore } from '@foundation/Stores/mobileStore'
 import type {
   DeviceFields,
   DeviceSettings as Settings,
@@ -34,7 +35,7 @@ const noApp = (detail: string): MobileReadiness => ({
   ready: false,
   checks: [
     { id: 'appium', ok: true, detail: '' },
-    { id: 'app', ok: false, detail }
+    { id: 'app', ok: false, detail, problem: detail ? 'missing' : 'notChosen', canSkip: false }
   ]
 })
 
@@ -76,6 +77,7 @@ beforeEach(() => {
   // @ts-expect-error - partial window.api
   window.api = api
   useProjectStore.setState({ projectPath: PROJECT })
+  useMobileStore.setState({ readiness: null })
 })
 
 const renderSection = async (appFileRef?: React.Ref<HTMLElement>): Promise<void> => {

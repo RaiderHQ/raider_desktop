@@ -1,4 +1,4 @@
-import type { MobileCheck } from './mobile'
+import type { MobileCheck, PrepareError } from './mobile'
 
 /**
  * Live test-run contract between the main-process runner and the renderer.
@@ -139,13 +139,15 @@ export type RunEvent =
  * `busy`: an app run is going. `scheduleBusy`: a scheduled run holds
  * .raider/schedules/running.json (`name` when it is a valid schedule name).
  * `runningWriteFailed`: running.json could not be written, so the run did not start.
- * `mobileNotReady`: a mobile project lacks something a run needs; `checks` says what. Else a message.
+ * `mobileNotReady`: a mobile project lacks something a run needs; `checks` says what.
+ * `mobileNotStarted`: Appium or the phone could not be started, or the user cancelled. Else a message.
  */
 export type StartRunResult =
   | { runId: string }
   | { error: 'scheduleBusy'; name?: string }
   | { error: 'runningWriteFailed' }
   | { error: 'mobileNotReady'; checks: MobileCheck[] }
+  | { error: 'mobileNotStarted'; reason: PrepareError }
   | { error: 'busy' | string }
 
 export interface ActiveRun {

@@ -1,37 +1,11 @@
 // The simulators and emulators on this computer. Everything here answers "none" when the
 // platform's tools aren't installed: a device's name can always be typed instead.
 
-import { execFile } from 'child_process'
-import { constants } from 'fs'
-import { access, readFile } from 'fs/promises'
-import { homedir } from 'os'
+import { readFile } from 'fs/promises'
 import { isAbsolute, join } from 'path'
-import type { MobileDevice, MobileOs } from '@shared/types/mobile'
+import type { DeviceFields, MobileDevice, MobileOs } from '@shared/types/mobile'
 import { safeWarn } from '../../utils/safeLog'
-
-/** Runs a program with its arguments as they are (no shell) and gives its stdout */
-export type RunTool = (file: string, args: string[]) => Promise<string>
-
-export interface DeviceTools {
-  run: RunTool
-  env: NodeJS.ProcessEnv
-  home: string
-  platform: NodeJS.Platform
-}
-
-const runTool: RunTool = (file, args) =>
-  new Promise((resolve, reject) => {
-    // The first simctl call after a restart starts Apple's simulator service, which is slow
-    const options = { timeout: 30_000, maxBuffer: 16 * 1024 * 1024 }
-    execFile(file, args, options, (error, stdout) => (error ? reject(error) : resolve(stdout)))
-  })
-
-const defaultTools = (): DeviceTools => ({
-  run: runTool,
-  env: process.env,
-  home: homedir(),
-  platform: process.platform
-})
+import { deviceTools, findAndroidSdk, systemProgram, type DeviceTools } from './tools'
 
 const newestFirst = (a: MobileDevice, b: MobileDevice): number =>
   b.version.localeCompare(a.version, 'en', { numeric: true })
@@ -54,28 +28,10 @@ export function parseSimulators(json: string): MobileDevice[] {
 async function listSimulators({ run, platform }: DeviceTools): Promise<MobileDevice[]> {
   if (platform !== 'darwin') return []
   // Without Apple's developer tools xcrun opens a system dialog to install them; this doesn't
-  await run('/usr/bin/xcode-select', ['-p'])
+  await run(systemProgram('xcode-select'), ['-p'])
   return parseSimulators(
-    await run('/usr/bin/xcrun', ['simctl', 'list', 'devices', 'available', '--json'])
+    await run(systemProgram('xcrun'), ['simctl', 'list', 'devices', 'available', '--json'])
   )
-}
-
-/** The Android SDK's emulator program, or null when there is none */
-export async function findEmulator({
-  env,
-  home
-}: Pick<DeviceTools, 'env' | 'home'>): Promise<string | null> {
-  const roots = [env.ANDROID_HOME, env.ANDROID_SDK_ROOT, join(home, 'Library', 'Android', 'sdk')]
-  for (const root of roots) {
-    if (!root || !isAbsolute(root)) continue
-    const emulator = join(root, 'emulator', 'emulator')
-    const found = await access(emulator, constants.X_OK).then(
-      () => true,
-      () => false
-    )
-    if (found) return emulator
-  }
-  return null
 }
 
 // Up to Android 12 each version has its own number; from 13 (API 33) on it is the level less 20
@@ -130,9 +86,9 @@ function avdHome({ env, home }: DeviceTools): string {
 const AVD_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
 
 async function listEmulators(tools: DeviceTools): Promise<MobileDevice[]> {
-  const emulator = await findEmulator(tools)
-  if (!emulator) return []
-  const names = (await tools.run(emulator, ['-list-avds']))
+  const sdk = await findAndroidSdk(tools)
+  if (!sdk?.emulator) return []
+  const names = (await tools.run(sdk.emulator, ['-list-avds']))
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => AVD_NAME.test(line))
@@ -153,13 +109,34 @@ export async function listDevices(
   os: MobileOs,
   overrides: Partial<DeviceTools> = {}
 ): Promise<MobileDevice[]> {
-  const tools = { ...defaultTools(), ...overrides }
   try {
+    const tools = await deviceTools(overrides)
     return await (os === 'ios' ? listSimulators(tools) : listEmulators(tools))
   } catch (error) {
     safeWarn(`Listing the ${os} devices failed:`, error instanceof Error ? error.message : error)
     return []
   }
+}
+
+// 26 and 26.0 are the same version
+const sameVersion = (a: string, b: string): boolean =>
+  a.replace(/(?:\.0)+$/, '') === b.replace(/(?:\.0)+$/, '')
+
+/**
+ * The device a project's settings mean, or null when this computer has none like it. The
+ * settings are only compared with the list: what is started is always the list's own id.
+ */
+export function matchDevice(
+  devices: MobileDevice[],
+  { deviceName, platformVersion }: Pick<DeviceFields, 'deviceName' | 'platformVersion'>
+): MobileDevice | null {
+  const named = devices.filter(({ id, name }) => name === deviceName || id === deviceName)
+  return (
+    named.find(({ version }) => sameVersion(version, platformVersion)) ??
+    // One whose version the list doesn't know, or a project that names no version
+    named.find(({ version }) => version === '' || platformVersion === '') ??
+    null
+  )
 }
 
 /** 'list-mobile-devices' */

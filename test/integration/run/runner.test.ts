@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { RunEvent, RunRequest } from '../../../src/shared/types/runEvents'
+import type { MobileCheck } from '../../../src/shared/types/mobile'
 import type { ProjectLayout } from '../../../src/shared/types/projectLayout'
 
 vi.mock('electron', () => ({ app: { getPath: vi.fn(() => os.tmpdir()) } }))
@@ -905,17 +906,19 @@ describe('runner', () => {
       recordable: false,
       unsupportedReason: 'mobile'
     }
-    const missing = [{ id: 'appium' as const, ok: false, detail: '' }]
+    const missing: MobileCheck[] = [
+      { id: 'appium', ok: false, detail: '', problem: 'notInstalled', canSkip: true }
+    ]
 
     it('waits for a project switch, then checks the mobile project it lands on', async () => {
       let settle!: () => void
       activation = new Promise<void>((resolve) => (settle = resolve))
       appState.layout = LAYOUT
-      deps.checkMobile = vi.fn(async () => ({ ready: false, checks: missing }))
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, checks: missing }))
       const pending = startRun(ALL, deps)
       // Main still holds the previous web project while the switch is in flight
       await new Promise((resolve) => setTimeout(resolve, 20))
-      expect(deps.checkMobile).not.toHaveBeenCalled()
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
       appState.layout = MOBILE
       settle()
       activation = Promise.resolve()
@@ -925,18 +928,18 @@ describe('runner', () => {
 
     it('says what is missing, starts nothing and stays free for the next run', async () => {
       appState.layout = MOBILE
-      deps.checkMobile = vi.fn(async () => ({ ready: false, checks: missing }))
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, checks: missing }))
       expect(await startRun(ALL, deps)).toEqual({ error: 'mobileNotReady', checks: missing })
-      expect(deps.checkMobile).toHaveBeenCalledWith(project)
+      expect(deps.prepareMobile).toHaveBeenCalledWith(project, { skip: false })
       expect(deps.spawnCommand).not.toHaveBeenCalled()
       expect(events).toEqual([])
-      deps.checkMobile = vi.fn(async () => ({ ready: true, checks: [] }))
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
       await finishedEvent(await run())
     })
 
     it('runs when ready, one test at a time and without the website options', async () => {
       appState.layout = MOBILE
-      deps.checkMobile = vi.fn(async () => ({ ready: true, checks: [] }))
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
       const id = await run({
         ...ALL,
         workers: 4,
@@ -950,11 +953,20 @@ describe('runner', () => {
       await finishedEvent(id)
     })
 
-    it('skips the check when asked to run anyway', async () => {
+    it('lets nothing stop it when asked to run anyway', async () => {
       appState.layout = MOBILE
-      deps.checkMobile = vi.fn(async () => ({ ready: false, checks: missing }))
+      deps.prepareMobile = vi.fn(async () => {
+        throw new Error('EACCES')
+      })
       await finishedEvent(await run({ ...ALL, skipMobileCheck: true }))
-      expect(deps.checkMobile).not.toHaveBeenCalled()
+      expect(deps.prepareMobile).toHaveBeenCalledWith(project, { skip: true })
+    })
+
+    it('says why the phone could not be started, or that it was cancelled', async () => {
+      appState.layout = MOBILE
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, error: 'cancelled' as const }))
+      expect(await startRun(ALL, deps)).toEqual({ error: 'mobileNotStarted', reason: 'cancelled' })
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
     })
 
     it('refuses a run anyway option that is not a boolean', async () => {
@@ -966,7 +978,7 @@ describe('runner', () => {
 
     it('says the project could not be checked when the check fails', async () => {
       appState.layout = MOBILE
-      deps.checkMobile = vi.fn(async () => {
+      deps.prepareMobile = vi.fn(async () => {
         throw new Error('EACCES')
       })
       expect(await startRun(ALL, deps)).toEqual({ error: "Couldn't check this project." })
@@ -974,9 +986,9 @@ describe('runner', () => {
 
     it('never checks a web project', async () => {
       appState.layout = LAYOUT
-      deps.checkMobile = vi.fn(async () => ({ ready: false, checks: missing }))
+      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, checks: missing }))
       await finishedEvent(await run())
-      expect(deps.checkMobile).not.toHaveBeenCalled()
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
     })
   })
 })
