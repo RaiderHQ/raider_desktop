@@ -157,3 +157,19 @@ export function tapsAnother({ os, nodes }: ScreenTree, node: TreeNode): boolean 
   if (node.tappable) return os === 'android' && isInside
   return !(isInside && isOnlyShown(middle))
 }
+
+/**
+ * What is on or off where this element is: itself, or the button or card that its words are in.
+ * Android says of words that they are on, also inside a button that is off. Null for words that
+ * are in neither, which are never off.
+ */
+export function controlOf({ width, height }: ScreenTree, node: TreeNode): TreeNode | null {
+  // Android can't tap a button that is off
+  const control = [node, ...ancestors(node)].find(
+    ({ tappable, field, attributes }) => tappable || field || attributes.enabled === 'false'
+  )
+  if (!control) return null
+  // What takes taps anywhere, to close the keyboard for example, is no button
+  const isMostOfScreen = control.rect.width * control.rect.height > (width * height) / 2
+  return isMostOfScreen && control !== node ? null : control
+}

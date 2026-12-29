@@ -104,7 +104,7 @@ function startPicking(wc: WebContents | null): void {
  */
 export async function setPickMode(
   on: boolean,
-  purpose: Exclude<PickPurpose, 'repickCheck'> = 'repick'
+  purpose: 'repick' | 'assert' = 'repick'
 ): Promise<{ success: boolean }> {
   if (!on) {
     endPickMode()
@@ -129,7 +129,10 @@ export async function setPickMode(
 }
 
 const isPurpose = (value: unknown): value is PickPurpose =>
-  value === 'repick' || value === 'repickCheck' || value === 'assert'
+  value === 'repick' ||
+  value === 'repickCheck' ||
+  value === 'repickEnabled' ||
+  value === 'assert'
 
 /** Only the app window may switch pick mode; the guest page never can */
 export async function handleSetPickMode(

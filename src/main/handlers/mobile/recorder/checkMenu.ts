@@ -9,6 +9,8 @@ const t = (key: string): string => englishText(`assertions.menu.${key}`)
 
 export interface CheckedElement {
   target: ElementTarget
+  /** What is on or off there; null when nothing is, so there is nothing to check */
+  control: ElementTarget | null
   /** What the test will read as its text now */
   text: string
   field: boolean
@@ -17,7 +19,7 @@ export interface CheckedElement {
 
 /** The checks for an element of the phone's screen: the website's menu without the page's own */
 export function showCheckMenu(
-  { target: element, text, field, secret }: CheckedElement,
+  { target: element, control, text, field, secret }: CheckedElement,
   post: (message: AssertionMessage) => void
 ): void {
   const window = appState.mainWindow
@@ -28,11 +30,12 @@ export function showCheckMenu(
   })
   const wait = (
     label: string,
-    until: 'visible' | 'hidden' | 'enabled'
+    until: 'visible' | 'hidden' | 'enabled',
+    on = element
   ): MenuItemConstructorOptions =>
-    item(label, () => post({ id: randomUUID(), kind: 'wait', element, until }))
-  const check = (label: string, kind: AssertKind): MenuItemConstructorOptions =>
-    item(label, () => post({ id: randomUUID(), kind: 'assert', check: kind, element }))
+    item(label, () => post({ id: randomUUID(), kind: 'wait', element: on, until }))
+  const check = (label: string, kind: AssertKind, on = element): MenuItemConstructorOptions =>
+    item(label, () => post({ id: randomUUID(), kind: 'assert', check: kind, element: on }))
   const ask = (label: string, kind: AssertKind): MenuItemConstructorOptions =>
     item(label, () => post({ pendingAssertion: kind, element, text }))
 
@@ -47,13 +50,13 @@ export function showCheckMenu(
       submenu: [
         wait('waitAppears', 'visible'),
         wait('waitDisappears', 'hidden'),
-        wait('waitEnabled', 'enabled')
+        ...(control ? [wait('waitEnabled', 'enabled', control)] : [])
       ]
     },
     { type: 'separator' },
     check('visible', 'displayed'),
     check('hidden', 'notDisplayed'),
-    check('enabled', 'enabled'),
+    ...(control ? [check('enabled', 'enabled', control)] : []),
     // A password is never read, so it can't be checked either
     ...(secret ? [] : [{ type: 'separator' } as const, ...content])
   ]).popup({ window })

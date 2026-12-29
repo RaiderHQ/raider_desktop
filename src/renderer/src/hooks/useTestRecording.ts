@@ -238,9 +238,12 @@ async function openAndPick(
 
   const pick = waitForPick()
   // Main starts picking once the page has settled: a step that navigates lands first
-  const { kind } = test.steps[index]
-  const on = await (isMobileProject() && (kind === 'assert' || kind === 'wait')
-    ? window.api.setPickMode(true, 'repickCheck')
+  const step = test.steps[index]
+  const checksEnabled =
+    (step.kind === 'assert' && step.check === 'enabled') ||
+    (step.kind === 'wait' && step.until === 'enabled')
+  const on = await (isMobileProject() && (step.kind === 'assert' || step.kind === 'wait')
+    ? window.api.setPickMode(true, checksEnabled ? 'repickEnabled' : 'repickCheck')
     : window.api.setPickMode(true))
   if (!on.success && !leftDuringStart(target)) return { kind: 'notStarted' }
   if (!leftDuringStart(target)) store().setPickingStep(index + 1)

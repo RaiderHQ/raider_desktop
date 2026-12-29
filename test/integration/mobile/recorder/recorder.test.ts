@@ -1119,6 +1119,73 @@ describe('running the earlier steps', () => {
     expect(steps()).toHaveLength(1)
   })
 
+  describe('of a button being enabled', () => {
+    const ENABLED = ['Check it is enabled', 'is enabled']
+    const labels = (): string[] =>
+      mocks.menu.flatMap(({ label, submenu }) => [label, ...(submenu ?? []).map((i) => i.label)])
+    const added = (): object[] => sent('add-assertion-step')
+
+    it('is about the button, not its words, which Android always calls enabled', async () => {
+      await open('android', 'and-catalog')
+      await startPhoneRecording(project)
+      setPhonePick('assert')
+      await tapAt(860, 200)
+      ENABLED.forEach((label) => click(label))
+      click('Check it is visible')
+      const on = (locator: object): object => expect.objectContaining({ locator })
+      const button = on({ by: 'resourceId', value: 'sort-button' })
+      expect(added()).toMatchObject([
+        { check: 'enabled', element: button },
+        { until: 'enabled', element: button },
+        { check: 'displayed', element: on({ by: 'mobileText', text: 'Sort' }) }
+      ])
+      // Another element for such a check
+      setPhonePick('repickEnabled')
+      await tapAt(860, 200)
+      expect(sent('recorder-picked').at(-1)).toMatchObject({ element: button })
+    })
+
+    it('finds a button without an id by its place, never by its words', async () => {
+      await open('android', 'and-catalog')
+      await startPhoneRecording(project)
+      fake.show(
+        fixture('and-catalog').replace(/ content-desc="Sort"| resource-id="sort-button"/g, '')
+      )
+      await act({ kind: 'refresh' })
+      setPhonePick('assert')
+      await tapAt(860, 200)
+      click(ENABLED[0])
+      expect(added()).toMatchObject([{ element: { locator: { by: 'xpath' } } }])
+    })
+
+    it('is about a button that is off, which takes no taps', async () => {
+      await open('android', 'and-catalog')
+      await startPhoneRecording(project)
+      fake.show(
+        fixture('and-catalog').replace(
+          /(resource-id="sort-button" clickable=)"true" enabled="true"/,
+          '$1"false" enabled="false"'
+        )
+      )
+      await act({ kind: 'refresh' })
+      setPhonePick('assert')
+      await tapAt(860, 200)
+      click(ENABLED[0])
+      expect(added()).toMatchObject([{ element: { locator: { value: 'sort-button' } } }])
+    })
+
+    it('is not offered for words that are in no button', async () => {
+      await open('android', 'and-catalog')
+      await startPhoneRecording(project)
+      setPhonePick('assert')
+      await tapAt(100, 200)
+      expect(labels()).toContain('Check it is visible')
+      ENABLED.forEach((label) => expect(labels()).not.toContain(label))
+      setPhonePick('repickEnabled')
+      expect(await tapAt(100, 200)).toEqual({ hint: 'nothingHere' })
+    })
+  })
+
   it('says which step failed', async () => {
     await open('ios')
     vi.stubEnv('RAIDER_SECRET_DEMO', undefined)

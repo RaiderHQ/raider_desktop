@@ -14,7 +14,7 @@ import type {
 import { elementAt } from '../../../../shared/types/mobileScreen'
 import { containerQuery, scrollQuery } from '../../../../shared/mobileLocators'
 import type { AssertionMessage } from '../../../../shared/types/pendingAssertion'
-import type { PickResult } from '../../../../shared/types/pick'
+import type { PickPurpose, PickResult } from '../../../../shared/types/pick'
 import { isStep, type ElementTarget, type Step } from '../../../../shared/types/step'
 import { safeWarn } from '../../../utils/safeLog'
 import { appState } from '../../appState'
@@ -33,11 +33,11 @@ import { showCheckMenu } from './checkMenu'
 import { findInTree, locate, nameOf } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
-import { ancestors, tapsAnother, type ScreenTree, type TreeNode } from './tree'
+import { ancestors, controlOf, tapsAnother, type ScreenTree, type TreeNode } from './tree'
 import { isOver, WebDriverError } from './webdriver'
 
 /** What the next click is for, when it isn't a tap: an element for a step, or one to check */
-export type PhonePick = 'repick' | 'repickCheck' | 'assert'
+export type PhonePick = PickPurpose
 
 interface Swiped {
   id: string
@@ -418,14 +418,17 @@ const isInWebView = (node: TreeNode): boolean =>
 
 async function tap(recording: Recording, x: number, y: number): Promise<MobileActionResult> {
   const { phone, tree, pick } = recording
-  const purpose = pick === 'assert' || pick === 'repickCheck' ? 'check' : 'tap'
-  const node = elementAt(tree.nodes, x, y, purpose)
-  if (!node) return { hint: purpose === 'check' ? 'noText' : 'nothingHere' }
+  const purpose = pick && pick !== 'repick' ? 'check' : 'tap'
+  const clicked = elementAt(tree.nodes, x, y, purpose)
+  const control = clicked && purpose === 'check' ? controlOf(tree, clicked) : null
+  const forState = pick === 'repickEnabled'
+  const node = forState ? control : clicked
+  if (!node) return { hint: purpose === 'check' && !forState ? 'noText' : 'nothingHere' }
   if (isInWebView(node)) return { hint: 'webView' }
   // Keys come and go with the phone's keyboard, and would be the letters of a password
   if (isTypingKey(node)) return { hint: 'keyboard' }
   if (!pick && tapsAnother(tree, node)) return { hint: 'nothingHere' }
-  const located = await locate(tree, node, phone)
+  const located = await locate(tree, node, phone, { itself: forState })
   if (!located) {
     await readScreen(recording)
     return { hint: 'changed' }
@@ -434,14 +437,18 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const { field, secret } = node
   if (pick === 'assert') {
     const text = secret ? '' : await phone.text(element)
+    const state = control && (await locate(tree, control, phone, { itself: true }))
     // Stopped, or no longer picking: a menu would come from nowhere
     if (current !== recording || recording.pick !== pick) return {}
     endPick(recording, { cancelled: true, reason: 'asserted' })
-    showCheckMenu({ target, text, field, secret }, (message: AssertionMessage) => {
-      if (current !== recording) return
-      foldSwipes(recording, target)
-      send('add-assertion-step', message)
-    })
+    showCheckMenu(
+      { target, control: state?.target ?? null, text, field, secret },
+      (message: AssertionMessage) => {
+        if (current !== recording) return
+        foldSwipes(recording, target)
+        send('add-assertion-step', message)
+      }
+    )
     return {}
   }
   if (pick) {

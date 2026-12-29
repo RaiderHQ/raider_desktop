@@ -184,15 +184,17 @@ export interface Located {
 
 /**
  * A target that finds this element and no other, on the phone too. Null when none does: then
- * the screen isn't the one in the tree any more.
+ * the screen isn't the one in the tree any more. For a tap it may find what fills the same box, or
+ * a button's words; with `itself` it never does.
  */
 export async function locate(
   tree: ScreenTree,
   node: TreeNode,
-  phone: LivePhone
+  phone: LivePhone,
+  { itself = false }: { itself?: boolean } = {}
 ): Promise<Located | null> {
   const { os } = tree
-  const box = sameBox(node)
+  const box = itself ? [node] : sameBox(node)
   const xpath = placeXPath(tree, node)
   const name = nameOf(node)
   const base: ElementTarget = {
@@ -220,7 +222,7 @@ export async function locate(
     }
   }
 
-  const text = onlyTextIn(os, node)
+  const text = itself ? null : onlyTextIn(os, node)
   const ways = [
     ...[...idLocators(os, box), ...wordLocators(os, box)].map((locator) => ({ locator, box })),
     ...(text ? wordLocators(os, [text]).map((locator) => ({ locator, box: [text] })) : [])
