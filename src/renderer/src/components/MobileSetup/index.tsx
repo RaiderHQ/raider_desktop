@@ -48,6 +48,10 @@ const MobileSetup: React.FC<{ projectPath: string }> = ({ projectPath }) => {
   }, [missing > 0, projectPath])
 
   if (shownByRun || !checks || checks.length === 0) return null
+  const status =
+    missing > 0
+      ? t('mobileSetup.missing', { count: missing })
+      : t(current?.otherDevice ? 'mobileSetup.allButDevice' : 'mobileSetup.allReady')
   const open = toggled ?? missing > 0
 
   return (
@@ -67,9 +71,7 @@ const MobileSetup: React.FC<{ projectPath: string }> = ({ projectPath }) => {
             {t('mobileSetup.title')}
           </button>
         </Tooltip>
-        <span className="flex-1 text-sm text-neutral-md">
-          {missing === 0 ? t('mobileSetup.allReady') : t('mobileSetup.missing', { count: missing })}
-        </span>
+        <span className="flex-1 text-sm text-neutral-md">{status}</span>
         <button
           type="button"
           disabled={checking}

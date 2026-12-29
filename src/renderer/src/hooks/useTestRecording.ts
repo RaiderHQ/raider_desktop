@@ -538,6 +538,7 @@ async function stopAndSave(t: Translate, options: StopOptions = {}): Promise<voi
         // Nothing is written for it, its trace included
         traceSavedOnStop()
         store().setDraftTest(null)
+        if (!options.leaving) toast(t('testPage.nothingRecorded'))
         options.onDiscarded?.()
         return
       }

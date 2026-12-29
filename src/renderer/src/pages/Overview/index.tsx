@@ -142,6 +142,7 @@ const Overview: React.FC = () => {
   const runActive = useRunStore((state) => state.isActive || state.isStarting)
   const freshLoginNext = useRunStore((state) => state.freshLoginNext)
   const setFreshLoginNext = useRunStore((state) => state.setFreshLoginNext)
+  const recorderOpen = useRecorderStore((s) => s.recordingTarget !== null)
   const recorderRunning = useRecorderStore((s) => s.isRunning)
   const runBusy = runActive || recorderRunning
   const [runSettings, setRunSettings] = useState<RunSettings>(() =>
@@ -1126,7 +1127,12 @@ const Overview: React.FC = () => {
         />
       </div>
 
-      {mobileProject && projectPath && <MobileSetup key={projectPath} projectPath={projectPath} />}
+      {/* Not while recording: the phone shows that it works, and its picture needs the room */}
+      {mobileProject && projectPath && (
+        <div hidden={recorderOpen}>
+          <MobileSetup key={projectPath} projectPath={projectPath} />
+        </div>
+      )}
 
       {isQuick && (
         <div className="flex items-center justify-between gap-4 mb-4 px-4 py-2 rounded-lg border border-neutral-bdr bg-ruby-sub text-sm text-neutral-dk">

@@ -133,6 +133,22 @@ describe('RunPanel', () => {
     expect(screen.getByTestId('run-cancel')).toBeInTheDocument()
   })
 
+  it('says that preparing a phone takes longer only until a test passed there', () => {
+    localStorage.clear()
+    useProjectStore.setState({ layout: { automation: 'appium' } as never })
+    const phase = { phase: 'running' } as const
+    setRun(makeRun(phase, [test1('a', 'started')]))
+    const ui = (): JSX.Element => <RunPanel routeKey="/tests" />
+    const { rerender } = render(ui())
+    expect(screen.getByText('mobileRun.firstTime')).toBeInTheDocument()
+    act(() => setRun(makeRun(phase, [test1('a', 'passed')])))
+    act(() => setRun(makeRun(phase, [test1('a', 'started')])))
+    rerender(ui())
+    expect(screen.getByText('mobileRun.opening')).toBeInTheDocument()
+    useProjectStore.setState({ layout: null })
+    localStorage.clear()
+  })
+
   it('renders nothing for a different routeKey', () => {
     setRun(makeRun())
     const { container } = render(<RunPanel routeKey="/other" />)

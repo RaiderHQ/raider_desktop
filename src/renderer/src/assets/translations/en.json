@@ -616,6 +616,7 @@
     "autosaved": "Changes to this test are saved automatically.",
     "stop": "Stop & save",
     "addAssertion": "Add validation…",
+    "nothingRecorded": "Nothing was recorded, so no test was saved.",
     "assertPickStarting": "Getting ready to pick…",
     "assertPickBanner": "Click the thing you want to check. Press Esc to cancel.",
     "recording": "Recording",
@@ -1041,6 +1042,7 @@
       "cancelNew": "Go back without starting a recording",
       "cancelPick": "Stop picking and keep recording",
       "addAssertion": "Pick something on the page and add a validation for it",
+      "addAssertionPhone": "Pick something on the phone's screen and add a validation for it",
       "examples": "Pick which test in the file to work on",
       "saveAsNew": "Keep these steps as a separate recorded test"
     },
@@ -1054,6 +1056,7 @@
     "failedStep": {
       "editValue": "Change the typed text",
       "rePick": "Pick the element again on the page",
+      "rePickPhone": "Pick the element again on the phone's screen",
       "reRecord": "Record this step and the ones after it again",
       "runAgain": "Run the test again",
       "fixInTest": "Open the failed step in the test",
@@ -1331,6 +1334,7 @@
     "reRecordFrom": "Re-record from step {{m}}",
     "reRecordConfirmTitle": "Re-record from step {{n}}?",
     "reRecordConfirmBody": "Steps {{n}}–{{last}} will be replaced by what you record.",
+    "reRecordConfirmBodyOne": "Step {{n}} will be replaced by what you record.",
     "save": "Save",
     "reason": {
       "notFound": "Couldn't find {{element}}.",
@@ -1801,6 +1805,7 @@
       "phone": "To use one iPhone instead, replace the word auto in that line with the iPhone's identifier. Xcode shows it under Window > Devices and Simulators."
     },
     "firstTime": "Preparing the phone. The first time takes a minute or two.",
+    "opening": "Preparing the phone…",
     "step": {
       "openingApp": "Opening the app…",
       "checking": "Checking what the tests need…",
@@ -1819,13 +1824,14 @@
     "title": "Testing on a phone",
     "ok": "Ready",
     "allReady": "Everything is ready to run tests",
+    "allButDevice": "Ready, except for the device: Raider can't check it",
     "missing_one": "{{count}} thing to do before the first run",
     "missing_other": "{{count}} things to do before the first run",
     "checkAgain": "Check again",
     "otherDevice": "This project's settings name another device, so tests run on that one.",
     "check": {
       "appium": "Appium",
-      "driver": "Control of this kind of phone",
+      "driver": "Appium add-on for this phone",
       "xcode": "Xcode",
       "androidTools": "Android tools",
       "java": "Java",
@@ -1842,11 +1848,12 @@
       "xcodeNotFinished": "Open Xcode once to finish installing it, then check again.",
       "androidToolsMissing": "Install Android Studio and open it once to get the Android tools, then check again.",
       "javaMissing": "Install Android Studio, which includes Java, then check again.",
-      "noPlatform": "This project doesn't say which kind of phone to test on. Choose it in the device settings.",
-      "deviceNotChosen": "Choose a device in the device settings.",
-      "deviceNotFound": "{{name}} isn't among the simulators and emulators on this computer. Choose another one in the device settings.",
+      "noPlatform": "This project doesn't say which kind of phone to test on. Choose it in the device settings on the Files tab.",
+      "deviceNotChosen": "Choose a device in the device settings on the Files tab.",
+      "deviceNotFound": "{{name}} isn't among the simulators and emulators on this computer. Choose another one in the device settings on the Files tab.",
       "noDevices": "There are no simulators or emulators on this computer. Add one in Xcode for iPhone, or in Android Studio for Android.",
-      "appMissing": "Raider can't find the app file {{name}}. Choose it in the device settings."
+      "appMissing": "Raider can't find the app file {{name}}. Choose it in the device settings on the Files tab.",
+      "appNotChosen": "Choose the app file in the device settings on the Files tab."
     },
     "setUp": "Set up Appium",
     "getNode": "Get Node.js",

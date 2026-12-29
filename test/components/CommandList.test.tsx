@@ -197,6 +197,32 @@ describe('CommandList', () => {
     expect(useRecorderStore.getState().guideOpen).toBe(true)
   })
 
+  it('shows the newest step while recording, and only then', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900)
+    const list = (count: number, markLatest: boolean): JSX.Element => (
+      <CommandList
+        steps={Array.from({ length: count }, (_, i) => ({ id: `s${i}`, kind: 'back' }))}
+        setSteps={vi.fn()}
+        onDeleteStep={vi.fn()}
+        showCode={false}
+        markLatest={markLatest}
+      />
+    )
+    const { container, rerender } = render(list(3, false))
+    const box = container.querySelector('.overflow-y-auto') as HTMLElement
+    rerender(list(4, false))
+    expect(box.scrollTop).toBe(0)
+    rerender(list(4, true))
+    expect(box.scrollTop).toBe(900)
+    // Looking at earlier steps is left alone until there is a new one
+    box.scrollTop = 10
+    rerender(list(4, true))
+    expect(box.scrollTop).toBe(10)
+    rerender(list(5, true))
+    expect(box.scrollTop).toBe(900)
+    vi.restoreAllMocks()
+  })
+
   it('has no Show guide when not recording', () => {
     render(<CommandList steps={steps} setSteps={vi.fn()} onDeleteStep={vi.fn()} showCode={false} />)
     expect(screen.queryByText('testPage.showGuide')).not.toBeInTheDocument()

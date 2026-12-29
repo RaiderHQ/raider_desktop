@@ -11,6 +11,7 @@ import { codeFailureReason } from '@shared/failureReason'
 import MobileNotReady from '@components/MobileNotReady'
 import MobilePreparing from '@components/MobilePreparing'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
+import { markPhoneUsed, phoneUsedBefore } from '@foundation/phoneUsedBefore'
 import Tooltip from '@components/Tooltip'
 import Icon from '@components/Icon'
 import {
@@ -159,6 +160,13 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [active])
+
+  // Known while the run is still getting there: a test that is done opened the app
+  const opened = mobile && run !== null && Object.values(run.tests).some((x) => x.state === 'passed')
+  const usedBefore = phoneUsedBefore(projectPath)
+  useEffect(() => {
+    if (opened) markPhoneUsed(run?.projectPath ?? null)
+  }, [opened, run?.projectPath])
 
   // A mobile run that is being prepared, or didn't start, says so where it was started from.
   if (preparing && panelRoute(startingFrom) === routeKey) {
@@ -366,7 +374,9 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
 
       {/* Until the first test is done: the first session on a phone builds and installs things */}
       {mobile && !finished && done === 0 && run.phase !== 'installing' && (
-        <p className="px-3 py-2 text-xs text-neutral-dk">{t('mobileRun.firstTime')}</p>
+        <p className="px-3 py-2 text-xs text-neutral-dk">
+          {t(usedBefore ? 'mobileRun.opening' : 'mobileRun.firstTime')}
+        </p>
       )}
 
       {/* Why a run could not run stays in view even when minimised */}

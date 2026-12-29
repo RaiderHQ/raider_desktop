@@ -158,7 +158,14 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
         (actions || offerRePick || canEditValue || onReRecord) && (
           <div className="flex flex-wrap gap-2">
             {offerRePick && (
-              <Tooltip content={t('tooltips.failedStep.rePick')} position="bottom">
+              <Tooltip
+                content={t(
+                  mapped && 'element' in mapped.step && mapped.step.element?.os
+                    ? 'tooltips.failedStep.rePickPhone'
+                    : 'tooltips.failedStep.rePick'
+                )}
+                position="bottom"
+              >
                 <button type="button" className={ACTION} onClick={onRePick}>
                   {t('failedStep.rePick')}
                 </button>

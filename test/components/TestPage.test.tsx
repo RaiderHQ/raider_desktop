@@ -1228,6 +1228,14 @@ describe('TestPage re-record from the failed step', () => {
     expect(spies.start).not.toHaveBeenCalled()
   })
 
+  it('names one step when it is the last', async () => {
+    api.mapFailedStep.mockResolvedValue({ stepId: 'e', index: 4 })
+    renderPage(five)
+    await opened()
+    fireEvent.click(await screen.findByRole('button', { name: 'failedStep.reRecord' }))
+    expect(screen.getByText('failedStep.reRecordConfirmBodyOne')).toBeInTheDocument()
+  })
+
   it('starts over when the failed step is the first', async () => {
     api.mapFailedStep.mockResolvedValue({ stepId: 'a', index: 0 })
     renderPage(five)

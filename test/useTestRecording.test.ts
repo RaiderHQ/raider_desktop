@@ -435,6 +435,7 @@ describe('useTestRecording', () => {
       expect(api.saveTrace).not.toHaveBeenCalled()
       expect(useRecorderStore.getState().draftTest).toBeNull()
       expect(location).toBe('/overview/tests')
+      expect(mockToast).toHaveBeenCalledWith('testPage.nothingRecorded')
     })
 
     it('leave drops an empty draft without navigating', async () => {
@@ -445,6 +446,7 @@ describe('useTestRecording', () => {
 
       expect(api.saveRecording).not.toHaveBeenCalled()
       expect(location).toBe('/overview/tests/x')
+      expect(mockToast).not.toHaveBeenCalled()
     })
 
     it('is never autosaved, even with a saved test marked open', async () => {

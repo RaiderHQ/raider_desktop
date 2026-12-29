@@ -100,7 +100,7 @@ describe('MobileNotReady', () => {
   it('asks for an app file when none is chosen yet', () => {
     renderAt('/overview', <MobileNotReady notReady={notReady(app(''))} />)
 
-    expect(screen.getByText(/Choose the app file to test before running/)).toBeInTheDocument()
+    expect(screen.getByText(/Choose the app file in the device settings on the Files tab/)).toBeInTheDocument()
     expect(screen.queryByText(/can't find the app file/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open device settings' })).toBeInTheDocument()

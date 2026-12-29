@@ -20,7 +20,7 @@ const MESSAGES: Record<ProblemKey, string> = {
   'device.notChosen': 'mobileSetup.problem.deviceNotChosen',
   'device.notFound': 'mobileSetup.problem.deviceNotFound',
   'device.noneFound': 'mobileSetup.problem.noDevices',
-  'app.notChosen': 'device.chooseAppPrompt',
+  'app.notChosen': 'mobileSetup.problem.appNotChosen',
   'app.missing': 'mobileSetup.problem.appMissing'
 }
 

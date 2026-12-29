@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import MobilePreparing from '@components/MobilePreparing'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
+import useProjectStore from '@foundation/Stores/projectStore'
+import { markPhoneUsed, phoneUsedBefore } from '@foundation/phoneUsedBefore'
 import {
   elementAt,
   type ChosenField,
@@ -72,6 +74,12 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   })
   const purpose = assertPicking || picksCheck ? 'check' : 'tap'
 
+  const projectPath = useProjectStore((s) => s.projectPath)
+  const opened = screen !== null
+  useEffect(() => {
+    if (opened) markPhoneUsed(projectPath)
+  }, [opened, projectPath])
+
   // A new screen has no chosen field, and what was said about the last one is over
   useEffect(() => setField(null), [screen?.revision, purpose])
   useEffect(
@@ -101,7 +109,9 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 gap-3">
         <MobilePreparing onCancel={onCancel} />
-        <p className="text-xs text-neutral-md">{t('mobileRun.firstTime')}</p>
+        {!phoneUsedBefore(projectPath) && (
+          <p className="text-xs text-neutral-md">{t('mobileRun.firstTime')}</p>
+        )}
       </div>
     )
   }
@@ -170,9 +180,13 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     pointer && !busy ? elementAt(screen.elements, pointer.x, pointer.y, purpose) : null
 
   return (
-    <div data-testid="phone-recorder" className="h-full flex gap-3 p-3">
-      {/* Beside the picture, so that it keeps its size when there is a field to type into */}
-      <div className="w-44 shrink-0 flex flex-col gap-2">
+    <div
+      data-testid="phone-recorder"
+      className="h-full flex flex-col min-[700px]:flex-row gap-3 p-3"
+    >
+      {/* Beside the picture, so that it keeps its size when there is a field to type into. In a
+          narrow window that would leave the picture no room */}
+      <div className="min-[700px]:w-44 shrink-0 flex flex-col gap-2">
         <div className="flex gap-2">
           {screen.os === 'android' && (
             <button

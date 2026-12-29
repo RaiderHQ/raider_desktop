@@ -1,6 +1,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import Tooltip from '@components/Tooltip'
+import useProjectStore from '@foundation/Stores/projectStore'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 
 const toolbarButton =
@@ -67,8 +68,10 @@ export function useEscEndsAssertPick(): void {
 export function AddValidationButton({ disabled }: { disabled: boolean }): React.JSX.Element {
   const { t } = useTranslation()
   const assertPicking = useRecorderStore((s) => s.assertPicking)
+  const mobile = useProjectStore((s) => s.layout?.automation === 'appium')
+  const tooltip = mobile ? 'addAssertionPhone' : 'addAssertion'
   return (
-    <Tooltip content={t('tooltips.testPage.addAssertion')} position="bottom">
+    <Tooltip content={t(`tooltips.testPage.${tooltip}`)} position="bottom">
       <button
         type="button"
         onClick={startAssertPick}

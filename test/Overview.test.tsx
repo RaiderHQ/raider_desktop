@@ -488,6 +488,21 @@ describe('Overview Settings Toolbar', (): void => {
     expect(screen.getByText('settings.section.browserOptions')).toBeInTheDocument()
   })
 
+  it('hides what testing on a phone needs while recording: the picture needs the room', async () => {
+    mockApi.checkMobileReady.mockResolvedValueOnce({
+      ready: true,
+      checks: [{ id: 'app', ok: true, detail: '' }]
+    })
+    useProjectStore.setState({ layout: mobileLayout })
+    await renderOverview()
+    const bar = await screen.findByTestId('mobile-setup')
+    expect(bar).toBeVisible()
+    act(() => useRecorderStore.getState().setRecordingTarget({ kind: 'draft' }))
+    expect(bar).not.toBeVisible()
+    act(() => useRecorderStore.getState().setRecordingTarget(null))
+    expect(bar).toBeVisible()
+  })
+
   it('shows no web settings until the layout is known', async () => {
     useProjectStore.setState({ layout: null })
     await renderOverview()

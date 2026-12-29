@@ -86,7 +86,8 @@ describe('the checklist', () => {
     const line = "This project's settings name another device, so tests run on that one."
     api.checkMobileReady.mockResolvedValue({ ready: true, checks: OK, otherDevice: true })
     await show()
-    expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
+    expect(screen.queryByText('Everything is ready to run tests')).not.toBeInTheDocument()
+    expect(screen.getByText(/^Ready, except for the device/)).toBeInTheDocument()
     expect(screen.getByText(line)).toBeInTheDocument()
     await press('Testing on a phone')
     expect(screen.getByText(line)).toBeInTheDocument()
@@ -94,6 +95,7 @@ describe('the checklist', () => {
     answer(OK)
     await press('Check again')
     expect(screen.queryByText(line)).not.toBeInTheDocument()
+    expect(screen.getByText('Everything is ready to run tests')).toBeInTheDocument()
   })
 
   it('is one line when everything is ready, and unfolds', async () => {

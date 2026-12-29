@@ -803,10 +803,12 @@ const TestPage: React.FC<TestPageProps> = ({ row }) => {
       {reRecordingFrom !== null && test && (
         <ConfirmationModal
           title={t('failedStep.reRecordConfirmTitle', { n: reRecordingFrom + 1 })}
-          message={t('failedStep.reRecordConfirmBody', {
-            n: reRecordingFrom + 1,
-            last: test.steps.length
-          })}
+          message={t(
+            reRecordingFrom + 1 < test.steps.length
+              ? 'failedStep.reRecordConfirmBody'
+              : 'failedStep.reRecordConfirmBodyOne',
+            { n: reRecordingFrom + 1, last: test.steps.length }
+          )}
           onConfirm={() => reRecordFrom(reRecordingFrom)}
           onCancel={() => setReRecordingFrom(null)}
         />

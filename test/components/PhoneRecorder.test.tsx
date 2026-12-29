@@ -73,6 +73,21 @@ afterEach(() => {
 })
 
 describe('PhoneRecorder', () => {
+  it('says that the first time takes longer only until the app was open once', () => {
+    localStorage.clear()
+    useProjectStore.setState({ projectPath: '/p' })
+    const waiting = { screen: null, preparing: { step: 'openingApp', device: '' } } as const
+    useMobileStore.setState(waiting)
+    useRecorderStore.setState({ isRecording: false })
+    render(<PhoneRecorder {...props} />)
+    expect(screen.getByText('mobileRun.firstTime')).toBeInTheDocument()
+    act(() => useMobileStore.setState({ screen: phone }))
+    act(() => useMobileStore.setState(waiting))
+    expect(screen.queryByText('mobileRun.firstTime')).toBeNull()
+    localStorage.clear()
+    useProjectStore.setState({ projectPath: null })
+  })
+
   it('sends a click in the units of the phone, with the picture it was made on', async () => {
     render(<PhoneRecorder {...props} />)
     await press([60, 120])

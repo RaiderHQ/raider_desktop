@@ -45,6 +45,13 @@ describe('ConfirmationModal', () => {
     expect(screen.getByText('Delete Item')).toBeInTheDocument()
   })
 
+  it('is a dialog named by its title', () => {
+    render(
+      <ConfirmationModal title="Set up?" message="Sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />
+    )
+    expect(screen.getByRole('dialog', { name: 'Set up?' })).toHaveAttribute('aria-modal', 'true')
+  })
+
   it('renders default title when none provided', () => {
     render(
       <ConfirmationModal message="Sure?" onConfirm={vi.fn()} onCancel={vi.fn()} />
