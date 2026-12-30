@@ -170,7 +170,7 @@ export function viewFromActiveRun(active: ActiveRun): RunView | null {
   return view
 }
 
-const REASON_MAX = 200
+const REASON_MAX = 600
 
 /** Of a run whose tests have these steps, with `hidden` for each value that could be a password */
 interface Showing {
@@ -187,7 +187,9 @@ const firstLine = (
   // Join first: a line can be split across chunks
   const text = shownOutput(printed, steps, hidden).join('')
   const line = text.split(/\r?\n/).find((l) => l.trim() !== '')
-  return line === undefined ? null : line.trim().slice(0, REASON_MAX)
+  if (line === undefined) return null
+  const reason = line.trim()
+  return reason.length > REASON_MAX ? `${reason.slice(0, REASON_MAX)}…` : reason
 }
 
 /** Why a run couldn't run: the first non-blank stderr line, else the first stdout one. */

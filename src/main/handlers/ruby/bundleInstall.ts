@@ -1,5 +1,6 @@
 import path from 'path'
 import { safeExec } from '../../utils/safeExec'
+import { notWritable } from './notWritable'
 import { CommandType } from '@foundation/Types/commandType'
 
 const handler = async (projectPath: string, rubyCommand: string): Promise<CommandType> => {
@@ -27,13 +28,12 @@ const handler = async (projectPath: string, rubyCommand: string): Promise<Comman
       }
     }
     if (result.exitCode !== 0) {
-      if (result.stderr.includes('permission denied')) {
-        return {
-          success: false,
-          error: 'permission.denied',
-          output: `sudo chown -R $(whoami) ${projectPath}`
-        }
-      }
+      const blocked = await notWritable(
+        `${result.stderr}\n${result.stdout}`,
+        normalizedPath,
+        rubyCommand
+      )
+      if (blocked) return { success: false, error: blocked, output: result.stdout.trim() }
 
       const stderr = result.stderr.trim()
       const stdout = result.stdout.trim()
