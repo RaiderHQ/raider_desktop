@@ -1146,6 +1146,34 @@ describe('on Android', () => {
         expect(fake.received.filter(({ path }) => path.endsWith('/click'))).toHaveLength(1)
       })
 
+      it('taps a button that goes away soon, on a screen that always moves', async () => {
+        await open('android', 'and-alert')
+        await startPhoneRecording(project)
+        const sources = (): number => fake.received.filter(({ path }) => path === '/source').length
+        const before = sources()
+        let atTap = 0
+        fake.answer = ({ path }): unknown => {
+          if (path.endsWith('/click')) {
+            atTap = sources()
+            fake.show(fixture('and-detail'))
+            return null
+          }
+          if (path !== '/source' || atTap) return undefined
+          // Another screen each time, and the button is gone after the third
+          const read = sources() - before
+          fake.show(
+            read > 3
+              ? fixture('and-detail')
+              : fixture('and-alert').replace('text="OK"', `text="OK ${read}"`)
+          )
+          return undefined
+        }
+        expect(await replayStepsOnPhone([ok])).toMatchObject({ success: true })
+        expect(atTap - before).toBe(1)
+        await act({ kind: 'back' })
+        expect(steps()).toMatchObject(waits)
+      })
+
       it('waits also when a check came after the message', async () => {
         const locator = { by: 'resourceId', value: 'add-to-cart-button' }
         const there = { ...check, element: { ...ok.element, locator } }

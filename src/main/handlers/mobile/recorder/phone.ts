@@ -108,8 +108,9 @@ export class Phone implements LivePhone {
    * The screen once it stays the same, or after a few seconds for one that never does. The
    * picture and the tree show the same moment: what closes in between, such as an alert Appium
    * answers by itself, would otherwise still take the clicks. Without a tree when it can't be read.
+   * `atOnce` takes it as it is now: what is wanted on it can go away soon.
    */
-  async screen(): Promise<Shown> {
+  async screen({ atOnce = false } = {}): Promise<Shown> {
     let problem: unknown
     const source = async (): Promise<string | null> => {
       try {
@@ -121,12 +122,12 @@ export class Phone implements LivePhone {
       }
     }
     const deadline = Date.now() + SETTLE_MS
-    await sleep(SETTLE_PAUSE_MS)
+    if (!atOnce) await sleep(SETTLE_PAUSE_MS)
     let last = await source()
     let picture: Picture
     for (;;) {
       picture = await this.picture()
-      if (last === null) break
+      if (last === null || atOnce) break
       await sleep(SETTLE_PAUSE_MS)
       const next = await source()
       if (next === last) break

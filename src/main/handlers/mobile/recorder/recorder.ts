@@ -748,7 +748,7 @@ export async function replayStepsOnPhone(steps: unknown): Promise<ReplayResult> 
   const phone = recording.phone.until(signal)
   const lookForMessage = async (target: ElementTarget): Promise<void> => {
     // The tap itself says what is wrong with the phone
-    const tree = await phone.screen().then(
+    const tree = await phone.screen({ atOnce: true }).then(
       (shown) => shown.tree,
       () => null
     )
