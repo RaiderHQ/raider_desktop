@@ -1566,6 +1566,7 @@
   },
   "steps": {
     "removed": "Step removed",
+    "notRemoved": "Nothing was removed, because this test's file was changed outside Raider.",
     "undo": "Undo"
   },
   "files": {
