@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import path from 'path'
 import { ensureUtf8Locale } from '../../utils/locale'
 import { interruptTree, killTree } from '../run/stopChild'
@@ -25,7 +26,9 @@ const DAMAGED =
 
 function damagedDownload(printed: string): string | null {
   const cache = DAMAGED.exec(printed)?.[1]
-  if (!cache) return null
+  // Only downloads may be deleted. A project can keep its packages in its own vendor/cache, and
+  // that one has no specifications beside it
+  if (!cache || !existsSync(path.join(path.dirname(cache), 'specifications'))) return null
   return `a downloaded file seems to be damaged. That can happen when an installation is stopped. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
 }
 

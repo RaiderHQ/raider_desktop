@@ -145,15 +145,20 @@ describe('stopping an install', () => {
 
   // What Bundler 2.4.19, 2.6.9 and 4.0.20 print about a package file that was cut off
   it('explains a damaged download', async () => {
-    const cache = '/Users/maria/my gems/ruby/3.2.0/cache'
-    const says = [
+    const cache = path.join(project, 'vendor', 'my gems', 'ruby', '3.2.0', 'cache')
+    fs.mkdirSync(path.join(cache, '..', 'specifications'), { recursive: true })
+    const says = (cache: string): string[] => [
       `Exception while verifying ${cache}/chunky_png-1.4.0.gem\n--- ERROR REPORT TEMPLATE ---\n\nNoMethodError: undefined method \`size' for nil:NilClass\n`,
       `--- ERROR REPORT TEMPLATE ---\n\n\`\`\`\nGem::Package::FormatError: package metadata is missing in ${cache}/chunky_png-1.4.0.gem\n`
     ]
     const sentence = `a downloaded file seems to be damaged. That can happen when an installation is stopped. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
     const errorOf = async (stderr: string): Promise<string | undefined> =>
       (await handler(project, prints('', stderr, 1))).error
-    for (const said of says) expect(await errorOf(said)).toBe(sentence)
+    for (const said of says(cache)) expect(await errorOf(said)).toBe(sentence)
+    // The project's own copies must not be deleted
+    for (const said of says(path.join(project, 'vendor', 'cache'))) {
+      expect(await errorOf(said)).toBe(said.trim())
+    }
     // Any other failure is still told as it is
     expect(await errorOf('Could not reach host rubygems.org.')).toBe(
       'Could not reach host rubygems.org.'
