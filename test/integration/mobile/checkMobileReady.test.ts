@@ -9,6 +9,9 @@ vi.mock('../../../src/main/utils/safeExec', () => ({
   safeExec: vi.fn().mockResolvedValue({ stdout: '{"examples":[]}', stderr: '', exitCode: 0 })
 }))
 
+const chosenIphone = vi.hoisted(() => vi.fn())
+vi.mock('../../../src/main/handlers/mobile/iphone/store', () => ({ chosenIphone }))
+
 import type { MobileCheckId } from '@shared/types/mobile'
 import type { PortState } from '../../../src/main/handlers/mobile/appiumStatus'
 import setActiveProject from '../../../src/main/handlers/project/setActiveProject'
@@ -73,6 +76,7 @@ async function writeCaps(text: string): Promise<void> {
 }
 
 beforeEach(async () => {
+  chosenIphone.mockReset().mockResolvedValue(null)
   root = await mkdtemp(join(tmpdir(), 'mobile-ready-'))
   project = join(root, 'my project')
   await mkdir(join(project, 'Shop.app'), { recursive: true })
@@ -90,6 +94,36 @@ beforeEach(async () => {
 afterEach(async () => {
   await setActiveProject(null)
   await rm(root, { recursive: true, force: true })
+})
+
+describe('with a real iPhone chosen', () => {
+  beforeEach(() => chosenIphone.mockResolvedValue({ udid: 'I1', name: 'My iPhone', fresh: false }))
+  const answer = async (): Promise<unknown> => {
+    const { ready, iphone, checks } = await checkMobileReady(project, options())
+    return { ready, iphone, problems: checks.flatMap((c) => (c.ok ? [] : [c.problem])) }
+  }
+
+  it('says what is missing for it, not for a simulator', async () => {
+    expect(await problems()).toEqual([
+      'device: notConnected',
+      'signing: noCertificate',
+      'app: unreadable'
+    ])
+    expect(await answer()).toMatchObject({ iphone: true })
+  })
+
+  it('is never ready, and says so, when the settings do not say what the tests do', async () => {
+    const stopped = { ready: false, iphone: true, problems: ['noPlatform'] }
+    await writeCaps('appium:options:\n  app: Shop.app\n')
+    expect(await answer()).toEqual(stopped)
+    await rm(join(project, 'config', 'capabilities.yml'))
+    expect(await answer()).toEqual(stopped)
+  })
+
+  it('does not count for Android', async () => {
+    await writeCaps(android())
+    expect(await answer()).not.toHaveProperty('iphone', true)
+  })
 })
 
 describe('checkMobileReady', () => {

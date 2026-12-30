@@ -277,6 +277,15 @@ describe('loadRaiderResults', () => {
     expect(rows![1].screenshot).toBeUndefined()
   })
 
+  it('knows that no picture was taken because of another app', async () => {
+    const note = { content_type: 'text/plain', path: 'attachments/0-note.txt' }
+    const failed = (name: string): object =>
+      r(`F: ${name}`, 'failed', { attachments: [{ ...note, name }] })
+    const api = makeApi({ 'run.json': run([failed('Another app was open'), failed('log')]) })
+    const rows = await loadRaiderResults('/proj', api)
+    expect(rows!.map((row) => row.otherAppOpen)).toEqual([true, undefined])
+  })
+
   it('maps the first video/* attachment to row.video under resultsDir', async () => {
     const api = makeApi({
       'run.json': run([

@@ -190,6 +190,15 @@ describe('startAppium', () => {
     expect(ownsAppium()).toBe(false)
   })
 
+  it("has a real iPhone's defaults for one run only", async () => {
+    const defaults = { 'appium:udid': 'I1', 'appium:noReset': true }
+    expect(await startAppium({ ...(await options()), defaults })).toBe(true)
+    const { args } = await report()
+    expect(JSON.parse(args[args.indexOf('--default-capabilities') + 1])).toEqual(defaults)
+    await endRunAppium()
+    expect(ownsAppium()).toBe(false)
+  })
+
   it('starts one for two callers at once', async () => {
     const start = await options()
     expect(await Promise.all([startAppium(start), startAppium(start)])).toEqual([true, true])

@@ -36,7 +36,11 @@ const program = (file: string, body: string): void => {
 
 const APPIUM = `
 const at = process.argv
-require('http').createServer((q, r) => r.end(JSON.stringify({ value: { ready: true, build: { version: '3.9.1' } } })))
+require('http').createServer((q, r) => {
+  const session = q.method === 'POST' && q.url === '/session' && { sessionId: 's1', capabilities: {} }
+  if (session) require('fs').appendFileSync(process.env.RAIDER_E2E_ROOT + '/log', 'session\\n')
+  r.end(JSON.stringify({ value: session || { ready: true, build: { version: '3.9.1' } } }))
+})
   .listen(Number(at[at.indexOf('--port') + 1]), at[at.indexOf('--address') + 1])
 require('fs').appendFileSync(process.env.RAIDER_E2E_ROOT + '/log', 'appium ' + [process.pid, ...at.slice(2)].join(' ') + '\\n')
 process.once('SIGTERM', () => process.exit(0))
@@ -66,8 +70,31 @@ if (fs.existsSync(flag('npm-hangs'))) {
   program(path.join(bin, 'xcodebuild'), `console.log('Xcode 26.0')`)
   program(path.join(bin, 'open'), LOG)
   program(
+    path.join(bin, 'plutil'),
+    `const values = { CFBundleIdentifier: 'dev.example.shop', CFBundleName: 'Shop', CFBundleExecutable: 'Shop', 'CFBundleSupportedPlatforms.0': 'iPhoneOS' }
+const value = values[process.argv[3]]
+if (value) console.log(value)
+else process.exit(1)`
+  )
+  program(
+    path.join(bin, 'security'),
+    `const fs = require('fs'); const pem = fs.readFileSync(process.env.RAIDER_E2E_ROOT + '/team.pem', 'utf-8')
+const id = new (require('crypto').X509Certificate)(pem).fingerprint.replaceAll(':', '')
+console.log(process.argv[2] === 'find-identity' ? '  1) ' + id + ' "Apple Development: Test (X)"' : pem)`
+  )
+  program(
     path.join(bin, 'xcrun'),
     `${LOG}
+if (args[0] === 'devicectl') {
+  const at = flag('on-phone')
+  const answer = (result) => fs.writeFileSync(args[args.indexOf('--json-output') + 1], JSON.stringify({ result }))
+  const command = args.slice(1, 4).join(' ')
+  if (command.startsWith('list devices')) answer({ devices: fs.existsSync(flag('iphone')) ? [JSON.parse(fs.readFileSync(flag('iphone')))] : [] })
+  if (command === 'device info lockState') answer({ passcodeRequired: false })
+  if (command === 'device info apps') answer({ apps: fs.existsSync(at) ? [{ bundleIdentifier: 'dev.example.shop', url: fs.readFileSync(at, 'utf-8') }] : [] })
+  if (command === 'device install app') { fs.writeFileSync(at, 'file:///' + Date.now()); answer({}) }
+  process.exit(0)
+}
 const device = { name: 'iPhone 17', udid: 'U1', isAvailable: true }
 if (args[1] === 'list') {
   const listed = args[3] === 'available' || fs.existsSync(flag('booted')) ? [device] : []
@@ -319,5 +346,70 @@ test.describe('Getting a phone ready', () => {
     electronApp.process().kill('SIGKILL')
     await expect.poll(() => alive(pid(1)), { timeout: 10_000 }).toBe(false)
     fs.rmSync(flag('tests-hang'))
+  })
+
+  test("runs on the user's own iPhone, without deleting the app or replacing it unasked", async ({
+    electronApp,
+    page
+  }) => {
+    const udid = '00008140-000000000000001C'
+    const subject = '/CN=Apple Development: Test/OU=TEAM123456/O=Test'
+    execFileSync(
+      'openssl',
+      ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', subject].concat([
+        '-keyout',
+        flag('team.key'),
+        '-out',
+        flag('team.pem')
+      ]),
+      { stdio: 'ignore' }
+    )
+    const connected = {
+      hardwareProperties: { udid, reality: 'physical', deviceType: 'iPhone' },
+      connectionProperties: { transportType: 'wired', pairingState: 'paired' },
+      deviceProperties: {
+        name: 'Test iPhone',
+        osVersionNumber: '27.2',
+        developerModeStatus: 'enabled'
+      }
+    }
+    fs.writeFileSync(flag('iphone'), JSON.stringify(connected))
+    // The user's own copy of the app
+    fs.writeFileSync(flag('on-phone'), 'file:///from-xcode')
+    await openProject(electronApp, page, 'ios')
+    await setUp(page)
+    await expect(page.getByTestId('mobile-setup')).toContainText('Everything is ready')
+    const project = path.join(root, 'shop')
+    fs.rmSync(path.join(project, 'Shop.app'))
+    fs.mkdirSync(path.join(project, 'Shop.app'))
+    fs.writeFileSync(path.join(project, 'Shop.app', 'Shop'), 'one')
+    const settings = path.join(project, 'config', 'capabilities.yml')
+    const before = fs.readFileSync(settings, 'utf-8')
+
+    await page.getByRole('button', { name: 'Files', exact: true }).click()
+    await page.getByLabel('Device', { exact: true }).selectOption(`iphone:${udid}`)
+    await expect(page.getByTestId('iphone-options')).toBeVisible()
+    expect(fs.readFileSync(settings, 'utf-8')).toBe(before)
+
+    await run(page)
+    const message = page.getByTestId('mobile-not-ready')
+    await expect(message).toContainText('Test iPhone')
+    await expect(message.getByRole('button', { name: 'Run anyway' })).toHaveCount(0)
+    expect(calls('xcrun devicectl device install')).toEqual([])
+    expect(calls('appium')).toEqual([])
+    expect(testRuns()).toEqual([])
+    await message.getByRole('button', { name: 'Replace and run' }).click()
+    await expect.poll(() => testRuns().length).toBeGreaterThan(0)
+    expect(calls('xcrun devicectl device install')).toHaveLength(1)
+    expect(calls('session')).toHaveLength(1)
+    expect(calls('xcrun simctl boot')).toEqual([])
+    const defaults = JSON.parse(calls('appium')[0].match(/\{.*?\}/)![0])
+    expect(defaults).toMatchObject({ 'appium:udid': udid, 'appium:noReset': true })
+
+    // Its own copy needs no question
+    await page.getByRole('button', { name: 'Run again' }).click()
+    await expect.poll(() => calls('session').length).toBe(2)
+    expect(calls('xcrun devicectl device install')).toHaveLength(1)
+    expect(log().some((line) => line.includes('uninstall'))).toBe(false)
   })
 })

@@ -83,6 +83,9 @@ describe('IPC Contract', () => {
     // Mobile projects
     'getDeviceSettings',
     'saveDeviceSettings',
+    'getIphoneSettings',
+    'saveIphoneChoice',
+    'answerIphoneQuestion',
     'checkMobileReady',
     'chooseAppFile',
     'listMobileDevices',

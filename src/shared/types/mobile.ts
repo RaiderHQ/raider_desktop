@@ -1,4 +1,5 @@
 import type { MobileScreen } from './mobileScreen'
+import type { IphoneDetail, IphoneError } from './iphone'
 import type { Step } from './step'
 
 /** One of the two systems a mobile test runs on */
@@ -59,8 +60,19 @@ export interface MobileProblems {
    * noPlatform: the settings don't say whether to test on iOS or Android;
    * noneFound: there is no device at all on this computer
    */
-  device: 'noPlatform' | 'notChosen' | 'notFound' | 'noneFound'
-  app: 'notChosen' | 'missing'
+  device:
+    | 'noPlatform'
+    | 'notChosen'
+    | 'notFound'
+    | 'noneFound'
+    /** The chosen iPhone */
+    | 'notConnected'
+    | 'notPaired'
+    | 'developerModeOff'
+  /** For a real iPhone, whose apps have to be signed */
+  signing: 'noCertificate' | 'chooseTeam'
+  /** forSimulator: a real iPhone can't open it; unreadable: not an app at all */
+  app: 'notChosen' | 'missing' | 'forSimulator' | 'unreadable'
 }
 
 export type MobileCheckId = keyof MobileProblems
@@ -85,6 +97,8 @@ export interface MobileReadiness {
   checks: MobileCheck[]
   /** The project's file names another device than the chosen one, and the tests run on that one */
   otherDevice?: true
+  /** The tests run on a real iPhone, where Run anyway could cost someone their app's data */
+  iphone?: true
 }
 
 /** What the app is doing to get a phone ready for a run or a recording */
@@ -95,6 +109,9 @@ export type PrepareStep =
   | 'waitingForDevice'
   /** For a recording: Appium opens the app on the phone */
   | 'openingApp'
+  /** For a run on a real iPhone */
+  | 'installingApp'
+  | 'preparingIphone'
 
 /** Why nothing could be started, when every check was fine */
 export type PrepareError =
@@ -109,6 +126,16 @@ export type PrepareError =
   | 'unknownPhones'
   /** Only before a run: the project asks for any iPhone that is connected */
   | 'anyPhone'
+  /** On a real iPhone; IphoneProblem says what */
+  | 'iphone'
+  /** Only websites and simulators can be recorded so far */
+  | 'iphoneRecording'
+
+/** Goes with the error 'iphone' */
+export interface IphoneProblem {
+  reason: IphoneError
+  iphone: IphoneDetail
+}
 
 /** Why a recording on a phone didn't start */
 export type StartRecordingError =

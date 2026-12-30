@@ -45,6 +45,8 @@ export interface TestResult {
   status: string
   attachments?: Attachment[]
   screenshot?: string
+  /** No picture was taken: another app was open on a real iPhone */
+  otherAppOpen?: true
   video?: string
   traces?: TraceRef[]
   comparisons?: ScreenshotComparison[]

@@ -1,4 +1,4 @@
-import type { MobileCheck, PrepareError } from './mobile'
+import type { IphoneProblem, MobileCheck, PrepareError } from './mobile'
 import type { PackagesQuestion } from './packages'
 
 /**
@@ -154,9 +154,14 @@ export type StartRunResult =
   | { runId: string }
   | { error: 'scheduleBusy'; name?: string }
   | { error: 'runningWriteFailed' }
-  | { error: 'mobileNotReady'; checks: MobileCheck[] }
+  | { error: 'mobileNotReady'; checks: MobileCheck[]; iphone?: true }
   /** `devices`: for otherPhone, the ids of the devices the tests could run on */
-  | { error: 'mobileNotStarted'; reason: PrepareError; devices?: string[] }
+  | {
+      error: 'mobileNotStarted'
+      reason: PrepareError
+      devices?: string[]
+      iphone?: IphoneProblem
+    }
   /** A phone is being recorded */
   | { error: 'recording' }
   | { error: 'packagesAsked' }

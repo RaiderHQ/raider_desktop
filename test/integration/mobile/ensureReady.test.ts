@@ -46,6 +46,9 @@ beforeEach(() => {
     namedDevice: vi.fn(async () => 'none' as const),
     otherAndroidsConnected: vi.fn(async () => []),
     isSettingUp: () => false,
+    chosenIphone: vi.fn(async () => null),
+    prepareIphone: vi.fn(),
+    unprotectedIphone: vi.fn(async () => null),
     serverFolder: () => '/data/server',
     send: (event) => events.push(event)
   }
@@ -105,6 +108,70 @@ describe('ensureReady', () => {
     deps.isSettingUp = (): boolean => vi.mocked(deps.inspect).mock.calls.length > 0
     expect(await ensureReady('/p', {}, deps)).toEqual(settingUp)
     expect(deps.startAppium).not.toHaveBeenCalled()
+  })
+
+  describe('on a real iPhone', () => {
+    const iphone = { udid: 'I1', name: 'My iPhone', fresh: false }
+    beforeEach(() => {
+      found.iphone = iphone
+      found.team = 'TEAM123456'
+      deps.prepareIphone = vi.fn(async () => ({
+        ready: true as const,
+        udid: 'I1',
+        iphone: true as const
+      }))
+    })
+
+    it('leaves everything to its own preparation, and gives Appium the defaults', async () => {
+      expect(await ensureReady('/p', { forRun: true }, deps)).toMatchObject({ iphone: true })
+      expect(deps.startDevice).not.toHaveBeenCalled()
+      const [, options] = vi.mocked(deps.prepareIphone).mock.calls[0]
+      await options.startAppium({ 'appium:noReset': true })
+      expect(deps.startAppium).toHaveBeenCalledWith(
+        expect.objectContaining({ defaults: { 'appium:noReset': true } })
+      )
+    })
+
+    it('does not let Run anyway past anything', async () => {
+      const anyway = { forRun: true, skip: true }
+      const stopped = { ready: false, checks: missing, iphone: true as const }
+      deps.inspect = vi.fn(async () => ({ ...stopped, found }))
+      expect(await ensureReady('/p', anyway, deps)).toEqual(stopped)
+      // Not even known which system the project is for
+      deps.inspect = vi.fn(async () => ({ ...stopped, found: null }))
+      expect(await ensureReady('/p', anyway, deps)).toEqual(stopped)
+      // An Appium of the user's, on a computer where Raider has none of its own
+      Object.assign(found, { appiumAnswers: true, install: null })
+      deps.inspect = vi.fn(async () => ({ ready: true, checks: [], found }))
+      expect(await ensureReady('/p', anyway, deps)).toMatchObject({ reason: 'otherAppium' })
+      deps.inspect = vi.fn(async () => {
+        throw new Error('EACCES')
+      })
+      deps.chosenIphone = vi.fn(async () => iphone)
+      await expect(ensureReady('/p', anyway, deps)).rejects.toThrow('EACCES')
+      expect(deps.prepareIphone).not.toHaveBeenCalled()
+      expect(deps.startAppium).not.toHaveBeenCalled()
+    })
+
+    it('is not for recordings yet', async () => {
+      expect(await ensureReady('/p', {}, deps)).toEqual({ ready: false, error: 'iphoneRecording' })
+    })
+
+    it('stops for one that only the project names', async () => {
+      delete found.iphone
+      deps.unprotectedIphone = vi.fn(async () => ({
+        reason: 'notChosen' as const,
+        phone: 'My iPhone'
+      }))
+      const stopped = { reason: 'notChosen', iphone: { phone: 'My iPhone' } }
+      for (const skip of [false, true]) {
+        expect(await ensureReady('/p', { forRun: true, skip }, deps)).toMatchObject(stopped)
+      }
+      // Not even known what the project is for
+      deps.inspect = vi.fn(async () => ({ ready: false, checks: [], found: null }))
+      expect(await ensureReady('/p', { forRun: true, skip: true }, deps)).toMatchObject(stopped)
+      expect(deps.startAppium).not.toHaveBeenCalled()
+    })
   })
 
   it('run anyway starts what it can and goes on', async () => {

@@ -50,6 +50,7 @@ import type {
   MobileOs,
   MobileReadiness
 } from '@shared/types/mobile'
+import type { IphoneChange, IphoneSettings } from '@shared/types/iphone'
 import type { AcceptBaselineResult } from '@shared/types/acceptBaseline'
 import type {
   TraceEntryResult,
@@ -174,6 +175,14 @@ export interface WindowApi extends RunApi {
   ) => Promise<{ path: string } | { cancelled: true } | { error: string }>
   /** The simulators or emulators on this computer; none when their tools aren't installed */
   listMobileDevices: (os: MobileOs) => Promise<MobileDevice[]>
+  /** The connected iPhones, and the one this project uses on this computer */
+  getIphoneSettings: (projectPath: string) => Promise<IphoneSettings | { error: string }>
+  saveIphoneChoice: (
+    projectPath: string,
+    change: IphoneChange
+  ) => Promise<{ ok: true } | { error: string }>
+  /** The user's yes to a question about an iPhone; false when it isn't open any more */
+  answerIphoneQuestion: (id: string) => Promise<boolean>
   /** What setting up Appium would download; null when the project isn't an open mobile one */
   getAppiumSetup: (projectPath: string) => Promise<AppiumSetupInfo | null>
   setUpAppium: (projectPath: string) => Promise<AppiumSetupResult>

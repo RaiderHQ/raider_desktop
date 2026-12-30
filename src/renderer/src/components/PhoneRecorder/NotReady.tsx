@@ -11,7 +11,7 @@ import { useRunStore } from '@foundation/Stores/runStore'
 import { buttonClass } from './buttonClass'
 
 // These are put right in the device settings
-const IN_SETTINGS = ['noPlatform', 'noPhone', 'otherPlatform', 'sessionFailed']
+const IN_SETTINGS = ['noPlatform', 'noPhone', 'otherPlatform', 'sessionFailed', 'iphoneRecording']
 
 /** Why a recording on a phone didn't start, and the ways forward */
 const PhoneNotReady: React.FC = () => {

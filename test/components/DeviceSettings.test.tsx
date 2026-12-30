@@ -58,6 +58,8 @@ const api = {
   checkMobileReady: vi.fn(),
   listMobileDevices: vi.fn(),
   chooseAppFile: vi.fn(),
+  getIphoneSettings: vi.fn(),
+  saveIphoneChoice: vi.fn(),
   // Opening a project in the store activates it and lists its files
   setActiveProject: vi.fn().mockResolvedValue({ success: true }),
   readDirectory: vi.fn().mockResolvedValue([])
@@ -65,6 +67,14 @@ const api = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  api.getIphoneSettings.mockResolvedValue({
+    phones: [],
+    teams: [],
+    chosen: null,
+    app: null,
+    picturesShowOtherApps: false
+  })
+  api.saveIphoneChoice.mockResolvedValue({ ok: true })
   api.getDeviceSettings.mockResolvedValue({
     platform: 'ios',
     runOn: 'ios',

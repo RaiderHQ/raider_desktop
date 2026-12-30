@@ -6,6 +6,7 @@ import yaml from 'js-yaml'
 import type { MobileDevice, MobileOs } from '@shared/types/mobile'
 import { detectMobilePlatform } from './capabilitiesFile'
 import { activeDevice, capabilitiesPath, readDeviceSettings, readSettingsFile } from './deviceFiles'
+import { settingName } from './iphone/settings'
 import { findAndroidSdk, type DeviceTools } from './tools'
 
 export type NamedDevice =
@@ -46,13 +47,15 @@ function namesIn(capsText: string, os: MobileOs): Names {
   const block =
     isRecord(root) && detectMobilePlatform(capsText) === 'cross_platform' ? root[os] : root
   if (!isRecord(block)) return nothing
-  const options = isRecord(block['appium:options']) ? block['appium:options'] : {}
-  const all: Record<string, unknown> = { ...block, ...options }
-  const value = (name: string): string => String(all[name] ?? all[`appium:${name}`] ?? '').trim()
+  const plain = (part: Record<string, unknown>): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(part).map(([key, value]) => [settingName(key), value]))
+  const { options, ...outside } = plain(block)
+  const all = { ...outside, ...(isRecord(options) ? plain(options) : {}) }
+  const value = (name: string): string => String(all[name] ?? '').trim()
   return {
     avd: os === 'android' ? value('avd') : '',
     udid: value('udid'),
-    hasUdid: 'udid' in all || 'appium:udid' in all
+    hasUdid: 'udid' in all
   }
 }
 

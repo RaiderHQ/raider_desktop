@@ -37,6 +37,13 @@ describe('FailureDetails', () => {
     setReadFile(true)
   })
 
+  it('says why there is no picture', () => {
+    const { rerender } = render(<FailureDetails failure={failure} />)
+    expect(screen.queryByText('failedStep.otherAppOpen')).not.toBeInTheDocument()
+    rerender(<FailureDetails failure={failure} otherAppOpen collapsed />)
+    expect(screen.getByText('failedStep.otherAppOpen')).toBeVisible()
+  })
+
   it('renders the message and exception class', () => {
     render(<FailureDetails failure={failure} projectPath="/p" />)
     expect(screen.getByText('expected true')).toBeInTheDocument()

@@ -32,7 +32,7 @@ const PLAIN_SEVERAL = /^[\w.:/$*,-]{1,200}$/
 const DRIVER_NAMES: Record<MobileOs, string> = { ios: 'XCUITest', android: 'UiAutomator2' }
 
 // The first session on a phone builds and installs what controls it
-const STARTUP: Record<MobileOs, Record<string, number>> = {
+export const STARTUP: Record<MobileOs, Record<string, number>> = {
   ios: { wdaLaunchTimeout: 300_000, wdaConnectionTimeout: 300_000 },
   android: {
     adbExecTimeout: 120_000,

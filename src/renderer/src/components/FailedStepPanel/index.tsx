@@ -86,7 +86,7 @@ const FailedStepPanel: React.FC<FailedStepPanelProps> = ({
       label={t('failedStep.whenFailed')}
       path={result.screenshot ?? null}
       version={result.finishedAt}
-      missing={t('failedStep.noRunPicture')}
+      missing={t(result.otherAppOpen ? 'failedStep.otherAppOpen' : 'failedStep.noRunPicture')}
     />
   )
 
