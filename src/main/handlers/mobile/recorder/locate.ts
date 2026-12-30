@@ -9,6 +9,7 @@ import type { ElementTarget, Locator } from '../../../../shared/types/step'
 import { signsOf } from '../../../../shared/fieldSecrecy'
 import { mobileQuery, type MobileQuery } from '../../../../shared/mobileLocators'
 import { ownNames, type FieldNames } from '../../../../shared/sameField'
+import { isPasswordFieldName } from '../../../../shared/passwordCode'
 import { shortenName } from '../../../../shared/shortenName'
 import { xpathLiteral } from '../../../../shared/locatorSelectors'
 import { ancestors, sameRect, type ScreenTree, type TreeNode } from './tree'
@@ -246,6 +247,26 @@ export function namesOf(node: TreeNode): FieldNames {
   }
   return Object.fromEntries(
     Object.entries(names).filter((entry): entry is [string, string] => !!entry[1])
+  )
+}
+
+/**
+ * Whether its own names say that it is for a password. To the phone it is none while it shows one,
+ * and Raider may never have seen it hidden.
+ */
+export function isNamedForPassword(node: TreeNode): boolean {
+  const { field, attributes, children, resourceId, label } = node
+  if (!field) return false
+  // On an iPhone the id and the label can be what is in the field, which is no name
+  const content = attributes.value ?? attributes.text
+  const isPassword = (names: string[], from: 'id' | 'words'): boolean =>
+    names.some((name) => name !== content && isPasswordFieldName(name, from))
+  // Some apps have a field's label as a text in it
+  const inside = children.filter((child) => !child.field).map(({ text }) => text)
+  return (
+    isPassword([resourceId, attributes.name ?? ''], 'id') ||
+    isPassword([label, ...inside], 'words') ||
+    isPasswordFieldName(placeholderOf(node) ?? '', 'words')
   )
 }
 

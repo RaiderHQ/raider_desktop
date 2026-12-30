@@ -58,9 +58,11 @@ import {
   treeRows
 } from './inspect'
 import {
+  allFieldSigns,
   fieldSigns,
   findAgain,
   findInTree,
+  isNamedForPassword,
   locate,
   nameOf,
   prove,
@@ -69,7 +71,7 @@ import {
 } from './locate'
 import { Phone } from './phone'
 import { replayOnPhone, type ReplayResult } from './replay'
-import { secrecyOf, seenFields, type Secrecy, type SeenField } from './secrecy'
+import { contentShown, secrecyOf, seenFields, type Secrecy, type SeenField } from './secrecy'
 import {
   controlOf,
   isInWebView,
@@ -190,6 +192,16 @@ function closePhone(phone: Phone, timeoutMs?: number): Promise<void> {
 const messageOf = (error: unknown): string =>
   error instanceof WebDriverError ? error.code : ((error as Error)?.name ?? 'unknown')
 
+/** What one shows is a password from then on, wherever else it is said */
+function rememberPasswords({ tree, known }: Recording): void {
+  const signs = allFieldSigns(tree)
+  for (const node of tree.nodes) {
+    if (node.secret) known.addField([fieldSigns(tree, node)])
+    else if (isNamedForPassword(node) || known.isField([signs.get(node) ?? {}]))
+      known.addField([signs.get(node) ?? {}], contentShown(node))
+  }
+}
+
 async function readScreen(recording: Recording): Promise<void> {
   const { phone } = recording
   const { tree: read, picture, problem, turned = false } = await phone.screen()
@@ -202,7 +214,7 @@ async function readScreen(recording: Recording): Promise<void> {
   recording.turned = turned
   recording.revision++
   recording.field = null
-  for (const node of tree.nodes) if (node.secret) recording.known.addField([fieldSigns(tree, node)])
+  rememberPasswords(recording)
   for (const field of seenFields(tree)) recording.hidden.set(JSON.stringify(field), field)
   const keys = new Set(keyboardParts(tree))
   sendEvent({
@@ -606,7 +618,11 @@ function fieldSecrecy(
   // One that shows its password now is no password field to the phone
   const signs = field ? signsOnScreen(tree, node, target) : []
   // Its placeholder can change along with that, but not what is in it
-  const secret = node.secret || known.isField(signs) || (!!field && known.isSecret(node.text))
+  const secret =
+    node.secret ||
+    isNamedForPassword(node) ||
+    known.isField(signs) ||
+    (!!field && known.isSecret(node.text))
   return { secret, signs }
 }
 

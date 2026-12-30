@@ -15,6 +15,7 @@ import {
   allFieldSigns,
   candidatesFor,
   findsWanted,
+  isNamedForPassword,
   namesOf,
   placeholderOf,
   signsOfWay,
@@ -91,6 +92,12 @@ function heldBy(node: TreeNode): { text: FoundText; isDots: boolean } | null {
   return text === '' || isPlaceholder ? null : { text: foundText(text), isDots: DOTS.test(text) }
 }
 
+/** What a field shows of itself, when that is neither its placeholder nor dots */
+export function contentShown(node: TreeNode): FoundText | undefined {
+  const held = heldBy(node)
+  return held && !held.isDots ? held.text : undefined
+}
+
 export function secrecyOf(
   tree: ScreenTree,
   known: KnownSecrets,
@@ -100,6 +107,7 @@ export function secrecyOf(
   // As the recorder decides it. That knows which way finds the field; here it could be any
   const isPasswordField = (node: TreeNode): boolean =>
     node.secret ||
+    isNamedForPassword(node) ||
     known.isSecret(node.text) ||
     known.isField([signs.get(node) ?? {}]) ||
     seen.some(

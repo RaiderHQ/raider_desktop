@@ -12,6 +12,11 @@ const NEUTRAL =
 // Before the word for a password. After it, all but the above is, as password_policy
 const ABOUT = /^(?:forgot|forgotten|reset|show|hide|toggle|change|no|invalid|wrong|missing|label)$/
 
+// The name of a field on a phone's screen also has these, which say nothing of what is in it
+const OF_FIELD =
+  /^(?:edit|edittext|entry|textfield|textinput|required|optional|mandatory|here|please)$/
+const NOT_ITSELF = /^(?:search|find|filter|name|type)$/
+
 const READS_VALUE =
   /(?:\.(?:(?:dom_)?attribute|property)\(\s*(?:["']value["']|:value)\s*\)|\[\s*(?:["']value["']|:value)\s*\]|\.value)$/
 const CONVERTED = /(?:\.(?:text|to_s|strip|chomp|downcase|upcase))+$/
@@ -37,6 +42,25 @@ export function nameTells(name: string): 'password' | 'nothing' | 'other' {
   const after = words.slice(at + 1)
   const isIt = after.every((w) => NEUTRAL.test(w) || PASSWORD.test(w))
   return isIt && !words.slice(0, at).some((w) => ABOUT.test(w)) ? 'password' : 'other'
+}
+
+/**
+ * Whether this is what a field for a password is called. Not a hint for one: that is no password.
+ * An id can have its app or screen before it, and a label can say more after it, as in
+ * "Password (at least 8 characters)".
+ */
+export function isPasswordFieldName(name: string, from: 'id' | 'words'): boolean {
+  const own = name.replace(/^[\w.]+:id\//, '')
+  const parts = own.split(from === 'id' ? /[.:/]/ : /[*,:;(\n]/).filter((part) => part.trim())
+  const part = parts.at(from === 'id' ? -1 : 0) ?? ''
+  return [own, part].some((each) => {
+    const words = wordsOf(each).filter((word) => !OF_FIELD.test(word))
+    // Known to be a field, so that "PIN" is enough
+    return (
+      !words.some((word) => NOT_ITSELF.test(word)) &&
+      nameTells([...words, 'field'].join(' ')) === 'password'
+    )
+  })
 }
 
 /** `above`: the lines before it, for a variable that is set there */

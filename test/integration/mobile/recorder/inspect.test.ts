@@ -513,6 +513,74 @@ describe('a password', () => {
     expect(everything(tree, known)).toContain('password-input')
   })
 
+  describe('that is shown already when Raider first sees its field', () => {
+    const EDIT = 'android.widget.EditText'
+    const network = (field: string): ScreenTree =>
+      android(
+        view(
+          'resource-id="com.android.settings:id/ssid" hint="Network name*" text="Hello42"',
+          '',
+          EDIT
+        ),
+        field,
+        view(
+          'text="Joining with qzx7Wolf" bounds="[0,900][100,950]"',
+          '',
+          'android.widget.TextView'
+        )
+      )
+    const ios = (attributes: string): ScreenTree =>
+      readTree(
+        `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800"><XCUIElementTypeTextField ${attributes} value="qzx7Wolf" visible="true" x="0" y="50" width="99" height="30"/></XCUIElementTypeApplication></AppiumAUT>`,
+        'ios'
+      )
+
+    it.each([
+      ['its id', 'resource-id="com.android.settings:id/password"', ''],
+      ['its label', 'content-desc="Password*, *required"', ''],
+      ['its placeholder', 'hint="Password"', ''],
+      ['a text in it', '', view('text="Password"', '', 'android.widget.TextView')]
+    ])('is hidden on Android by %s', (_what, names, inside) => {
+      const tree = network(view(`${names} password="false" text="qzx7Wolf"`, inside, EDIT))
+      const all = everything(tree, new KnownSecrets())
+      expect(all).not.toContain('qzx7')
+      expect(all).toContain('Hello42')
+      expect(search(searchTexts(tree, secrecyOf(tree, new KnownSecrets())), 'qzx7')).toEqual([])
+    })
+
+    it.each([
+      ['its id', 'name="login-password"'],
+      ['its label', 'name="qzx7Wolf" label="Password"'],
+      ['its placeholder', 'name="qzx7Wolf" label="qzx7Wolf" placeholderValue="Enter password"']
+    ])('is hidden on an iPhone by %s', (_what, names) => {
+      expect(everything(ios(names), new KnownSecrets())).not.toContain('qzx7')
+    })
+
+    it.each([
+      ['a hint for one', 'resource-id="password_hint" hint="Password hint" text="qzx7Wolf"'],
+      ['an address', 'resource-id="forgot_password_email" hint="Email" text="qzx7Wolf"'],
+      ['a search', 'resource-id="search" hint="Search passwords" text="qzx7Wolf"'],
+      ['a field that says password only as its content', 'resource-id="note" text="password"']
+    ])('does not hide %s', (_what, attributes) => {
+      const tree = android(view(attributes, '', EDIT))
+      expect(describeIn(tree, tree.nodes[0]).text).toBe(tree.nodes[0].text)
+    })
+
+    it('does not hide a button that says password', () => {
+      const tree = android(
+        view('resource-id="password" text="Forgot password?"', '', 'android.widget.Button')
+      )
+      expect(describeIn(tree, tree.nodes[0])).toMatchObject({ text: 'Forgot password?' })
+    })
+
+    it('does not take what is typed on an iPhone for the name of its field', () => {
+      const xml =
+        '<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800"><XCUIElementTypeTextField name="password" label="password" value="password" placeholderValue="Search" visible="true" x="0" y="50" width="99" height="30"/></XCUIElementTypeApplication></AppiumAUT>'
+      const tree = readTree(xml, 'ios')
+      expect(describeIn(tree, tree.nodes[1]).text).toBe('password')
+    })
+  })
+
   it('makes a field one for passwords when it holds one that was typed', () => {
     const known = new KnownSecrets()
     known.addField([], 'k9z')
@@ -722,10 +790,11 @@ describe('a password', () => {
     })
 
     it('another field in the same place, or the next one of a form that uses one for all', () => {
-      const known = sawIt(saved('ios-login'))
-      const other = shownIos(fixture('ios-login'), 'Berlin')
-      for (const change of [/password-input|Password input|Enter password/g, /Enter password/g]) {
-        const tree = readTree(other.replace(change, 'City'), 'ios')
+      const login = fixture('ios-login').replace(/password-input|Password input/g, 'answer')
+      const known = sawIt(readTree(login, 'ios'))
+      const other = shownIos(login, 'Berlin')
+      for (const change of [/"answer"|"Enter password"/g, /"Enter password"/g]) {
+        const tree = readTree(other.replace(change, '"City"'), 'ios')
         const field = tree.nodes.find(({ text }) => text === 'Berlin')!
         expect(describeIn(tree, field, known).text).toBe('Berlin')
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findsPassword, withoutFound } from '@shared/passwordCode'
+import { findsPassword, isPasswordFieldName, withoutFound } from '@shared/passwordCode'
 
 const check = (given: string, matcher = "eq('nope')"): string => `expect(${given}).to ${matcher}`
 
@@ -76,6 +76,62 @@ describe('findsPassword', () => {
     expect(findsPassword(check('email.value'), ["email = find(id: 'x')"])).toBe(false)
     expect(findsPassword(check('a'), ["field = find(id: 'email')", 'a = field.value'])).toBe(false)
   })
+})
+
+describe('isPasswordFieldName', () => {
+  it.each([
+    'com.android.settings:id/password',
+    'password-input',
+    'passwordEditText',
+    'password_entry',
+    'login.password',
+    // The screen is about a forgotten one, the field is for the new one
+    'forgotPassword.newPassword',
+    'com.app:id/pin_entry',
+    'pin'
+  ])('takes the id %s for one', (id) => expect(isPasswordFieldName(id, 'id')).toBe(true))
+
+  it.each([
+    'com.password.manager:id/email',
+    'com.app:id/username',
+    'password_hint',
+    'forgot_password_email',
+    'search_password',
+    'map_pin_name',
+    'secretary',
+    ''
+  ])('does not take the id %s for one', (id) => expect(isPasswordFieldName(id, 'id')).toBe(false))
+
+  it.each([
+    'Password*, *required',
+    'Password (at least 8 characters)',
+    'Password (required)',
+    'Password required',
+    '* Password',
+    'Enter your password here',
+    'Confirm password',
+    'New Password:',
+    'Passcode',
+    'PIN'
+  ])('takes the words %s for one', (words) =>
+    expect(isPasswordFieldName(words, 'words')).toBe(true)
+  )
+
+  it.each([
+    'Email',
+    'Search',
+    'Search passwords',
+    'Network name*',
+    'Forgot password?',
+    'Show password',
+    'Password hint',
+    'Hint for your password reset',
+    'Wrong password',
+    'Shipping PIN code',
+    ''
+  ])('does not take the words %s for one', (words) =>
+    expect(isPasswordFieldName(words, 'words')).toBe(false)
+  )
 })
 
 describe('withoutFound', () => {
