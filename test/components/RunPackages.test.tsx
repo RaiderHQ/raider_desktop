@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RunPackagesDialog } from '@components/RunPackages'
 import InstallPackagesDialog from '@components/InstallPackagesDialog'
 import useProjectStore from '@foundation/Stores/projectStore'
@@ -125,6 +125,50 @@ describe('RunPackagesDialog', () => {
     const at = focusByClick(ask())
     fireEvent.keyDown(at, { key: 'Tab', shiftKey: true })
     expect(screen.getByRole('button', { name: 'Install' })).toHaveFocus()
+  })
+
+  describe('in a window too low for the text', () => {
+    let height: ReturnType<typeof vi.spyOn>[] = []
+    const heights = (content: number, visible: number): void => {
+      height.forEach((spy) => spy.mockRestore())
+      height = [
+        vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(content),
+        vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(visible)
+      ]
+    }
+    afterEach(() => height.forEach((spy) => spy.mockRestore()))
+
+    it('Tab reaches the text, to scroll it; the focus still starts on Not now', () => {
+      heights(400, 270)
+      ask()
+      const text = screen.getByRole('region', { name: en.packages.details })
+      expect(text).toHaveTextContent('/rubies/3.4.12/gems')
+      expect(text).toHaveAttribute('tabindex', '0')
+      const notNow = screen.getByRole('button', { name: 'Not now' })
+      expect(notNow).toHaveFocus()
+      screen.getByRole('button', { name: 'Install' }).focus()
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+      expect(text).toHaveFocus()
+      fireEvent.keyDown(text, { key: 'Tab', shiftKey: true })
+      expect(screen.getByRole('button', { name: 'Install' })).toHaveFocus()
+    })
+
+    it('is not a stop when all of it fits, and follows the size of the window', () => {
+      heights(400, 400)
+      ask()
+      expect(screen.queryByRole('region')).toBeNull()
+      heights(400, 270)
+      act(() => void window.dispatchEvent(new Event('resize')))
+      const text = screen.getByRole('region')
+      text.focus()
+      heights(400, 400)
+      act(() => void window.dispatchEvent(new Event('resize')))
+      expect(screen.queryByRole('region')).toBeNull()
+      // Still inside, so Escape and Tab keep working
+      expect(text).toHaveFocus()
+      fireEvent.keyDown(text, { key: 'Tab', shiftKey: true })
+      expect(screen.getByRole('button', { name: 'Install' })).toHaveFocus()
+    })
   })
 
   it('closes when another project is opened', () => {

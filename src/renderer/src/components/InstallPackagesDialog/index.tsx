@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import Button from '@components/Button'
@@ -38,6 +38,19 @@ const InstallPackagesDialog: React.FC<InstallPackagesDialogProps> = ({
   const titleId = useId()
   const bodyId = useId()
   const dialogRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  // In a low window the text doesn't fit, and a keyboard can scroll only what it can reach
+  const [scrolls, setScrolls] = useState(false)
+  const measure = (): void => {
+    const body = bodyRef.current
+    if (body) setScrolls(body.scrollHeight > body.clientHeight)
+  }
+  // After every render: the place comes later than the rest
+  useLayoutEffect(measure)
+  useEffect(() => {
+    window.addEventListener('resize', measure)
+    return (): void => window.removeEventListener('resize', measure)
+  }, [])
 
   // Focus starts on Not now, so a key pressed for the page behind never installs anything
   useEffect(() => {
@@ -55,14 +68,14 @@ const InstallPackagesDialog: React.FC<InstallPackagesDialogProps> = ({
     }
     if (e.key !== 'Tab') return
     const all = Array.from(
-      dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]') ?? []
+      dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], [tabindex="0"]'
+      ) ?? []
     )
     const first = all[0]
     const last = all[all.length - 1]
-    // On the panel itself after a click on the text
-    const outside =
-      document.activeElement === dialogRef.current ||
-      !dialogRef.current?.contains(document.activeElement)
+    // Also on the panel or a text that fits, after a click there
+    const outside = !all.includes(document.activeElement as HTMLElement)
     if (e.shiftKey && (outside || document.activeElement === first)) {
       e.preventDefault()
       last?.focus()
@@ -102,7 +115,15 @@ const InstallPackagesDialog: React.FC<InstallPackagesDialogProps> = ({
             {title}
           </h2>
         </div>
-        <div id={bodyId} className="px-6 py-4 space-y-3 overflow-y-auto text-sm text-neutral-dk">
+        <div
+          id={bodyId}
+          ref={bodyRef}
+          role={scrolls ? 'region' : undefined}
+          aria-label={scrolls ? t('packages.details') : undefined}
+          // -1 rather than none: it keeps a focus it already has when the window grows
+          tabIndex={scrolls ? 0 : -1}
+          className="px-6 py-4 space-y-3 overflow-y-auto text-sm text-neutral-dk focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ruby"
+        >
           {children}
           <div role="status" className="space-y-3">
             {place === undefined && <p>{t('packages.finding')}</p>}

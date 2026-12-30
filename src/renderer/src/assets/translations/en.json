@@ -1697,6 +1697,7 @@
     "usesNames": "The tests can't run yet. This project uses {{names}}, and the packages those need. Some or all of them aren't installed.",
     "andMore_one": "{{names}} and {{count}} more",
     "andMore_other": "{{names}} and {{count}} more",
+    "details": "What is installed, and where",
     "finding": "Finding out where they go…",
     "shared": "They go into the Ruby on this computer (version {{version}}), in this folder:",
     "othersUseIt": "Other projects on this computer can use this Ruby too.",
