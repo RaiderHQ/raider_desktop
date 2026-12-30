@@ -744,6 +744,10 @@
       "importError": "Import failed: {{error}}",
       "replaying": "Replaying to breakpoint..."
     },
+    "notOpened": {
+      "message": "Raider couldn't open {{site}}. Check that the address is right and that the website is running, then try again.",
+      "tryAgain": "Try again"
+    },
     "breakpoint": {
       "recordFromHere": "Record from here",
       "replayFailed": "Replay failed",
