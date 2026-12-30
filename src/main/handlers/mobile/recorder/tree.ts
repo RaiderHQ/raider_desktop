@@ -190,7 +190,7 @@ export function keyboardParts({ nodes }: ScreenTree): TreeNode[] {
   if (!isOpen) return []
   return nodes.filter(
     ({ keyboard, children }) =>
-      keyboard || (children.length > 0 && children.every((child) => child.keyboard))
+      keyboard || (children.length > 0 && children.every((child) => child.key))
   )
 }
 

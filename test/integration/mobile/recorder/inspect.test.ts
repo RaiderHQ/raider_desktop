@@ -300,6 +300,16 @@ describe('what is meant at a point', () => {
         'keyboard'
       ])
     })
+
+    it("keeps the rest when something as big as the screen holds only the phone's own", () => {
+      const own = '<XCUIElementTypeKeyboard visible="true" x="0" y="600" width="400" height="90"/>'
+      const tree = phone(holder(whole, rest) + holder(whole, own))
+      expect([at(tree, 30, 110), at(tree, 30, 710), at(tree, 70, 620)]).toEqual([
+        'Enter your PIN',
+        'Forgot PIN',
+        'keyboard'
+      ])
+    })
   })
 
   it('goes back out over elements that only hold another of their size', () => {
