@@ -22,6 +22,7 @@ import {
 } from '../../../../src/main/handlers/mobile/recorder/locate'
 import { secrecyOf, seenFields } from '../../../../src/main/handlers/mobile/recorder/secrecy'
 import {
+  keyboardParts,
   readTree,
   type ScreenTree,
   type TreeNode
@@ -247,6 +248,58 @@ describe('what is meant at a point', () => {
         }
       }
     }
+  })
+
+  describe("on an app's own keys, which can say that they are a keyboard's", () => {
+    const element = (type: string, name: string, box: number[], traits: string): string => {
+      const [x, y, width, height] = box
+      return `<XCUIElementType${type} name="${name}" label="${name}" visible="true" accessible="true" x="${x}" y="${y}" width="${width}" height="${height}" traits="${traits}"/>`
+    }
+    const holder = (box: string, inside: string): string =>
+      `<XCUIElementTypeOther visible="true" accessible="false" ${box}>${inside}</XCUIElementTypeOther>`
+    const keys = [1, 2, 3]
+      .map((n) => element('Button', `${n}`, [n * 100 - 50, 500, 60, 60], 'KeyboardKey, Button'))
+      .join('')
+    const rest =
+      element('StaticText', 'Enter your PIN', [20, 100, 200, 30], 'StaticText') +
+      element('Button', 'Forgot PIN', [20, 700, 200, 40], 'Button')
+    const whole = 'x="0" y="0" width="400" height="800"'
+    const pad = holder('x="0" y="480" width="400" height="100"', keys)
+    const phone = (inside: string): ScreenTree =>
+      readTree(
+        `<AppiumAUT><XCUIElementTypeApplication visible="true" ${whole}>${inside}</XCUIElementTypeApplication></AppiumAUT>`,
+        'ios'
+      )
+    const at = (tree: ScreenTree, x: number, y: number): string | undefined =>
+      isBehindKeyboard(tree, x, y, true) ? 'keyboard' : elementsAt(tree, x, y)[0]?.label
+
+    it.each([
+      ['beside the rest', holder(whole, rest + keys)],
+      ['in a box of their own', holder(whole, rest + pad)]
+    ])('selects them and all else: %s', (_where, inside) => {
+      const tree = phone(inside)
+      expect([at(tree, 30, 110), at(tree, 30, 710), at(tree, 70, 520)]).toEqual([
+        'Enter your PIN',
+        'Forgot PIN',
+        '1'
+      ])
+      expect(keyboardParts(tree)).toEqual([])
+    })
+
+    it.each([
+      ['<XCUIElementTypeKeyboard', 'x="0" y="600" width="400" height="90"/>'],
+      [
+        '<XCUIElementTypeOther name="SystemInputAssistantView"',
+        'x="0" y="600" width="400" height="44"/>'
+      ]
+    ])("keeps the rest when the phone's own is open too: %s", (type, box) => {
+      const tree = phone(holder(whole, rest + keys) + `${type} visible="true" ${box}`)
+      expect([at(tree, 30, 110), at(tree, 30, 710), at(tree, 70, 620)]).toEqual([
+        'Enter your PIN',
+        'Forgot PIN',
+        'keyboard'
+      ])
+    })
   })
 
   it('goes back out over elements that only hold another of their size', () => {

@@ -77,10 +77,13 @@ export type MobileHint =
   | 'keyboard'
   /** An iPhone leaves its keyboard out of pictures while a password is typed */
   | 'keyboardHidden'
+  /** The same for one without a key that closes it, as a number pad */
+  | 'keyboardHiddenNoReturn'
   /** Chosen for a step, but it is no part of the app */
   | 'keyboardPick'
   /** Clicked in Inspect: what is behind it can't be used, and it is no part of the app */
   | 'keyboardOver'
+  | 'keyboardOverNoReturn'
   | 'noText'
   | 'notScrollable'
   /** Android's keyboard can't be closed, and the swipe would go across it */

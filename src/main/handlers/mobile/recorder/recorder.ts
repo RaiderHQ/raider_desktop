@@ -73,7 +73,7 @@ import { secrecyOf, seenFields, type Secrecy, type SeenField } from './secrecy'
 import {
   controlOf,
   isInWebView,
-  isKeyboardPart,
+  keyboardParts,
   isOnKeyboard,
   isOnMessage,
   partOfCard,
@@ -204,6 +204,7 @@ async function readScreen(recording: Recording): Promise<void> {
   recording.field = null
   for (const node of tree.nodes) if (node.secret) recording.known.addField([fieldSigns(tree, node)])
   for (const field of seenFields(tree)) recording.hidden.set(JSON.stringify(field), field)
+  const keys = new Set(keyboardParts(tree))
   sendEvent({
     type: 'screen',
     screen: {
@@ -219,7 +220,7 @@ async function readScreen(recording: Recording): Promise<void> {
           visible,
           tappable,
           hasText,
-          ...(isKeyboardPart(node) && { keyboard: true })
+          ...(keys.has(node) && { keyboard: true })
         }
       })
     }
@@ -524,6 +525,12 @@ const hidesKeyboard = ({ tree, typesSecret }: Recording): boolean =>
   tree.nodes.some(({ secret, visible }) => secret && visible) &&
   tree.nodes.some(({ keyboard, visible }) => keyboard && visible)
 
+/** A number pad has no key that closes it, so none is named then */
+const hasReturn = ({ tree }: Recording): boolean =>
+  tree.nodes.some((node) => node.visible && !isTypingKey(node))
+const hiddenHint = (recording: Recording): MobileHint =>
+  hasReturn(recording) ? 'keyboardHidden' : 'keyboardHiddenNoReturn'
+
 /** The element when it is on a message, and the tree can tell later whether it is gone */
 function messageButtonIn(tree: ScreenTree, target: ElementTarget): MessageButton | null {
   const { locator } = target
@@ -544,7 +551,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     // Keys come and go with the phone's keyboard, and would be the letters of a password. What is
     // behind it can't be tapped
     if (!clicked || isTypingKey(clicked)) {
-      return { hint: hidesKeyboard(recording) ? 'keyboardHidden' : 'keyboard' }
+      return { hint: hidesKeyboard(recording) ? hiddenHint(recording) : 'keyboard' }
     }
   }
   let node = forState ? control : clicked
@@ -661,7 +668,7 @@ function whyNoTap(recording: Recording, node: TreeNode): MobileHint | null {
   const { tree } = recording
   const { x, y, width, height } = node.rect
   if (isOnKeyboard(tree, x + width / 2, y + height / 2) && isTypingKey(node)) {
-    return hidesKeyboard(recording) ? 'keyboardHidden' : 'keyboard'
+    return hidesKeyboard(recording) ? hiddenHint(recording) : 'keyboard'
   }
   if (!tapsAnother(tree, node)) return null
   return tree.os === 'android' && node.tappable ? 'buttonInMiddle' : 'nothingHere'
@@ -847,7 +854,7 @@ async function useField(
     )
   }
   await readScreen(recording)
-  return hidesKeyboard(recording) ? { hint: 'keyboardHidden' } : {}
+  return hidesKeyboard(recording) ? { hint: hiddenHint(recording) } : {}
 }
 
 function perform(recording: Recording, action: MobileAction): Promise<MobileActionResult> {
@@ -1013,13 +1020,14 @@ const why = (): { hint: MobileHint } => ({
 function whichElement(
   recording: Recording,
   which: unknown
-): { node: TreeNode; by?: Candidate } | 'gone' | 'keyboardPick' | 'keyboardOver' | null {
+): { node: TreeNode; by?: Candidate } | 'gone' | MobileHint | null {
   const { tree, selected, revision, pick } = recording
   if (typeof which !== 'object' || which === null) return null
   const { x, y, after, element, around, again } = which as Record<string, unknown>
   if (isNumber(x) && isNumber(y)) {
     if (isBehindKeyboard(tree, x, y, !hidesKeyboard(recording))) {
-      return pick ? 'keyboardPick' : 'keyboardOver'
+      if (pick) return 'keyboardPick'
+      return hasReturn(recording) ? 'keyboardOver' : 'keyboardOverNoReturn'
     }
     const all = elementsAt(tree, x, y)
     const at = isNumberOf(after) ? all.indexOf(tree.nodes[after]) : -1

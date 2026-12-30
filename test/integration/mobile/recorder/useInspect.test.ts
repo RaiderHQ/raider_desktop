@@ -382,6 +382,27 @@ describe("where the phone's keyboard is", () => {
     expect(asked('/click')).toBe(0)
   })
 
+  it('names no return key where there is none, as on a number pad', async () => {
+    const xml = fixture('ios-login-typed').replace(
+      /name="Return" label="return"/,
+      'name="delete" label="Delete"'
+    )
+    await start('ios', 'ios-login-typed')
+    fake.show(xml)
+    await refresh()
+    expect(at(60, 600)).toEqual({ hint: 'keyboardOverNoReturn' })
+    await use(inspect(PASSWORD), 'tap')
+    const typed = await actOnPhone(screen().revision, { kind: 'type', text: 'x' })
+    expect(typed.hint).toBe('keyboardHiddenNoReturn')
+    expect(at(60, 600)).toEqual({ hint: 'keyboardOverNoReturn' })
+    expect(await use(at(40, 800) as InspectedElement, 'tap')).toEqual({
+      hint: 'keyboardHiddenNoReturn'
+    })
+    expect(await actOnPhone(screen().revision, { kind: 'tap', x: 60, y: 600 })).toMatchObject({
+      hint: 'keyboardHiddenNoReturn'
+    })
+  })
+
   it('selects nothing behind a keyboard that is in the picture, nor its keys', async () => {
     await start('ios', 'ios-login-typed')
     for (const [x, y] of [

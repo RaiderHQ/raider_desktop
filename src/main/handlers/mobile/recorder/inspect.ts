@@ -32,7 +32,7 @@ import {
   ancestors,
   controlOf,
   isInWebView,
-  isKeyboardPart,
+  keyboardParts,
   partOfCard,
   sameRect,
   tapsAnother,
@@ -92,8 +92,9 @@ const isBare = ({ tappable, field, label, accessibilityId, resourceId }: TreeNod
   !tappable && !field && label === '' && accessibilityId === '' && resourceId === ''
 
 /** The elements without the phone's keyboard and what holds it. An app's own bar on it stays. */
-function withoutKeyboard({ nodes }: ScreenTree): TreeNode[] {
-  const parts = nodes.filter(isKeyboardPart)
+function withoutKeyboard(tree: ScreenTree): TreeNode[] {
+  const { nodes } = tree
+  const parts = keyboardParts(tree)
   if (parts.length === 0) return nodes
   const left = new Set(parts.flatMap((part) => [part, ...ancestors(part)]))
   return nodes.filter((node) => !left.has(node))
@@ -109,9 +110,7 @@ export function isBehindKeyboard(
   y: number,
   isInPicture: boolean
 ): boolean {
-  const isOn = tree.nodes.some(
-    (node) => node.visible && isKeyboardPart(node) && contains(node.rect, x, y)
-  )
+  const isOn = keyboardParts(tree).some(({ visible, rect }) => visible && contains(rect, x, y))
   if (!isOn || isInPicture) return isOn
   // An iPhone says of what the keyboard covers that it isn't visible
   const isCovered = ({ rect, attributes }: TreeNode): boolean =>

@@ -42,6 +42,7 @@ const IOS_BEHIND = ['Application', 'Window']
 // These lie on top of the content's edge and nobody means them
 const IOS_SCROLL_BAR = /^(?:Vertical|Horizontal) scroll bar/
 
+const IOS_KEYBOARD = 'XCUIElementTypeKeyboard'
 const IOS_SUGGESTIONS = 'SystemInputAssistantView'
 
 /** The bar above an iPhone's keyboard, which can repeat what is typed */
@@ -133,7 +134,7 @@ export function readTree(xml: string, os: MobileOs): ScreenTree {
         own.key ||
         (os === 'ios' &&
           (parent?.keyboard ||
-            source.tag === 'XCUIElementTypeKeyboard' ||
+            source.tag === IOS_KEYBOARD ||
             own.accessibilityId === IOS_SUGGESTIONS))
     }
     parent?.children.push(node)
@@ -180,9 +181,18 @@ export function withoutCopy(node: TreeNode): TreeNode {
   return at
 }
 
-/** Part of the phone's keyboard, also what holds the keys below it */
-export const isKeyboardPart = ({ keyboard, children }: TreeNode): boolean =>
-  keyboard || children.some(({ key }) => key)
+/**
+ * The parts of the phone's keyboard, also what holds the keys below it. An app can say of its own
+ * keys, as those for a PIN, that they are a keyboard's: without the phone's own there are none.
+ */
+export function keyboardParts({ nodes }: ScreenTree): TreeNode[] {
+  const isOpen = nodes.some((node) => node.tag === IOS_KEYBOARD || isSuggestions(node))
+  if (!isOpen) return []
+  return nodes.filter(
+    ({ keyboard, children }) =>
+      keyboard || (children.length > 0 && children.every((child) => child.keyboard))
+  )
+}
 
 /** Android only: whether this is on a message in front of the app, a window smaller than the screen */
 export function isOnMessage({ os, width, height }: ScreenTree, node: TreeNode): boolean {
