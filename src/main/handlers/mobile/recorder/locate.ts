@@ -11,7 +11,7 @@ import { mobileQuery, type MobileQuery } from '../../../../shared/mobileLocators
 import { ownNames, type FieldNames } from '../../../../shared/sameField'
 import { shortenName } from '../../../../shared/shortenName'
 import { xpathLiteral } from '../../../../shared/locatorSelectors'
-import { ancestors, type ScreenTree, type TreeNode } from './tree'
+import { ancestors, sameRect, type ScreenTree, type TreeNode } from './tree'
 import { WebDriverError } from './webdriver'
 
 const MAX_WORDS = 200
@@ -28,11 +28,6 @@ export const looksGeneratedNative = (id: string): boolean =>
   /\d{8,}/.test(id) ||
   /^_Tt/.test(id) ||
   /^:r[0-9a-z]*:$/.test(id)
-
-const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1
-
-export const sameRect = (a: Rect, b: Rect): boolean =>
-  near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height)
 
 /**
  * The element with those right around and inside it that fill the same box, itself first. iOS

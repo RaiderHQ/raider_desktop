@@ -17,6 +17,8 @@ export interface ScreenElement {
   tappable: boolean
   /** Shows words, or is a field: worth a check */
   hasText: boolean
+  /** Part of the phone's keyboard */
+  keyboard?: boolean
 }
 
 export type MobileDirection = 'up' | 'down' | 'left' | 'right'
@@ -77,6 +79,8 @@ export type MobileHint =
   | 'keyboardHidden'
   /** Chosen for a step, but it is no part of the app */
   | 'keyboardPick'
+  /** Clicked in Inspect: what is behind it can't be used, and it is no part of the app */
+  | 'keyboardOver'
   | 'noText'
   | 'notScrollable'
   /** Android's keyboard can't be closed, and the swipe would go across it */

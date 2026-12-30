@@ -345,6 +345,157 @@ describe('a button on a message of the app', () => {
   })
 })
 
+describe("where the phone's keyboard is", () => {
+  const at = (x: number, y: number): unknown => keep(inspectOnPhone(screen().revision, { x, y }))
+  const typePassword = async (): Promise<void> => {
+    await start('ios', 'ios-login-typed')
+    await use(inspect(PASSWORD), 'tap')
+    const typed = await actOnPhone(screen().revision, { kind: 'type', text: 'x' })
+    expect(typed.hint).toBe('keyboardHidden')
+  }
+
+  it('selects what the picture shows there while a password is typed', async () => {
+    await typePassword()
+    // The bar with suggestions covers its lower half
+    const title = at(60, 535)
+    expect(title).toMatchObject({ kind: 'text', name: 'Test Credentials', visible: true })
+    await use(title as InspectedElement, 'check')
+    click('Check its text is exactly…')
+    expect(sent('add-assertion-step')).toMatchObject([{ text: 'Test Credentials' }])
+    // A tab below the keys, which the phone calls visible
+    expect(at(40, 800)).toMatchObject({ name: 'Shop, tab, 1 of 5' })
+    expect(await use(at(40, 800) as InspectedElement, 'tap')).toEqual({ hint: 'keyboardHidden' })
+  })
+
+  it('says that the keyboard lies over it when no test can use it', async () => {
+    await typePassword()
+    // On the bar with suggestions, a letter, a tab below the keys, and Return
+    for (const [x, y] of [
+      [100, 565],
+      [60, 600],
+      [200, 830],
+      [348, 776]
+    ])
+      expect(at(x, y)).toEqual({ hint: 'keyboardOver' })
+    setPhonePick('repick')
+    expect(at(100, 565)).toEqual({ hint: 'keyboardPick' })
+    expect(asked('/click')).toBe(0)
+  })
+
+  it('selects nothing behind a keyboard that is in the picture, nor its keys', async () => {
+    await start('ios', 'ios-login-typed')
+    for (const [x, y] of [
+      [60, 535],
+      [60, 600],
+      [200, 830],
+      [348, 776]
+    ])
+      expect(at(x, y)).toEqual({ hint: 'keyboardOver' })
+    expect(at(60, 522)).toMatchObject({ name: 'Test Credentials' })
+    const flagged = screen().elements.filter(({ keyboard, visible }) => keyboard && visible)
+    expect(flagged.map(({ rect }) => rect)).toContainEqual({
+      x: 0,
+      y: 573,
+      width: 402,
+      height: 301
+    })
+    expect(flagged.every(({ rect }) => rect.height < 400)).toBe(true)
+  })
+
+  it('still selects its keys in the tree', async () => {
+    await start('ios', 'ios-login-typed')
+    const key = phoneTree(screen().revision).findIndex(({ name }) => name === 'return')
+    expect(await use(inspect({ element: key }), 'tap')).toEqual({})
+    expect(steps()).toMatchObject([{ kind: 'click' }])
+  })
+})
+
+describe('a text that an iPhone has twice in the same spot', () => {
+  const PRICE = { x: 200, y: 345 }
+  const CHECK = 'Check its text is exactly…'
+
+  it('is checked by its id after one click', async () => {
+    await start('ios', 'ios-detail')
+    const price = inspect(PRICE)
+    expect(price.options[price.chosen]).toMatchObject({
+      value: 'product-price',
+      finds: { what: 'only' }
+    })
+    await use(price, 'check')
+    click(CHECK)
+    expect(sent('add-assertion-step')).toMatchObject([
+      { text: '$29.99', element: { locator: { by: 'accessibilityId', value: 'product-price' } } }
+    ])
+    setPhonePick('repickText')
+    await use(inspect(PRICE), 'repick')
+    expect(sent('recorder-picked').at(-1)).toMatchObject({
+      element: { locator: { value: 'product-price' } }
+    })
+  })
+
+  it('is checked by its words when it has no id', async () => {
+    await start('ios')
+    const hello = inspect({ x: 100, y: 190 })
+    const { finds, way } = hello.options[hello.chosen]
+    expect([way, finds]).toEqual(['text', { count: 2, what: 'twice' }])
+    expect(await proveOnPhone(screen().revision, hello.element, hello.chosen)).toEqual(finds)
+    await use(hello, 'check')
+    click(CHECK)
+    expect(sent('add-assertion-step')).toMatchObject([
+      { text: 'Please login to proceed with checkout' }
+    ])
+    setPhonePick('repickText')
+    expect(await use(inspect({ x: 100, y: 190 }), 'repick')).toEqual({})
+    expect(sent('recorder-picked')).toHaveLength(1)
+  })
+
+  it('is gone through once with clicks on the same spot', async () => {
+    await start('ios', 'ios-catalog')
+    const at = { x: 100, y: 247 }
+    const card = inspect(at)
+    const price = inspect({ ...at, after: card.element })
+    expect([card.name, price.name]).toEqual(['Product: Ruby Raider Backpack', '$29.99'])
+    expect(price.options[price.chosen]).toMatchObject({ value: 'product-price-1' })
+    expect(inspect({ ...at, after: price.element }).element).toBe(card.element)
+  })
+
+  it('is tapped as before, also when it is a link', async () => {
+    const link = fixture('ios-detail').replace(
+      /(name="\$29.99"[^>]*traits=")StaticText/,
+      '$1Link, StaticText'
+    )
+    for (const xml of [fixture('ios-detail'), link]) {
+      await start('ios', 'ios-detail')
+      fake.show(xml)
+      await refresh()
+      const before = steps().length
+      expect(await use(inspect(PRICE), 'tap')).toEqual({})
+      expect(steps()).toHaveLength(before + 1)
+      await stopPhoneRecording()
+      if (xml !== link) await fake.close()
+    }
+  })
+
+  it('stays two when the inner one says something else, or is named by the app', async () => {
+    await start('ios', 'ios-detail')
+    const inner = /<XCUIElementTypeStaticText value="\$29.99" name="\$29.99" label="\$29.99"/
+    for (const [name, words] of [
+      ['$19.99', '$19.99'],
+      ['old-price', '$29.99']
+    ]) {
+      const xml = fixture('ios-detail').replace(
+        inner,
+        () => `<XCUIElementTypeStaticText value="${words}" name="${name}" label="${words}"`
+      )
+      fake.show(xml)
+      await refresh()
+      const price = inspect(PRICE)
+      const id = optionOf(price, 'id', 'product-price')
+      expect(price.options[id].finds.what).toBe('sameBox')
+    }
+  })
+})
+
 describe('while the phone is still busy', () => {
   /** Does something the first time that the phone is asked for this */
   const during = (end: string, change: () => unknown): void => {

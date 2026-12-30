@@ -162,6 +162,18 @@ describe('the switch', () => {
     expect(api.inspectPhoneElement).toHaveBeenCalledWith(3, { x: 40, y: 120 })
   })
 
+  it("outlines nothing under the pointer on the phone's keyboard", async () => {
+    const key = { ...element(100), keyboard: true }
+    useMobileStore.setState({ screen: { ...phone, elements: [element(0), element(100), key] } })
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    const isOutlined = (clientY: number): boolean => {
+      fireEvent.pointerMove(picture(), { clientX: 20, clientY })
+      return screen.queryByTestId('phone-outline') !== null
+    }
+    expect([isOutlined(10), isOutlined(60)]).toEqual([true, false])
+  })
+
   it('swipes with no turn of the wheel that began in Inspect, and with the next one', async () => {
     vi.useFakeTimers()
     render(<PhoneRecorder {...props} />)

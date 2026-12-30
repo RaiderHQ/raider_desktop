@@ -17,11 +17,10 @@ import {
   findsWanted,
   namesOf,
   placeholderOf,
-  sameRect,
   signsOfWay,
   type MayUse
 } from './locate'
-import { ancestors, isSuggestions, type ScreenTree, type TreeNode } from './tree'
+import { ancestors, isSuggestions, sameRect, type ScreenTree, type TreeNode } from './tree'
 
 export interface Secrecy {
   /** A password field, also one that shows its password now, or an element in one */

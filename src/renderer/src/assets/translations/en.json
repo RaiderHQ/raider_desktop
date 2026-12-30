@@ -1827,6 +1827,7 @@
       "finds": {
         "only": "Finds only this element",
         "sameBox": "Finds this element or one in the same spot. Fine for a tap, but not to check its text",
+        "twice": "Finds this text, which an iPhone has twice in the same spot",
         "others_one": "Finds another element",
         "others_other": "Finds {{count}} elements",
         "none": "Finds nothing",
@@ -1887,6 +1888,7 @@
       "keyboard": "To type, click a field on the picture and type here.",
       "keyboardHidden": "The phone's keyboard is open now. An iPhone hides it in pictures while a password is typed, so you see what is behind it. To close it, click where its return key is, at the bottom right, or click an empty part of the app.",
       "keyboardPick": "The phone's keyboard is open there, and it is no part of the app. An iPhone hides it in pictures while a password is typed. Click something above it. If what you need is behind it, cancel and add a step before this one that closes the keyboard.",
+      "keyboardOver": "The phone's keyboard is open there, so a test can't use what is behind it. An iPhone hides it in pictures while a password is typed. To close it, choose Use the app and click where its return key is, at the bottom right, or click an empty part of the app.",
       "noText": "There is nothing with words there. Click on a text or a field.",
       "notScrollable": "Nothing scrolls there. Start on a part that does.",
       "keyboardOpen": "Raider couldn't close the phone's keyboard, and this swipe would type on it. Press Back, or swipe a part in the upper half of the screen.",

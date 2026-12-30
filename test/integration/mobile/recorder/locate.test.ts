@@ -8,11 +8,14 @@ import {
   locate,
   looksGeneratedNative,
   nameOf,
-  sameRect,
   type LivePhone
 } from '../../../../src/main/handlers/mobile/recorder/locate'
 import { Phone } from '../../../../src/main/handlers/mobile/recorder/phone'
-import { readTree, type TreeNode } from '../../../../src/main/handlers/mobile/recorder/tree'
+import {
+  readTree,
+  sameRect,
+  type TreeNode
+} from '../../../../src/main/handlers/mobile/recorder/tree'
 import { WebDriverError } from '../../../../src/main/handlers/mobile/recorder/webdriver'
 import { DEMO, fixture, startFakeAppium, type FakeAppium } from '../../../helpers/fakeAppium'
 

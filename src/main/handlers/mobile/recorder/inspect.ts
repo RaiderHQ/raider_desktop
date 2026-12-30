@@ -24,7 +24,6 @@ import {
   findsWanted,
   madeUpCandidates,
   nameOf,
-  sameRect,
   type Candidate,
   type Proof
 } from './locate'
@@ -33,8 +32,11 @@ import {
   ancestors,
   controlOf,
   isInWebView,
+  isKeyboardPart,
   partOfCard,
+  sameRect,
   tapsAnother,
+  withoutCopy,
   type ScreenTree,
   type TreeNode
 } from './tree'
@@ -89,20 +91,54 @@ export function kindOf(os: MobileOs, node: TreeNode): InspectKind {
 const isBare = ({ tappable, field, label, accessibilityId, resourceId }: TreeNode): boolean =>
   !tappable && !field && label === '' && accessibilityId === '' && resourceId === ''
 
+/** The elements without the phone's keyboard and what holds it. An app's own bar on it stays. */
+function withoutKeyboard({ nodes }: ScreenTree): TreeNode[] {
+  const parts = nodes.filter(isKeyboardPart)
+  if (parts.length === 0) return nodes
+  const left = new Set(parts.flatMap((part) => [part, ...ancestors(part)]))
+  return nodes.filter((node) => !left.has(node))
+}
+
+/**
+ * Whether the phone's keyboard is what is meant at this point: it is in the picture there, or it
+ * covers what the picture shows instead, which no test can use then.
+ */
+export function isBehindKeyboard(
+  tree: ScreenTree,
+  x: number,
+  y: number,
+  isInPicture: boolean
+): boolean {
+  const isOn = tree.nodes.some(
+    (node) => node.visible && isKeyboardPart(node) && contains(node.rect, x, y)
+  )
+  if (!isOn || isInPicture) return isOn
+  // An iPhone says of what the keyboard covers that it isn't visible
+  const isCovered = ({ rect, attributes }: TreeNode): boolean =>
+    attributes.visible === 'false' && rect.width > 0 && rect.height > 0
+  const shown = withoutKeyboard(tree).map((node) => ({
+    ...node,
+    visible: node.visible || isCovered(node),
+    node
+  }))
+  return !elementAt(shown, x, y, 'tap')?.node.visible
+}
+
 /** What can be meant at this point: what a tap there would use, then what is further inside */
 export function elementsAt(tree: ScreenTree, x: number, y: number): TreeNode[] {
-  const at = elementAt(tree.nodes, x, y, 'tap')
+  const nodes = withoutKeyboard(tree)
+  const at = elementAt(nodes, x, y, 'tap')
   if (!at) return []
   const isCard = tree.os === 'android' && at.tappable && tapsAnother(tree, at)
   const first = (isCard && partOfCard(tree, at, x, y)) || at
-  const inside = tree.nodes.filter(
+  const inside = nodes.filter(
     (node) =>
       node.visible &&
       contains(node.rect, x, y) &&
       !(isBare(node) && node.parent && sameRect(node.rect, node.parent.rect)) &&
       [...ancestors(node)].includes(first)
   )
-  return [first, ...inside]
+  return [...new Set([first, ...inside].map(withoutCopy))]
 }
 
 export function elementAround(node: TreeNode): TreeNode | null {
@@ -116,7 +152,14 @@ export function findsInTree(candidate: Candidate, node: TreeNode): InspectFinds 
   const { length: count } = candidate.found
   if (count === 0) return { count, what: 'none' }
   if (!findsWanted(candidate)) return { count, what: 'others' }
-  return { count, what: count === 1 && candidate.found[0] === node ? 'only' : 'sameBox' }
+  return { count, what: whatIsFound(candidate.found, node) }
+}
+
+/** Every one found is in the same box as the element. The first is the one that a test uses. */
+function whatIsFound(found: TreeNode[], node: TreeNode): InspectFinds['what'] {
+  if (found[0] !== node) return 'sameBox'
+  if (found.length === 1) return 'only'
+  return found.every((each) => withoutCopy(each) === node) ? 'twice' : 'sameBox'
 }
 
 /** What it finds on the phone, which has the last word */
@@ -130,9 +173,8 @@ export function findsOnPhone(
   if (count === 0) return { count, what: 'none' }
   if (!element) return { count, what: 'others' }
   // The phone says where it is, and the tree which of those there it can be
-  const [match, ...others] = found.filter((each) => wanted.includes(each))
-  const isOnly = count === 1 && match === node && others.length === 0
-  return { count, what: isOnly ? 'only' : 'sameBox' }
+  const matches = found.filter((each) => wanted.includes(each))
+  return { count, what: count === matches.length ? whatIsFound(matches, node) : 'sameBox' }
 }
 
 /** The options for an element, best first: the order the recorder tries them in */

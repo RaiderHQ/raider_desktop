@@ -8,6 +8,7 @@ import {
   elementAround,
   elementsAt,
   findsOnPhone,
+  isBehindKeyboard,
   rawAttributes,
   search,
   searchTexts,
@@ -172,6 +173,21 @@ describe('the options', () => {
     expect(findsOnPhone(outer, node, null).what).toBe('refused')
   })
 
+  it('knows a text and its copy only while the phone finds both, and by the outer one', () => {
+    const tree = saved('ios-login')
+    const [outer, inner] = tree.nodes.filter(({ text }) => text.startsWith('Please login'))
+    const words = candidatesFor(tree, outer).find(({ way }) => way === 'text')!
+    const finds = (node: TreeNode, count: number): string =>
+      findsOnPhone(words, node, { count, element: 'e' }).what
+    expect([finds(outer, 2), finds(outer, 1), finds(outer, 3)]).toEqual([
+      'twice',
+      'sameBox',
+      'sameBox'
+    ])
+    // The phone would read the outer one for it
+    expect(finds(inner, 2)).toBe('sameBox')
+  })
+
   it('has none in a web page, and says so', () => {
     const page = view('resource-id="page"', view('text="Buy"'), 'android.webkit.WebView')
     const tree = android(page)
@@ -210,6 +226,27 @@ describe('what is meant at a point', () => {
       )
     )
     expect(elementsAt(tree, 50, 50)).toEqual([tree.nodes[2]])
+  })
+
+  it("is an app's own bar on an iPhone's keyboard, and never what holds the keys", () => {
+    const own =
+      '<XCUIElementTypeButton name="hide-keys" label="Hide" visible="true" accessible="true" x="300" y="490" width="100" height="39" traits="Button"/>'
+    const xml = fixture('ios-login-typed').replace(
+      /<XCUIElementTypeOther name="SystemInputAssistantView"/,
+      `${own}$&`
+    )
+    const tree = readTree(xml, 'ios')
+    expect(elementsAt(tree, 350, 500).map(({ accessibilityId }) => accessibilityId)).toEqual([
+      'hide-keys'
+    ])
+    expect(isBehindKeyboard(tree, 350, 500, true)).toBe(false)
+    for (let y = 2; y < 874; y += 8) {
+      for (let x = 2; x < 402; x += 8) {
+        for (const node of elementsAt(tree, x, y)) {
+          expect([node, ...node.children].some(({ keyboard }) => keyboard)).toBe(false)
+        }
+      }
+    }
   })
 
   it('goes back out over elements that only hold another of their size', () => {

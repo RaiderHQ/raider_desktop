@@ -15,6 +15,7 @@ import type {
 import { elementAt } from '../../../../shared/types/mobileScreen'
 import {
   canUse,
+  saysTheSame,
   type InspectAnswer,
   type InspectWhich,
   type ProofAnswer,
@@ -50,6 +51,7 @@ import {
   elementAround,
   elementsAt,
   findsOnPhone,
+  isBehindKeyboard,
   rawAttributes,
   search,
   searchTexts,
@@ -71,6 +73,7 @@ import { secrecyOf, seenFields, type Secrecy, type SeenField } from './secrecy'
 import {
   controlOf,
   isInWebView,
+  isKeyboardPart,
   isOnKeyboard,
   isOnMessage,
   partOfCard,
@@ -209,12 +212,16 @@ async function readScreen(recording: Recording): Promise<void> {
       width: tree.width,
       height: tree.height,
       image,
-      elements: tree.nodes.map(({ rect, visible, tappable, hasText }) => ({
-        rect,
-        visible,
-        tappable,
-        hasText
-      }))
+      elements: tree.nodes.map((node) => {
+        const { rect, visible, tappable, hasText } = node
+        return {
+          rect,
+          visible,
+          tappable,
+          hasText,
+          ...(isKeyboardPart(node) && { keyboard: true })
+        }
+      })
     }
   })
 }
@@ -704,7 +711,9 @@ async function useSelected(
   const { of: shown } = secrecyNow(recording)
   const own = fieldSecrecy(recording, node, target)
   const secrecy = { ...own, secret: own.secret || shown.isSecret(node) }
-  const isItself = findsOnPhone(candidate, node, proof).what === 'only'
+  const finds = findsOnPhone(candidate, node, proof)
+  const isItself = finds.what === 'only'
+  const isSameText = saysTheSame(finds)
   if (purpose === 'tap') {
     const name = nameOf(node, shown.mayUse)
     return pressOrChoose(recording, node, { target, element, name }, secrecy)
@@ -714,15 +723,15 @@ async function useSelected(
     // Around it could be another button, which is on when this one is off
     if (pick === 'repickEnabled' && !isItself) return { hint: 'notOnOff' }
     // It would compare what the other one says
-    if (pick === 'repickText' && !isItself) return { hint: 'notOnlyThis' }
+    if (pick === 'repickText' && !isSameText) return { hint: 'notOnlyThis' }
     endPick(recording, { element: target, secret: secrecy.secret })
     return {}
   }
-  const found = secrecy.secret || !isItself ? null : await phone.text(element)
+  const found = secrecy.secret || !isSameText ? null : await phone.text(element)
   const text = found && shown.toCheck(node, found)
   const control = await controlTarget(recording, node, isItself ? target : null)
   if (!isStill()) return {}
-  const notItself = !isItself && !secrecy.secret
+  const notItself = !isSameText && !secrecy.secret
   openChecks(recording, null, { target, control, text, field: node.field, notItself }, secrecy)
   return {}
 }
@@ -1002,12 +1011,16 @@ const why = (): { hint: MobileHint } => ({
 
 /** What the window means, and the option it was found again with */
 function whichElement(
-  { tree, selected, revision }: Recording,
+  recording: Recording,
   which: unknown
-): { node: TreeNode; by?: Candidate } | 'gone' | null {
+): { node: TreeNode; by?: Candidate } | 'gone' | 'keyboardPick' | 'keyboardOver' | null {
+  const { tree, selected, revision, pick } = recording
   if (typeof which !== 'object' || which === null) return null
   const { x, y, after, element, around, again } = which as Record<string, unknown>
   if (isNumber(x) && isNumber(y)) {
+    if (isBehindKeyboard(tree, x, y, !hidesKeyboard(recording))) {
+      return pick ? 'keyboardPick' : 'keyboardOver'
+    }
     const all = elementsAt(tree, x, y)
     const at = isNumberOf(after) ? all.indexOf(tree.nodes[after]) : -1
     const node = all[(at + 1) % all.length]
@@ -1037,7 +1050,7 @@ export function inspectOnPhone(revision: unknown, which: unknown): InspectAnswer
   if (!recording) return why()
   const found = whichElement(recording, which as InspectWhich)
   recording.field = null
-  if (!found || found === 'gone') {
+  if (!found || typeof found === 'string') {
     select(recording, null)
     return { hint: found ?? 'nothingHere' }
   }

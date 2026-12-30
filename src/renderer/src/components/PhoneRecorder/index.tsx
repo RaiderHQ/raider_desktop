@@ -7,6 +7,7 @@ import { useMobileStore } from '@foundation/Stores/mobileStore'
 import useProjectStore from '@foundation/Stores/projectStore'
 import { markPhoneUsed, phoneUsedBefore } from '@foundation/phoneUsedBefore'
 import {
+  contains,
   elementAt,
   type ChosenField,
   type MobileAction,
@@ -245,8 +246,15 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     }
   }
 
+  // A click there selects no key, and only main knows what can be used behind them
+  const isOnKeys =
+    inspecting &&
+    pointer !== null &&
+    screen.elements.some(
+      ({ keyboard, visible, rect }) => keyboard && visible && contains(rect, pointer.x, pointer.y)
+    )
   const hovered =
-    pointer && !busy
+    pointer && !busy && !isOnKeys
       ? elementAt(screen.elements, pointer.x, pointer.y, inspecting ? 'tap' : purpose)
       : null
   const outlined = selected && screen.elements[selected.element]

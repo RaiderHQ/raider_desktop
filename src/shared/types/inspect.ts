@@ -31,6 +31,8 @@ export interface InspectFinds {
     | 'only'
     /** Or what fills the same space, or its words: a tap is the same there, a look at it isn't */
     | 'sameBox'
+    /** A text and its copy in it, which say the same: an iPhone has most texts twice */
+    | 'twice'
     | 'others'
     | 'none'
     /** The phone doesn't take such a question */
@@ -99,4 +101,8 @@ export interface RawAttribute {
   value: Inspected
 }
 
-export const canUse = ({ what }: InspectFinds): boolean => what === 'only' || what === 'sameBox'
+/** Whether what it finds says what this element says */
+export const saysTheSame = ({ what }: InspectFinds): boolean => what === 'only' || what === 'twice'
+
+export const canUse = (finds: InspectFinds): boolean =>
+  saysTheSame(finds) || finds.what === 'sameBox'
