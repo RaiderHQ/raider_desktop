@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths: ['src/**', 'package.json', 'electron-builder.yml']
 
+permissions:
+  contents: read
+
 jobs:
   typecheck-and-test:
     name: Typecheck & Test
