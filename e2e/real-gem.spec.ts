@@ -130,7 +130,7 @@ test.describe('Real gem', () => {
 
     // The reporter 1.0.0 results open on the Dashboard, and the trace from there
     await page.locator('button').filter({ hasText: 'Dashboard' }).click()
-    await page.getByText('Login Login').click()
+    await page.getByText('Login', { exact: true }).click()
     await page
       .getByRole('button', { name: /^Open trace/ })
       .first()
