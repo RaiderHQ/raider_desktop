@@ -44,6 +44,10 @@ export const plainText = (value: string): string =>
     .replace(CONTROL_CHARS, '')
     .slice(0, MAX_STRING)
 
+/** Whether a run could not start for want of packages. An older gem gives no reason. */
+export const lacksPackages = (run: Json): boolean =>
+  run.status === 'setup_error' && run.reason === 'gems_missing'
+
 function parseCounts(value: unknown): ScheduledRunCounts | null {
   if (!isPlainObject(value)) return null
   if (!COUNT_KEYS.every((key) => isCount(value[key]))) return null
@@ -67,7 +71,8 @@ export function parseLastRun(value: unknown): ScheduledLastRun | null {
     status: status as ScheduledLastRun['status'],
     finishedAt: plainText(finished_at),
     trigger: trigger as ScheduledLastRun['trigger'],
-    counts
+    counts,
+    ...(lacksPackages(value) && { packagesMissing: true as const })
   }
 }
 

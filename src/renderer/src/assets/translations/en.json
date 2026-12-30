@@ -502,6 +502,7 @@
       "never": "Not run yet",
       "failed": "Failed {{failed}} of {{total}} · {{when}}",
       "setupError": "Could not start · {{when}}",
+      "packagesMissing": "Could not start: packages are missing. Run a test, and Raider asks to install them · {{when}}",
       "busy": "Skipped, another run was going · {{when}}",
       "passed": "Passed {{passed}} · {{when}}"
     },

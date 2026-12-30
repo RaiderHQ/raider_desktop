@@ -40,6 +40,8 @@ export interface ScheduledLastRun {
   finishedAt: string
   trigger: 'manual' | 'schedule'
   counts: ScheduledRunCounts
+  /** It could not start because packages the project needs aren't installed */
+  packagesMissing?: true
 }
 
 /** A schedule in .raider/schedules/schedules.yml, with what the OS says about it */

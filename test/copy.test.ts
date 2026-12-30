@@ -286,7 +286,8 @@ describe('copy', () => {
       en.run.installingHint,
       en.run.phase.installing,
       en.run.result.needsPackages,
-      en.schedules.errors.packagesMissing
+      en.schedules.errors.packagesMissing,
+      en.schedules.last.packagesMissing
     ]
     for (const text of texts) {
       expect(text).not.toMatch(/~>/)

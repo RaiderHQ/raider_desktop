@@ -55,7 +55,9 @@ export function lastResultText(t: T, last: ScheduledLastRun | null, now: Date): 
     case 'busy':
       return t('schedules.last.busy', { when })
     default:
-      return t('schedules.last.setupError', { when })
+      return t(last.packagesMissing ? 'schedules.last.packagesMissing' : 'schedules.last.setupError', {
+        when
+      })
   }
 }
 

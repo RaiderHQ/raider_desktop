@@ -297,6 +297,28 @@ describe('list-schedules', () => {
     })
   })
 
+  it.each([
+    ['gems_missing', 'setup_error', true],
+    ['something_new', 'setup_error', undefined],
+    [undefined, 'setup_error', undefined],
+    ['gems_missing', 'failed', undefined]
+  ])('reads the reason %s of a %s run, from the log and from the gem', async (reason, status, is) => {
+    const last = { ...ROW.last, status, reason }
+    deps.runGemCli.mockResolvedValue({
+      ok: true,
+      stdout: '',
+      stderr: '',
+      json: { notice: null, schedules: [{ ...ROW, last }] }
+    })
+    const read = async (): Promise<Record<string, unknown>> =>
+      ((await call('list-schedules', RUBY)) as { schedules: { last: Record<string, unknown> }[] })
+        .schedules[0].last
+    expect(await read()).toMatchObject({ status })
+    expect((await read()).packagesMissing).toBe(is)
+    await write('.raider/schedules/nightly/runs.jsonl', `${JSON.stringify(last)}\n`)
+    expect((await read()).packagesMissing).toBe(is)
+  })
+
   it('falls back to the gem last when the log line does not fit', async () => {
     deps.runGemCli.mockResolvedValue({
       ok: true,

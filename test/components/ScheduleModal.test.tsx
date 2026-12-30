@@ -87,6 +87,9 @@ describe('schedule texts', () => {
     expect(lastResultText(t, last({ status: 'setup_error' }), now)).toBe(
       'Could not start · 08:00 today'
     )
+    expect(lastResultText(t, last({ status: 'setup_error', packagesMissing: true }), now)).toBe(
+      'Could not start: packages are missing. Run a test, and Raider asks to install them · 08:00 today'
+    )
     expect(lastResultText(t, last({ status: 'busy' }), now)).toBe(
       'Skipped, another run was going · 08:00 today'
     )
