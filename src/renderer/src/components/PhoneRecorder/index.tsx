@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import toast from 'react-hot-toast'
 import MobilePreparing from '@components/MobilePreparing'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
@@ -13,10 +14,15 @@ import {
   type MobileScreen,
   type Rect
 } from '@shared/types/mobileScreen'
+import SegmentedControl from '@components/SegmentedControl'
+import { cancelAssertPick } from '@components/TestPage/AssertPick'
+import { isContentCheck } from '@shared/fieldSecrecy'
+import ElementSearch from './ElementSearch'
+import InspectAdvanced from './InspectAdvanced'
+import InspectPanel, { buttonClass } from './InspectPanel'
 import TypingBar from './TypingBar'
-
-const buttonClass =
-  'text-xs px-2.5 py-1 rounded border border-neutral-bdr text-neutral-dk bg-white hover:bg-neutral-50 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed'
+import { MAX_OUTLINED, useElementSearch } from './useElementSearch'
+import { useInspector } from './useInspector'
 
 // Less than this, in the window's pixels, is a click with an unsteady hand
 const DRAG_PX = 10
@@ -67,13 +73,20 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
   const assertPicking = useRecorderStore((s) => s.assertPicking)
   // Picking a new element for a step that checks something looks for words too
-  const picksCheck = useRecorderStore((s) => {
+  const forStep = useRecorderStore((s) => {
     const stepId = s.recordingTarget?.kind === 'pick' ? s.recordingTarget.stepId : null
-    const step = s.activeTest?.steps.find(({ id }) => id === stepId)
-    return step?.kind === 'assert' || step?.kind === 'wait'
+    return s.activeTest?.steps.find(({ id }) => id === stepId)
   })
+  const picksCheck = forStep?.kind === 'assert' || forStep?.kind === 'wait'
   const purpose = assertPicking || picksCheck ? 'check' : 'tap'
   const isPicking = useRecorderStore((s) => s.assertPicking || s.recordingTarget?.kind === 'pick')
+
+  const [inspecting, setInspecting] = useState(false)
+  const inspector = useInspector(screen, inspecting, busy)
+  const search = useElementSearch(screen, inspecting)
+  const { selected } = inspector
+  // Where the last click selected something: another one there goes further inside
+  const clicked = useRef<Point | null>(null)
 
   const projectPath = useProjectStore((s) => s.projectPath)
   const opened = screen !== null
@@ -83,13 +96,21 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
 
   // Another recording starts afresh
   useEffect(() => {
+    setInspecting(false)
     if (!opened) return
     setHint(null)
     setNewest(0)
   }, [opened])
 
   // A new screen has no chosen field, and what was said about the last one is over
-  useEffect(() => setField(null), [screen?.revision, purpose])
+  useEffect(() => setField(null), [screen?.revision, purpose, inspecting, selected])
+  useEffect(() => {
+    clicked.current = null
+  }, [screen?.revision])
+  // The next click on the picture is for the check
+  useEffect(() => {
+    if (assertPicking) setInspecting(false)
+  }, [assertPicking])
   useEffect(
     () => (): void => {
       if (wheel.current) window.clearTimeout(wheel.current.timer)
@@ -124,6 +145,13 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     )
   }
 
+  const copy = (text: string, said: string): void => {
+    navigator.clipboard.writeText(text).then(
+      () => toast.success(said),
+      () => toast.error(t('phoneRecorder.inspect.copyFailed'))
+    )
+  }
+
   const act = async (action: MobileAction): Promise<void> => {
     if (busy) return
     setWorking(true)
@@ -132,7 +160,8 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
       const result = await window.api.actOnPhone(screen.revision, action)
       setHint(result.hint ?? null)
       setNewest(result.revision ?? 0)
-      if (action.kind === 'tap') setField(result.field ?? null)
+      if (action.kind === 'tap' || action.kind === 'use') setField(result.field ?? null)
+      if (result.ruby) copy(result.ruby, t('phoneRecorder.inspect.copied'))
     } catch (error) {
       console.error('The phone did not take the action:', error)
       setHint('failed')
@@ -162,13 +191,22 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     if (!from || e.button !== 0) return
     const to = pointOf(e)
     const scale = e.currentTarget.getBoundingClientRect().width / screen.width
-    const moved = Math.hypot(to.x - from.x, to.y - from.y) * scale
+    const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y) * scale
+    const moved = distance(from, to)
+    if (inspecting) {
+      if (moved >= DRAG_PX) return
+      const isSameSpot = clicked.current !== null && distance(clicked.current, from) < DRAG_PX
+      if (!isSameSpot) clicked.current = from
+      setHint(null)
+      inspector.select({ ...from, ...(isSameSpot && selected && { after: selected.element }) })
+      return
+    }
     if (moved >= DRAG_PX) swipe(from, to)
     else void act({ kind: 'tap', x: from.x, y: from.y })
   }
 
   const onWheel = (e: React.WheelEvent): void => {
-    if (busy) return
+    if (busy || inspecting) return
     const { x, y, at, timer } = wheel.current ?? { x: 0, y: 0, at: pointOf(e), timer: 0 }
     window.clearTimeout(timer)
     const turned = { x: x + e.deltaX, y: y + e.deltaY }
@@ -185,81 +223,208 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   }
 
   const hovered =
-    pointer && !busy ? elementAt(screen.elements, pointer.x, pointer.y, purpose) : null
+    pointer && !busy
+      ? elementAt(screen.elements, pointer.x, pointer.y, inspecting ? 'tap' : purpose)
+      : null
+  const outlined = selected && screen.elements[selected.element]
+  // A phone on its side needs the width for its picture
+  const isWide = screen.width > screen.height
+  // What an action answered says more than what became of the selection
+  const said =
+    hint ??
+    (inspecting
+      ? (inspector.hint ?? (screen.elements.length === 0 ? 'unreadable' : null))
+      : isPicking
+        ? 'pick'
+        : 'none')
 
   return (
-    <div
-      data-testid="phone-recorder"
-      className="h-full flex flex-col min-[700px]:flex-row gap-3 p-3"
-    >
-      {/* Beside the picture, so that it keeps its size when there is a field to type into. In a
-          narrow window that would leave the picture no room */}
-      <div className="min-[700px]:w-44 shrink-0 flex flex-col gap-2">
-        <div className="flex gap-2">
-          {screen.os === 'android' && (
-            <button
-              type="button"
-              className={buttonClass}
-              disabled={busy || purpose === 'check'}
-              onClick={() => void act({ kind: 'back' })}
-            >
-              {t('phoneRecorder.back')}
-            </button>
-          )}
+    <div data-testid="phone-recorder" className="h-full flex flex-col gap-3 p-3">
+      <div className="shrink-0 flex flex-wrap items-center gap-2">
+        <SegmentedControl
+          compact
+          testId="phone-mode"
+          label={t('phoneRecorder.inspect.mode')}
+          tooltip={t('phoneRecorder.inspect.modeTooltip')}
+          options={[
+            { value: 'use', label: t('phoneRecorder.inspect.useApp') },
+            { value: 'inspect', label: t('phoneRecorder.inspect.on') }
+          ]}
+          value={inspecting ? 'inspect' : 'use'}
+          onChange={(mode) => {
+            if (mode === 'inspect' && assertPicking) cancelAssertPick()
+            // A turn of the wheel right before would still become a swipe
+            if (wheel.current) window.clearTimeout(wheel.current.timer)
+            wheel.current = null
+            clicked.current = null
+            setHint(null)
+            setInspecting(mode === 'inspect')
+          }}
+        />
+        {screen.os === 'android' && (
           <button
             type="button"
             className={buttonClass}
-            disabled={busy}
-            onClick={() => void act({ kind: 'refresh' })}
+            disabled={busy || inspecting || purpose === 'check'}
+            onClick={() => void act({ kind: 'back' })}
           >
-            {t('phoneRecorder.refresh')}
+            {t('phoneRecorder.back')}
           </button>
-        </div>
-        <p role="status" className="text-xs text-neutral-dk">
-          {busy
-            ? t('phoneRecorder.busy')
-            : t(`phoneRecorder.hint.${hint ?? (isPicking ? 'pick' : 'none')}`)}
-        </p>
-        {field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />}
+        )}
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={busy}
+          onClick={() => void act({ kind: 'refresh' })}
+        >
+          {t('phoneRecorder.refresh')}
+        </button>
+        {inspecting && (
+          <ElementSearch
+            search={search}
+            selected={selected?.element}
+            onSelect={(element) => inspector.select({ element })}
+          />
+        )}
       </div>
+      {/* Beside the picture, so that it keeps its size when there is a field to type into. In a
+          narrow window that would leave the picture no room; what Inspect shows is wider, so it
+          goes below the picture sooner */}
       <div
-        className="flex-1 min-w-0 min-h-0 flex justify-center items-start"
-        style={{ containerType: 'size' }}
+        className={`flex-1 min-h-0 flex flex-col gap-3 ${
+          !inspecting
+            ? 'min-[700px]:flex-row'
+            : isWide
+              ? 'overflow-y-auto'
+              : 'overflow-y-auto min-[1150px]:flex-row min-[1150px]:overflow-hidden'
+        }`}
       >
         <div
-          data-testid="phone-screen"
-          aria-busy={busy}
-          className={`relative select-none touch-none ${busy ? 'cursor-progress' : 'cursor-pointer'}`}
-          // As large as fits both ways: a phone on its side is as wide as there is room
-          style={{
-            aspectRatio: `${screen.width} / ${screen.height}`,
-            width: `min(100cqw, ${(screen.width / screen.height) * 100}cqh)`
-          }}
-          onPointerDown={(e) => {
-            if (e.button !== 0 || busy) return
-            pressed.current = pointOf(e)
-            e.currentTarget.setPointerCapture?.(e.pointerId)
-          }}
-          onPointerMove={(e) => setPointer(pointOf(e))}
-          onPointerLeave={() => setPointer(null)}
-          onPointerCancel={() => (pressed.current = null)}
-          onPointerUp={onPointerUp}
-          onWheel={onWheel}
+          className={`shrink-0 flex flex-col gap-2 ${
+            !inspecting
+              ? 'min-[700px]:w-44'
+              : isWide
+                ? ''
+                : 'min-[1150px]:w-80 min-[1150px]:overflow-y-auto min-[1150px]:pr-1'
+          }`}
         >
-          <img
-            src={screen.image}
-            alt={t('phoneRecorder.picture')}
-            draggable={false}
-            className={`w-full h-full border border-neutral-bdr rounded-lg ${busy ? 'opacity-60' : ''}`}
-          />
-          {hovered && (
-            <div
-              data-testid="phone-outline"
-              aria-hidden
-              className="absolute border-2 border-ruby rounded-sm pointer-events-none"
-              style={outlineStyle(hovered.rect, screen)}
+          <p role="status" className="text-xs text-neutral-dk empty:hidden">
+            {busy ? t('phoneRecorder.busy') : said && t(`phoneRecorder.hint.${said}`)}
+          </p>
+          {inspecting ? (
+            <InspectPanel
+              screen={screen}
+              inspector={inspector}
+              busy={busy}
+              forStep={!forStep ? null : isContentCheck(forStep) ? 'text' : 'any'}
+              onUse={(what) =>
+                selected &&
+                void act({
+                  kind: 'use',
+                  element: selected.element,
+                  option: inspector.chosen,
+                  purpose: what
+                })
+              }
+            >
+              {field && (
+                <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />
+              )}
+            </InspectPanel>
+          ) : (
+            field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />
+          )}
+          {inspecting && (
+            <InspectAdvanced
+              screen={screen}
+              selected={selected?.element}
+              onSelect={(element) => inspector.select({ element })}
+              onCopy={copy}
             />
           )}
+        </div>
+        <div
+          className={`min-w-0 flex justify-center items-start ${
+            !inspecting
+              ? 'flex-1 min-h-0'
+              : // The start of what is below it stays in view
+                `order-first shrink-0 h-[calc(100%-3.5rem)] ${
+                  isWide
+                    ? ''
+                    : 'min-[1150px]:order-last min-[1150px]:flex-1 min-[1150px]:shrink min-[1150px]:h-auto min-[1150px]:min-h-0'
+                }`
+          }`}
+          style={{ containerType: 'size' }}
+        >
+          <div
+            data-testid="phone-screen"
+            aria-busy={busy}
+            className={`relative select-none touch-none ${
+              busy ? 'cursor-progress' : inspecting ? 'cursor-crosshair' : 'cursor-pointer'
+            }`}
+            // As large as fits both ways: a phone on its side is as wide as there is room
+            style={{
+              aspectRatio: `${screen.width} / ${screen.height}`,
+              width: `min(100cqw, ${(screen.width / screen.height) * 100}cqh)`
+            }}
+            onPointerDown={(e) => {
+              if (e.button !== 0 || busy) return
+              pressed.current = pointOf(e)
+              e.currentTarget.setPointerCapture?.(e.pointerId)
+            }}
+            onPointerMove={(e) => setPointer(pointOf(e))}
+            onPointerLeave={() => setPointer(null)}
+            onPointerCancel={() => (pressed.current = null)}
+            onPointerUp={onPointerUp}
+            onWheel={onWheel}
+          >
+            <img
+              src={screen.image}
+              alt={t('phoneRecorder.picture')}
+              draggable={false}
+              className={`w-full h-full border border-neutral-bdr rounded-lg ${busy ? 'opacity-60' : ''}`}
+            />
+            {inspecting && (
+              <div className="absolute inset-0 rounded-lg border-4 border-blue-700 overflow-hidden pointer-events-none">
+                <p
+                  data-testid="inspect-frame"
+                  className="px-2 py-0.5 bg-blue-700 text-white text-xs font-medium text-center"
+                >
+                  {t('phoneRecorder.inspect.frame')}
+                </p>
+              </div>
+            )}
+            {inspecting &&
+              search.onScreen
+                .slice(0, MAX_OUTLINED)
+                .map((element) => (
+                  <div
+                    key={element}
+                    data-testid="search-outline"
+                    aria-hidden
+                    className="absolute border border-dashed border-blue-700 bg-blue-700/5 rounded-sm pointer-events-none"
+                    style={outlineStyle(screen.elements[element].rect, screen)}
+                  />
+                ))}
+            {inspecting && outlined?.visible && (
+              <div
+                data-testid="inspect-outline"
+                aria-hidden
+                className="absolute border-[3px] border-dashed border-blue-700 bg-blue-700/10 rounded-sm pointer-events-none"
+                style={outlineStyle(outlined.rect, screen)}
+              />
+            )}
+            {hovered && (
+              <div
+                data-testid="phone-outline"
+                aria-hidden
+                className={`absolute border-2 rounded-sm pointer-events-none ${
+                  inspecting ? 'border-dashed border-blue-700' : 'border-ruby'
+                }`}
+                style={outlineStyle(hovered.rect, screen)}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
