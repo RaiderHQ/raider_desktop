@@ -25,6 +25,8 @@ export interface Inspector {
   /** None of the options finds it on the phone */
   noneLeft: boolean
   hint: MobileHint | 'gone' | null
+  /** What was selected is still looked for on the new screen */
+  looking: boolean
   select: (which: InspectWhich) => void
   choose: (option: number) => void
   askAll: () => void
@@ -153,6 +155,7 @@ export function useInspector(screen: MobileScreen | null, on: boolean, busy: boo
       asked[option] === 'asking' ? 'asking' : isAnswer(asked[option]) ? 'asked' : 'notAsked',
     noneLeft: isWrong && next === -1,
     hint,
+    looking: selected !== null && !isShown,
     select: (which) => void select(which),
     choose: (option): void => {
       setChoseIt(true)

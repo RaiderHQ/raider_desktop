@@ -21,13 +21,14 @@ import { isContentCheck } from '@shared/fieldSecrecy'
 import Icon from '@components/Icon'
 import type { InspectWhich } from '@shared/types/inspect'
 import { buttonClass } from './buttonClass'
-import ClosedMessages from './ClosedMessages'
+import ClosedMessages, { useMessagesNote } from './ClosedMessages'
 import ElementSearch from './ElementSearch'
 import InspectAdvanced from './InspectAdvanced'
 import InspectPanel from './InspectPanel'
 import TypingBar from './TypingBar'
 import { MAX_OUTLINED, useElementSearch } from './useElementSearch'
 import { useInspector } from './useInspector'
+import { useKeptFocus } from './useKeptFocus'
 import { useMessageRoom } from './useMessageRoom'
 import { useWheelFromOutside } from './useWheelFromOutside'
 import { useWindowAtLeast } from './useWindowWidth'
@@ -75,6 +76,8 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const [newest, setNewest] = useState(0)
   const busy = working || (screen?.revision ?? 0) < newest
   const [hint, setHint] = useState<MobileHint | null>(null)
+  // The screen that a tap on what was selected led to
+  const [tappedTo, setTappedTo] = useState(0)
   const [field, setField] = useState<ChosenField | null>(null)
   const [pointer, setPointer] = useState<Point | null>(null)
   const pressed = useRef<Point | null>(null)
@@ -100,12 +103,16 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const { area, message } = useMessageRoom()
   const below = useRef<HTMLDivElement>(null)
   const hasRoomBeside = useWindowAtLeast(BESIDE_PX)
+  const whole = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLElement>(null)
+  useKeptFocus(whole, panel, !busy && !inspector.looking)
   const pickingStep = useRecorderStore((s) => s.pickingStep)
   // Where the last click selected something: another one there goes further inside
   const clicked = useRef<Point | null>(null)
 
   const projectPath = useProjectStore((s) => s.projectPath)
   const opened = screen !== null
+  const messages = useMessagesNote(screen?.os === 'ios' ? projectPath : null)
   useEffect(() => {
     if (opened) markPhoneUsed(projectPath)
   }, [opened, projectPath])
@@ -116,6 +123,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     if (!opened) return
     setHint(null)
     setNewest(0)
+    setTappedTo(0)
   }, [opened])
 
   // A new screen has no chosen field, and what was said about the last one is over
@@ -178,6 +186,8 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
       const result = await window.api.actOnPhone(screen.revision, action)
       setHint(result.hint ?? null)
       setNewest(result.revision ?? 0)
+      const isTapped = action.kind === 'use' && action.purpose === 'tap' && !result.hint
+      setTappedTo((isTapped && result.revision) || 0)
       if (action.kind === 'tap' || action.kind === 'use') setField(result.field ?? null)
       if (result.ruby) copy(result.ruby, t('phoneRecorder.inspect.copied'))
     } catch (error) {
@@ -188,11 +198,22 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     }
   }
 
-  const selectElement = (which: InspectWhich): void => {
+  /** The tree is further down in the panel, and who uses it stays there */
+  const selectElement = (which: InspectWhich, isFromTree = false): void => {
     // The action that is going on is about the one that is selected now
     if (busy) return
     setHint(null)
+    if (!isFromTree) showPanelStart()
     inspector.select(which)
+  }
+
+  /** Above the picture or in it nothing moves: only what was scrolled past the start of the panel */
+  const showPanelStart = (): void => {
+    const column = below.current
+    if (!column) return
+    column.scrollTop = 0
+    const top = area.current?.getBoundingClientRect().top ?? 0
+    if (column.getBoundingClientRect().top < top) column.scrollIntoView({ block: 'start' })
   }
 
   /** Where the pointer is, in the screen's own units */
@@ -261,10 +282,12 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   // A phone on its side needs the width for its picture
   const isWide = screen.width > screen.height
   // What an action answered says more than what became of the selection
+  const isTappedAway = inspector.hint === 'gone' && screen.revision === tappedTo
   const said =
     hint ??
     (inspecting
-      ? (inspector.hint ?? (screen.elements.length === 0 ? 'unreadable' : null))
+      ? ((isTappedAway ? 'tapped' : inspector.hint) ??
+        (screen.elements.length === 0 ? 'unreadable' : null))
       : isPicking
         ? 'pick'
         : 'none')
@@ -293,7 +316,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const ratio = screen.width / screen.height
 
   return (
-    <div data-testid="phone-recorder" className="h-full flex flex-col gap-3 p-3">
+    <div ref={whole} data-testid="phone-recorder" className="h-full flex flex-col gap-3 p-3">
       <div className="shrink-0 flex flex-wrap items-center gap-2">
         <SegmentedControl
           compact
@@ -335,6 +358,16 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
         </button>
         {isBeside && searchBar}
       </div>
+      {/* What Inspect shows would push it out of view */}
+      {inspecting && (
+        <ClosedMessages
+          note={messages}
+          onDismiss={() => {
+            messages.dismiss()
+            panel.current?.focus({ preventScroll: true })
+          }}
+        />
+      )}
       {/* Beside the picture, so that it keeps its size when there is a field to type into. In a
           narrow window that would leave the picture no room. What Inspect shows is wider: there it
           goes below the picture sooner, with all but the picture to scroll to */}
@@ -352,6 +385,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
         {inspecting && !isBeside && status}
         <div
           ref={below}
+          data-testid="phone-column"
           className={`shrink-0 flex flex-col gap-2 ${
             !inspecting ? 'min-[700px]:w-44' : isBeside ? 'w-80 overflow-y-auto pr-1' : ''
           }`}
@@ -364,7 +398,9 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
               inspector={inspector}
               busy={busy}
               forStep={!forStep ? null : isContentCheck(forStep) ? 'text' : 'any'}
-              onSelect={selectElement}
+              isPicking={pickingStep !== null}
+              panel={panel}
+              onSelect={(which) => selectElement(which)}
               onUse={(what) =>
                 selected &&
                 void act({
@@ -387,13 +423,11 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
               screen={screen}
               selected={selected?.element}
               busy={busy}
-              onSelect={(element) => selectElement({ element })}
+              onSelect={(element) => selectElement({ element }, true)}
               onCopy={copy}
             />
           )}
-          {screen.os === 'ios' && projectPath && (
-            <ClosedMessages projectPath={projectPath} buttonClass={buttonClass} />
-          )}
+          {!inspecting && <ClosedMessages note={messages} />}
         </div>
         <div
           className={`relative min-w-0 flex justify-center items-start ${

@@ -63,6 +63,8 @@ export interface InspectedElement {
   field: boolean
   /** There is an element around it to select */
   hasAround: boolean
+  /** A tap on it is one for what is around it, as on the words in an Android button */
+  tapsAround: boolean
   /** In a web page, which Raider can't look into: there are no options */
   webView: boolean
   /** Best first */

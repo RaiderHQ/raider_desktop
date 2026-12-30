@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PhoneRecorder from '@components/PhoneRecorder'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
+import useProjectStore from '@foundation/Stores/projectStore'
 import type { InspectAnswer, InspectedElement, InspectOption, TreeRow } from '@shared/types/inspect'
 import type { MobileScreen, ScreenElement } from '@shared/types/mobileScreen'
 import type { ShownText } from '@shared/foundText'
@@ -48,6 +49,7 @@ const login: InspectedElement = {
   visible: true,
   field: false,
   hasAround: true,
+  tapsAround: false,
   webView: false,
   options: [
     option('id', 'reliable'),
@@ -67,7 +69,9 @@ const api = {
   getPhoneAttributes: vi.fn(),
   setPickMode: vi.fn(),
   getDeviceSettings: vi.fn(),
-  saveDeviceSettings: vi.fn()
+  saveDeviceSettings: vi.fn(),
+  setActiveProject: vi.fn(),
+  readDirectory: vi.fn()
 }
 const props = { onCancel: vi.fn(), onStop: vi.fn(), onRecordAgain: vi.fn() }
 
@@ -114,6 +118,8 @@ beforeEach(() => {
   api.searchPhoneElements.mockResolvedValue([])
   api.getPhoneTree.mockResolvedValue([])
   api.getPhoneAttributes.mockResolvedValue([])
+  api.setActiveProject.mockResolvedValue({ success: true })
+  api.readDirectory.mockResolvedValue([])
   api.setPickMode.mockResolvedValue({ success: true })
   toasts.success.mockReset()
   Object.assign(window, { api })
@@ -468,6 +474,45 @@ describe('the selected element', () => {
     expect(screen.getByText('phoneRecorder.hint.gone')).toBeInTheDocument()
   })
 
+  it('says that it was tapped when that took it off the screen', async () => {
+    await open()
+    api.inspectPhoneElement.mockResolvedValue({ hint: 'gone' })
+    api.actOnPhone.mockImplementation(async () => {
+      useMobileStore.setState({ screen: { ...phone, revision: 4 } })
+      return { revision: 4 }
+    })
+    await clickOn('tap')
+    expect(screen.getByText('phoneRecorder.hint.tapped')).toBeInTheDocument()
+    expect(screen.queryByText('phoneRecorder.hint.gone')).toBeNull()
+    // Only for the tap: later it can be gone by itself
+    api.inspectPhoneElement.mockResolvedValue({ ...login, revision: 4 })
+    await press([20, 60])
+    api.inspectPhoneElement.mockResolvedValue({ hint: 'gone' })
+    await show({ revision: 5 })
+    expect(screen.getByText('phoneRecorder.hint.gone')).toBeInTheDocument()
+  })
+
+  it('is said to be gone when the tap was refused', async () => {
+    await open()
+    api.inspectPhoneElement.mockResolvedValue({ hint: 'gone' })
+    api.actOnPhone.mockImplementation(async () => {
+      useMobileStore.setState({ screen: { ...phone, revision: 4 } })
+      return { revision: 4, hint: 'changed' }
+    })
+    await clickOn('tap')
+    expect(screen.getByText('phoneRecorder.hint.changed')).toBeInTheDocument()
+    expect(screen.queryByText('phoneRecorder.hint.tapped')).toBeNull()
+  })
+
+  it('leads to what is around it when a tap is for that', async () => {
+    await open({ ...login, kind: 'text', tapsAround: true, options: [option('place', 'fragile')] })
+    expect(screen.getByText('tapsAround')).toBeInTheDocument()
+    expect(screen.queryByText('onlyFragile')).toBeNull()
+    expect(screen.getByRole('button', { name: 'tap' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'around' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'check' })).toBeEnabled()
+  })
+
   it('says when the screen can not be read', async () => {
     render(<PhoneRecorder {...props} />)
     await turnOn()
@@ -499,6 +544,187 @@ describe('where it is shown', () => {
     Element.prototype.scrollIntoView = goThere
     fireEvent.click(screen.getByTitle('showSelected'))
     expect(goThere).toHaveBeenCalled()
+  })
+})
+
+describe('the keyboard focus', () => {
+  /** As a browser does for a button that is disabled: jsdom leaves it the focus. Without events */
+  const loseFocus = (): void => {
+    const events = ['focusin', 'focusout']
+    const stop = (e: Event): void => e.stopImmediatePropagation()
+    const other = document.body.appendChild(document.createElement('input'))
+    events.forEach((type) => window.addEventListener(type, stop, true))
+    other.focus()
+    other.remove()
+    events.forEach((type) => window.removeEventListener(type, stop, true))
+  }
+  const start = async (): Promise<void> => {
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    await press([20, 60])
+  }
+  const button = (name: string): HTMLElement => screen.getByRole('button', { name })
+  /** Uses the button with the keyboard while the phone takes its time, which ends in this */
+  const useKeyOn = async (name: string, end: () => object): Promise<void> => {
+    let finish = (): void => undefined
+    api.actOnPhone.mockReturnValue(new Promise((resolve) => (finish = (): void => resolve(end()))))
+    act(() => button(name).focus())
+    await clickOn(name)
+    expect(button(name)).toBeDisabled()
+    loseFocus()
+    expect(document.body).toHaveFocus()
+    await doing(finish)
+  }
+
+  it.each(['tap', 'phoneRecorder.refresh'])('stays on %s', async (name) => {
+    await start()
+    await useKeyOn(name, () => ({}))
+    expect(button(name)).toHaveFocus()
+  })
+
+  it('is on the same button again when the next screen has that element too', async () => {
+    await start()
+    let found: (value: object) => void = () => undefined
+    api.inspectPhoneElement.mockReturnValue(new Promise((resolve) => (found = resolve)))
+    await useKeyOn('tap', () => {
+      useMobileStore.setState({ screen: { ...phone, revision: 4 } })
+      return { revision: 4 }
+    })
+    expect(document.body).toHaveFocus()
+    await doing(() => found({ ...login, revision: 4 }))
+    expect(button('tap')).toHaveFocus()
+  })
+
+  it('goes to the panel when the button is gone', async () => {
+    await start()
+    api.inspectPhoneElement.mockResolvedValue({ hint: 'gone' })
+    await useKeyOn('tap', () => {
+      useMobileStore.setState({ screen: { ...phone, revision: 4 } })
+      return { revision: 4 }
+    })
+    expect(screen.getByTestId('inspect-panel')).toHaveFocus()
+  })
+
+  it('goes to the panel once there is nothing left to check on the phone', async () => {
+    await start()
+    act(() => button('askAll').focus())
+    await clickOn('askAll')
+    expect(button('askAll')).toBeDisabled()
+    expect(screen.getByTestId('inspect-panel')).toHaveFocus()
+  })
+
+  it('is left where the user puts it meanwhile, or takes it away', async () => {
+    await start()
+    let finish: (value: object) => void = () => undefined
+    api.actOnPhone.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    act(() => button('tap').focus())
+    await clickOn('tap')
+    act(() => screen.getByRole('radio', { name: 'on' }).focus())
+    await doing(() => finish({}))
+    expect(screen.getByRole('radio', { name: 'on' })).toHaveFocus()
+    act(() => screen.getByRole('radio', { name: 'on' }).blur())
+    await show({ revision: 4 })
+    expect(document.body).toHaveFocus()
+  })
+})
+
+describe('the place in the panel', () => {
+  const scrolled = (width: number): HTMLElement => {
+    vi.stubGlobal('innerWidth', width)
+    return screen.getByTestId('phone-column')
+  }
+  beforeEach(() => {
+    vi.stubGlobal('innerWidth', 1200)
+    api.getPhoneTree.mockResolvedValue([{ depth: 0, type: 'View', name: 'Row', id: '' }])
+  })
+
+  it('is the start for a new selection, and stays for the same one', async () => {
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    await press([20, 60])
+    const column = scrolled(1200)
+    column.scrollTop = 80
+    await clickOn('askAll')
+    await show({ revision: 4 })
+    expect(column.scrollTop).toBe(80)
+    api.inspectPhoneElement.mockResolvedValue({ ...login, revision: 4 })
+    await press([20, 110])
+    expect(column.scrollTop).toBe(0)
+    column.scrollTop = 80
+    await clickOn('around')
+    expect(column.scrollTop).toBe(0)
+  })
+
+  it('stays when the element is selected in the tree, which is further down', async () => {
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    await press([20, 60])
+    await clickOn('advanced')
+    const column = scrolled(1200)
+    column.scrollTop = 80
+    await doing(() => fireEvent.click(screen.getByRole('treeitem')))
+    expect(column.scrollTop).toBe(80)
+  })
+
+  it('shows the start of the panel in a narrow window only when that is out of view', async () => {
+    vi.stubGlobal('innerWidth', 900)
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    await press([20, 60])
+    const column = scrolled(900)
+    const goThere = vi.fn()
+    column.scrollIntoView = goThere
+    const top = (y: number): void => {
+      column.getBoundingClientRect = (): DOMRect => ({ top: y }) as DOMRect
+    }
+    top(300)
+    await press([20, 110])
+    expect(goThere).not.toHaveBeenCalled()
+    top(-50)
+    await clickOn('around')
+    expect(goThere).toHaveBeenCalledWith({ block: 'start' })
+  })
+})
+
+describe("the note about the app's own messages", () => {
+  beforeEach(() => {
+    useProjectStore.setState({ projectPath: '/p' })
+    useMobileStore.setState({ screen: { ...phone, os: 'ios' } })
+    api.getDeviceSettings.mockResolvedValue({ closesMessages: true })
+  })
+  afterEach(() => useProjectStore.setState({ projectPath: null }))
+  const note = (): HTMLElement | null => screen.queryByText('phoneRecorder.messages.closes')
+
+  it.each([900, 1200])('does not scroll away in Inspect, %s wide', async (width) => {
+    vi.stubGlobal('innerWidth', width)
+    await doing(() => render(<PhoneRecorder {...props} />))
+    expect(screen.getByTestId('phone-body')).toContainElement(note())
+    await turnOn()
+    await press([20, 60])
+    expect(note()).toBeInTheDocument()
+    expect(screen.getByTestId('phone-body')).not.toContainElement(note())
+  })
+
+  it('can be put away, for as long as the recording goes on', async () => {
+    await doing(() => render(<PhoneRecorder {...props} />))
+    await turnOn()
+    await clickOn('phoneRecorder.messages.dismiss')
+    expect(note()).toBeNull()
+    expect(screen.getByTestId('inspect-panel')).toHaveFocus()
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: 'useApp' })))
+    expect(note()).toBeNull()
+    await act(async () => useMobileStore.setState({ screen: null }))
+    await doing(() => useMobileStore.setState({ screen: { ...phone, os: 'ios' } }))
+    expect(note()).toBeInTheDocument()
+  })
+
+  it('keeps what it said when Inspect is turned on', async () => {
+    api.saveDeviceSettings.mockResolvedValue({})
+    await doing(() => render(<PhoneRecorder {...props} />))
+    await clickOn('phoneRecorder.messages.keep')
+    await turnOn()
+    expect(screen.getByText('phoneRecorder.messages.kept')).toBeInTheDocument()
+    expect(api.getDeviceSettings).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -565,11 +791,18 @@ describe('for a step that gets another element', () => {
     await turnOn()
     await press([20, 60])
   }
+  const pickingBegins = async (): Promise<void> => {
+    act(() => useRecorderStore.setState({ pickingStep: 1 }))
+    await press([20, 60])
+  }
   const sameBox: InspectedElement = { ...login, options: [option('id', 'reliable', 'sameBox')] }
 
   it('has one button for that instead of tapping', async () => {
     await pickFor({ kind: 'click' })
     expect(screen.queryByRole('button', { name: 'tap' })).toBeNull()
+    // The steps before it are still running
+    expect(screen.getByRole('button', { name: 'useForStep' })).toBeDisabled()
+    await pickingBegins()
     await clickOn('useForStep')
     expect(api.actOnPhone).toHaveBeenCalledWith(3, {
       kind: 'use',
@@ -586,6 +819,7 @@ describe('for a step that gets another element', () => {
   ])('%j can use what fills the same space: %s', async (step, enabled) => {
     api.provePhoneOption.mockResolvedValue({ what: 'sameBox', count: 1 })
     await pickFor(step, sameBox)
+    await pickingBegins()
     const button = screen.getByRole<HTMLButtonElement>('button', { name: 'useForStep' })
     expect(!button.disabled).toBe(enabled)
   })

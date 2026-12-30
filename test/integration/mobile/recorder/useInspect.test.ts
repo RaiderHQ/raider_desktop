@@ -798,6 +798,25 @@ it('does nothing in a web page', async () => {
   expect(await use(page, 'tap', 0)).toEqual({ hint: 'webView' })
 })
 
+describe('a text in a button of Android', () => {
+  it('says that a tap there is for what is around it, and one of its own is for itself', async () => {
+    await start('android')
+    fake.show(
+      `<hierarchy width="1080" height="2400"><a class="android.view.View" resource-id="pay" clickable="true" bounds="[0,0][900,200]"><b class="android.view.View" bounds="[10,10][890,190]"><c class="android.widget.TextView" text="Pay" bounds="[100,50][400,150]"/><c class="android.widget.TextView" text="now" bounds="[410,50][800,150]"/></b></a><c class="android.widget.TextView" text="Total" bounds="[0,500][900,600]"/></hierarchy>`
+    )
+    await refresh()
+    const text = inspect({ element: 2 })
+    expect(text).toMatchObject({ name: 'Pay', tapsAround: true, hasAround: true })
+    expect(await use(text, 'tap')).toEqual({ hint: 'nothingHere' })
+    const between = inspect({ around: 2 })
+    expect(between).toMatchObject({ element: 1, tapsAround: true })
+    const button = inspect({ around: 1 })
+    expect(button).toMatchObject({ element: 0, tapsAround: false })
+    expect(inspect({ element: 4 }).tapsAround).toBe(false)
+    expect(await use(button, 'tap')).toEqual({})
+  })
+})
+
 describe('a password', () => {
   const SECRET = 'canary-4711x'
   const view = (tag: string, attributes: string, inside = ''): string =>
@@ -822,6 +841,53 @@ describe('a password', () => {
     expect(await use(shown, 'tap')).toEqual({ field: { name: 'Secret word', secret: true } })
     await actOnPhone(screen().revision, { kind: 'type', text: 'another' })
     expect(steps()).toMatchObject([{ kind: 'type', text: '', secret: true }])
+  })
+
+  describe('that is shown already when Raider first sees its field', () => {
+    const field = view(
+      'android.widget.EditText',
+      `resource-id="com.android.settings:id/password" content-desc="Password*, *required" bounds="[0,0][900,90]" clickable="true" password="false" text="${SECRET}"`
+    )
+    const copy = view('android.widget.TextView', `text="${SECRET}" bounds="[0,200][900,290]"`)
+
+    it('is in no answer, check or step', async () => {
+      await start('android')
+      await showViews(field, copy)
+      const { revision, elements } = screen()
+      elements.forEach((_element, element) => {
+        inspect({ element })
+        keep(phoneAttributes(revision, element))
+      })
+      keep(phoneTree(revision))
+      expect(searchOnPhone(revision, SECRET)).toEqual([])
+      await use(inspect({ element: 0 }), 'check')
+      expect(labels()).not.toContain('Check its value is…')
+      await use(inspect({ element: 1 }), 'check')
+      expect(labels().join()).not.toContain(SECRET)
+      expect(await use(inspect({ element: 0 }), 'tap')).toMatchObject({ field: { secret: true } })
+      await actOnPhone(screen().revision, { kind: 'type', text: 'another' })
+      expect(steps().at(-1)).toMatchObject({ kind: 'type', text: '', secret: true })
+      const all = JSON.stringify([answers, mocks.send.mock.calls, mocks.warn.mock.calls])
+      expect(all).not.toContain(SECRET)
+    })
+
+    it('stays hidden on the next screen, where that field is not', async () => {
+      await start('android')
+      await showViews(field)
+      await showViews(copy)
+      expect(inspect({ element: 0 }).text).toBeNull()
+      expect(searchOnPhone(screen().revision, SECRET)).toEqual([])
+    })
+  })
+
+  it('hides what a field showed later on the next screen too', async () => {
+    await start('android')
+    const field = (attributes: string): string =>
+      view('android.widget.EditText', `resource-id="answer" bounds="[0,0][900,90]" ${attributes}`)
+    await showViews(field('password="true" text="••••"'))
+    await showViews(field(`password="false" text="${SECRET}"`))
+    await showViews(view('android.widget.TextView', `text="${SECRET}" bounds="[0,200][900,290]"`))
+    expect(inspect({ element: 0 }).text).toBeNull()
   })
 
   it('is not what the next field in its place holds', async () => {

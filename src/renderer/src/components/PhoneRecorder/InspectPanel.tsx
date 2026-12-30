@@ -18,6 +18,10 @@ interface InspectPanelProps {
   busy: boolean
   /** A step waits for another element; `text` when it compares what that says */
   forStep: 'any' | 'text' | null
+  /** The steps before that one were run: only then it takes an element */
+  isPicking: boolean
+  /** The whole panel, to put the focus on */
+  panel: React.RefObject<HTMLElement>
   onSelect: (which: InspectWhich) => void
   onUse: (purpose: UsePurpose) => void
   children?: React.ReactNode
@@ -29,6 +33,8 @@ const InspectPanel: React.FC<InspectPanelProps> = ({
   inspector,
   busy,
   forStep,
+  isPicking,
+  panel,
   onSelect,
   onUse,
   children
@@ -39,18 +45,20 @@ const InspectPanel: React.FC<InspectPanelProps> = ({
   const { selected, chosen, findsOf, noneLeft } = inspector
   if (!selected) {
     return (
-      <section aria-label={say('panel')} data-testid="inspect-panel">
+      <section ref={panel} tabIndex={-1} aria-label={say('panel')} data-testid="inspect-panel">
         {screen.elements.length > 0 && (
           <p className="text-xs text-neutral-dk">{say('nothingSelected')}</p>
         )}
       </section>
     )
   }
-  const { name, text, kind, enabled, visible, field, options, webView } = selected
+  const { name, text, kind, enabled, visible, field, options, webView, tapsAround } = selected
   const finds = chosen >= 0 ? findsOf(chosen) : null
   const isUsable = finds !== null && canUse(finds)
   const isElsewhere = forStep === 'text' && finds?.what === 'sameBox'
   const isReliable = options.some((option, i) => option.rating !== 'fragile' && canUse(findsOf(i)))
+  // Then that is what an id is needed for, and it may have one
+  const isForAround = tapsAround && !forStep
   const about = [
     say(`kind.${kind}`),
     enabled !== null && say(enabled ? 'enabled' : 'disabled'),
@@ -59,6 +67,8 @@ const InspectPanel: React.FC<InspectPanelProps> = ({
   ].filter(Boolean)
   return (
     <section
+      ref={panel}
+      tabIndex={-1}
       aria-label={say('panel')}
       data-testid="inspect-panel"
       className="flex flex-col gap-3 text-neutral-dark"
@@ -91,16 +101,17 @@ const InspectPanel: React.FC<InspectPanelProps> = ({
               {say('noneLeft')}
             </p>
           )}
-          {!isReliable && !noneLeft && (
+          {!isReliable && !noneLeft && !isForAround && (
             <p className="text-xs text-neutral-dk">{say('onlyFragile')}</p>
           )}
+          {isForAround && <p className="text-xs text-neutral-dk">{say('tapsAround')}</p>}
           {isElsewhere && <p className="text-xs text-neutral-dk">{say('notForCheck')}</p>}
           <div className="flex flex-wrap gap-2">
             {forStep ? (
               <button
                 type="button"
                 className={buttonClass}
-                disabled={busy || !isUsable || !visible || isElsewhere}
+                disabled={busy || !isPicking || !isUsable || !visible || isElsewhere}
                 onClick={() => onUse('repick')}
               >
                 {say('useForStep')}
@@ -110,7 +121,7 @@ const InspectPanel: React.FC<InspectPanelProps> = ({
                 <button
                   type="button"
                   className={buttonClass}
-                  disabled={busy || !isUsable || !visible}
+                  disabled={busy || !isUsable || !visible || tapsAround}
                   onClick={() => onUse('tap')}
                 >
                   {say(field ? 'type' : 'tap')}

@@ -231,6 +231,14 @@ export function tapsAnother({ os, nodes }: ScreenTree, node: TreeNode): boolean 
   return !(isInside && isOnlyShown(middle))
 }
 
+/** Whether what a tap on this element would press is the button that it is in */
+export function tapsAround(tree: ScreenTree, node: TreeNode): boolean {
+  const button = [...ancestors(node)].find(({ tappable }) => tappable)
+  if (node.tappable || !button || !tapsAnother(tree, node)) return false
+  const { x, y, width, height } = node.rect
+  return elementAt(tree.nodes, x + width / 2, y + height / 2, 'tap') === button
+}
+
 /**
  * What can be tapped at this point instead of the card there, whose middle is another button: the
  * smallest element in the card, when a tap in its own middle reaches the card and nothing else.

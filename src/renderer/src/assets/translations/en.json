@@ -1838,6 +1838,7 @@
       "asked": "Checked on the phone",
       "askAll": "Check all on the phone",
       "onlyFragile": "Only fragile ways find this element. An id for it in the app would help: ask the people who build the app to add one.",
+      "tapsAround": "A tap here is for the button around this. To tap it, choose “Select what is around it” first.",
       "noneLeft": "The phone finds this element in none of these ways. The screen may have changed: press Refresh.",
       "webView": "This is in a web page inside the app. Raider can't look inside it yet, so there is nothing to choose here.",
       "tap": "Tap it",
@@ -1873,6 +1874,7 @@
     "messages": {
       "closes": "This project closes the app's messages before you can see them. Let them stay open to record what they say. Tests that ran past a message then need a step that closes it.",
       "keep": "Let messages stay open",
+      "dismiss": "Hide this note",
       "kept": "Messages stay open from the next recording and the next run on.",
       "failed": "Raider couldn't change the device settings. Try again."
     },
@@ -1895,6 +1897,7 @@
       "notScrollable": "Nothing scrolls there. Start on a part that does.",
       "keyboardOpen": "Raider couldn't close the phone's keyboard, and this swipe would type on it. Press Back, or swipe a part in the upper half of the screen.",
       "gone": "That element isn't on the screen any more.",
+      "tapped": "Tapped. What you selected isn't on the screen any more.",
       "notOnlyThis": "This step checks a text, so choose an option that finds only this element.",
       "notOnOff": "This element can't be on or off by itself. Select the button around it, and an option that finds only that button.",
       "notVisible": "This element isn't on the screen now, so it can't be used.",

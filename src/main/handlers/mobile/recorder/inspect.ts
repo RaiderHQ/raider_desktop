@@ -36,6 +36,7 @@ import {
   partOfCard,
   sameRect,
   tapsAnother,
+  tapsAround,
   withoutCopy,
   type ScreenTree,
   type TreeNode
@@ -266,6 +267,7 @@ export function describeElement(tree: ScreenTree, node: TreeNode, secrecy: Secre
       visible: node.visible,
       field: node.field,
       hasAround: elementAround(node) !== null,
+      tapsAround: tapsAround(tree, node),
       webView: isInWebView(node),
       options: known.map(({ option }) => option),
       chosen: known.findIndex(({ option }) => canUse(option.finds))
