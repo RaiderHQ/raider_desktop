@@ -34,7 +34,7 @@
       "checking": "Checking Ruby and Ruby Raider…",
       "ready": "Ruby {{ruby}} · Ruby Raider {{raider}} ✓",
       "noRuby": "Ruby isn't installed, or Raider can't find it.",
-      "missingGems": "Gems Raider needs are missing: {{gems}}.",
+      "missingGems": "Packages Raider needs are missing: {{gems}}.",
       "noRaider": "Raider can't find Ruby Raider.",
       "tooOld": "Ruby Raider {{version}} is installed; Raider needs 4.0.",
       "checkFailed": "Raider couldn't check Ruby.",
@@ -502,6 +502,7 @@
       "never": "Not run yet",
       "failed": "Failed {{failed}} of {{total}} · {{when}}",
       "setupError": "Could not start · {{when}}",
+      "packagesMissing": "Could not start: packages are missing. Run a test, and Raider asks to install them · {{when}}",
       "busy": "Skipped, another run was going · {{when}}",
       "passed": "Passed {{passed}} · {{when}}"
     },
@@ -571,7 +572,8 @@
       "loading": "Loading schedules…",
       "needsUpdate": "Scheduling needs ruby_raider 4.2 or later.",
       "updateHint": "Update ruby_raider in this project to 4.2 to schedule tests.",
-      "needsInstall": "Install this project's gems (bundle install) to schedule tests.",
+      "needsInstall": "This project's packages have to be installed before it can have schedules. Run a test, and Raider asks to install them.",
+      "needsRun": "Run a test first. After that, this project can have schedules.",
       "oldSchedules": "This project has schedules from ruby_raider 4.1. Update to 4.2 to replace them.",
       "dismiss": "Dismiss"
     },
@@ -595,6 +597,7 @@
     "errors": {
       "needs42": "Scheduling needs ruby_raider 4.2 or later in this project.",
       "rubyCantRun": "This project's Ruby can't run ruby_raider 4.2.",
+      "packagesMissing": "Packages this project needs aren't installed, so its schedules can't run. Run a test, and Raider asks to install them.",
       "busy": "A scheduled run ({{name}}) is going; try again when it finishes.",
       "runningWrite": "Raider can't write to this project's .raider/schedules folder, so the run didn't start. Check that you can change files in the project folder.",
       "noReport": "There's no report for this schedule yet."
@@ -729,10 +732,8 @@
       "close": "Close app"
     },
     "rubyGemsInstallModal": {
-      "title": "Missing gems",
-      "message": "The following gems are missing: {{missingGems}}.",
-      "yes": "Install Now",
-      "no": "Skip"
+      "title": "Install the packages Raider needs?",
+      "message": "Raider needs packages that aren't on this computer yet: {{missingGems}}."
     },
     "mainRecorderPanel": {
       "newTest": "New Test",
@@ -1204,9 +1205,10 @@
     "minimiseResults": "Minimise results",
     "close": "Close run",
     "showResults": "Show results",
-    "installingHint": "The first run installs the project's gems. Later runs start straight away.",
+    "installingHint": "Raider installs the packages this project needs. Later runs start straight away.",
+    "installStopped": "The installation was stopped. Some packages may already be there. The next time you run the tests, Raider asks again and installs the rest.",
     "phase": {
-      "installing": "Installing gems…",
+      "installing": "Installing packages…",
       "booting": "Starting Ruby…",
       "running": "Running"
     },
@@ -1214,7 +1216,8 @@
       "passed": "Passed",
       "failed": "Failed",
       "errored": "Couldn't run",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "needsPackages": "Packages are missing"
     },
     "progress": "{{done}} of {{total}}",
     "indicator": {
@@ -1687,11 +1690,33 @@
   },
   "gems": {
     "toast": {
-      "installing": "Installing missing gems: {{gems}}…",
-      "installed": "Gems installed",
-      "failed": "Failed to install gems: {{error}}",
-      "error": "Error installing gems: {{error}}"
+      "installing": "Installing packages: {{gems}}…",
+      "installed": "Packages installed",
+      "failed": "Raider couldn't install the packages: {{error}}",
+      "error": "Raider couldn't install the packages: {{error}}"
     }
+  },
+  "packages": {
+    "title": "Install the packages this project needs?",
+    "missing": "The tests didn't run, because packages this project needs aren't installed.",
+    "missingNames": "The tests can't run yet, because packages this project needs aren't installed: {{names}}.",
+    "usesNames": "The tests can't run yet. This project uses {{names}}, and the packages those need. Some or all of them aren't installed.",
+    "andMore_one": "{{names}} and {{count}} more",
+    "andMore_other": "{{names}} and {{count}} more",
+    "details": "What is installed, and where",
+    "finding": "Finding out where they go…",
+    "shared": "They go into the Ruby on this computer (version {{version}}), in this folder:",
+    "othersUseIt": "Other projects on this computer can use this Ruby too.",
+    "raiderChanges": "The version of Ruby Raider that you use outside this app can change.",
+    "ownFolder": "They go into the folder that is set for this project's packages:",
+    "rubyStays": "The packages in the Ruby on this computer stay as they are.",
+    "placeUnknown": "Raider couldn't find out which folder they go into. It is most likely the Ruby on this computer, which other projects can use too.",
+    "after": "Once they are installed, the tests run. If you choose Not now, nothing is installed, and you can still record and edit tests.",
+    "install": "Install",
+    "notNow": "Not now",
+    "installLater": "Install packages…",
+    "askAgain": "That question is out of date. Run the tests again, and Raider asks once more.",
+    "notifyTitle": "Packages are missing"
   },
   "terminal": {
     "close": "Close terminal"
@@ -1699,15 +1724,16 @@
   "versionUnknown": "Ruby Raider Version: not found",
   "projectUpdate": {
     "title": "This project needs ruby_raider 4.0",
-    "message": "It uses ruby_raider {{version}}. Raider records and runs tests only with 4.0 or later: change the Gemfile pin to ~> 4.0 and run bundle update ruby_raider, or let Raider do it.",
-    "messageUnknown": "It pins ruby_raider below 4.0. Raider records and runs tests only with 4.0 or later: change the Gemfile pin to ~> 4.0 and run bundle update ruby_raider, or let Raider do it.",
+    "message": "It uses ruby_raider {{version}}. Raider records and runs tests only with 4.0 or later. Raider can update the project for you.",
+    "messageUnknown": "It is set to use a ruby_raider version below 4.0. Raider records and runs tests only with 4.0 or later. Raider can update the project for you.",
     "button": "Update ruby_raider",
     "confirmTitle": "Update ruby_raider to 4.0?",
-    "confirmMessage": "Raider will change the Gemfile pin to ~> 4.0 and run bundle update ruby_raider in {{project}}. Tests recorded with Raider are rewritten for 4.0 when the project reloads; specs edited by hand are left alone. Page objects and helpers written for 3.x may need changes of their own.",
+    "confirmMessage": "Raider will set {{project}} to use Ruby Raider 4.0, and install that version and the packages it needs.",
+    "confirmTests": "Tests recorded with Raider are rewritten for 4.0 when the project opens again. Test files you edited yourself stay as they are. Page objects and helpers written for 3.x may need changes of their own.",
     "updating": "Updating ruby_raider…",
     "done": "ruby_raider is on 4.0. The project reloaded.",
     "failed": "Raider couldn't update ruby_raider.",
-    "failedRepinned": "Raider couldn't finish the update. The Gemfile already pins ruby_raider ~> 4.0: run bundle update ruby_raider in the project to finish."
+    "failedRepinned": "Raider couldn't finish the update. The project is already set to use ruby_raider 4.0. Try the update again. If Raider no longer offers it, run a test, and Raider asks to install what is missing."
   },
   "device": {
     "title": "Device settings",

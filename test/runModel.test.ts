@@ -271,12 +271,20 @@ describe('errorReason', () => {
     expect(runOutput(v, { ...showing, steps: [typed] })).toBe('[w1]      got: (hidden)\ndone')
   })
 
+  // Raider's own sentence about a folder names the folder and says what to do
+  it('shows a sentence with a long folder in it whole', () => {
+    const sentence = `Raider couldn't install the packages: it isn't allowed to write to /${'folder/'.repeat(30)}gems. Give your user account permission.`
+    expect(
+      errorReason(withOutput([{ stream: 'stderr', chunk: foundText(sentence) }]), showing)
+    ).toBe(sentence)
+  })
+
   it('is null without output and caps long lines', () => {
     expect(errorReason(withOutput([]), showing)).toBeNull()
     const reason = errorReason(
-      withOutput([{ stream: 'stderr', chunk: foundText('e'.repeat(500)) }]),
+      withOutput([{ stream: 'stderr', chunk: foundText('e'.repeat(700)) }]),
       showing
     )
-    expect(reason).toHaveLength(200)
+    expect(reason).toBe(`${'e'.repeat(600)}…`)
   })
 })

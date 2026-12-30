@@ -7,6 +7,7 @@ import { cleanPath } from '../../utils/cleanPath'
 import { ensureUtf8Locale } from '../../utils/locale'
 import { safeWarn } from '../../utils/safeLog'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
+import { LOCAL_CHECK, PACKAGES_MISSING_EXIT } from '../ruby/localCheck'
 
 // `raider …` gem commands. The renderer's rubyCommand is a shell prefix (rbenv / rvm), so it is
 // used once, in a constant command, to find the absolute ruby; every gem call then runs that
@@ -54,6 +55,8 @@ export type GemCliResult =
       exitCode?: number
       /** A refusal's whole stderr (bounded), to tell a gem that can't load from a refusal */
       stderr?: string
+      /** Packages of the project aren't installed, so the command was not run */
+      packagesMissing?: true
     }
 
 /**
@@ -87,14 +90,36 @@ const defaultDeps: GemCliDeps = {
 /**
  * The environment of a gem call: the app's own, with the selected ruby's folder first on
  * PATH and no node_modules/.bin. GEM_HOME / GEM_PATH stay (the gem copies them into the OS
- * schedule entry); BUNDLE_GEMFILE goes (the project's Gemfile is found from cwd).
+ * schedule entry); BUNDLE_GEMFILE goes (the project's Gemfile is found from cwd). Bundler's
+ * auto_install is off: opening a page must not install what its command lacks. A project's own
+ * settings beat that, see mayAutoInstall.
  */
 export function gemEnv(absRuby: string, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...base }
   delete env.BUNDLE_GEMFILE
+  env.BUNDLE_AUTO_INSTALL = 'false'
   const rest = cleanPath(base.PATH)
   env.PATH = rest ? `${path.dirname(absRuby)}${path.delimiter}${rest}` : path.dirname(absRuby)
   return ensureUtf8Locale(env)
+}
+
+/**
+ * Whether Bundler could install by itself here whatever gemEnv says: it takes the settings
+ * beside the project's Gemfile, in the project's folder or one above, before the environment.
+ * When they can't be read, or can be somewhere else, it could.
+ */
+async function mayAutoInstall(projectPath: string): Promise<boolean> {
+  if (process.env.BUNDLE_APP_CONFIG) return true
+  for (let dir = path.resolve(projectPath); ; dir = path.dirname(dir)) {
+    try {
+      const settings = await fs.readFile(path.join(dir, '.bundle', 'config'), 'utf8')
+      if (/BUNDLE_(?:AUTO_INSTALL|GEMFILE)\b/i.test(settings)) return true
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') return true
+    }
+    if (dir === path.dirname(dir)) return false
+  }
 }
 
 /** The last non-empty stderr line, without control characters, at most 500 chars. */
@@ -104,8 +129,9 @@ function refusalMessage(stderr: string): string {
 }
 
 /**
- * Runs `raider <args…> --project <projectPath>` with the project's bundle. Only the command
- * name (args[0]) is ever logged: the other arguments may hold payload values.
+ * Runs `raider <args…> --project <projectPath>` with the project's bundle. Never installs: where
+ * Bundler could do that by itself, a check that can't has to find everything first.
+ * Only the command name (args[0]) is ever logged: the other arguments may hold payload values.
  */
 export async function runGemCli(
   projectPath: string,
@@ -118,7 +144,6 @@ export async function runGemCli(
   const absRuby = await deps.resolveRuby(projectPath, rubyCommand)
   if (!absRuby) return { ok: false, error: 'ruby' }
 
-  const argv = ['-S', 'bundle', 'exec', 'raider', ...args, '--project', projectPath]
   const options: ExecFileOptions = {
     cwd: projectPath,
     env: gemEnv(absRuby),
@@ -126,15 +151,18 @@ export async function runGemCli(
     maxBuffer: MAX_STDOUT,
     windowsHide: true
   }
-  const { error, stdout, stderr } = await new Promise<{
-    error: ExecFileException | null
-    stdout: string
-    stderr: string
-  }>((resolve) => {
-    deps.execFile(absRuby, argv, options, (error, stdout, stderr) =>
-      resolve({ error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
-    )
-  })
+  const run = (
+    argv: string[]
+  ): Promise<{ error: ExecFileException | null; stdout: string; stderr: string }> =>
+    new Promise((resolve) => {
+      deps.execFile(absRuby, argv, options, (error, stdout, stderr) =>
+        resolve({ error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
+      )
+    })
+  const check = (await mayAutoInstall(projectPath)) ? await run(['-e', LOCAL_CHECK]) : null
+  const { error, stdout, stderr } = check?.error
+    ? check
+    : await run(['-S', 'bundle', 'exec', 'raider', ...args, '--project', projectPath])
 
   if (error) {
     // Never error.message: Node puts the whole command line (with every argument) in it
@@ -157,7 +185,8 @@ export async function runGemCli(
       error: 'refused',
       message,
       exitCode: error.code,
-      stderr: stderr.slice(-MAX_STDERR)
+      stderr: stderr.slice(-MAX_STDERR),
+      ...(check?.error?.code === PACKAGES_MISSING_EXIT && { packagesMissing: true as const })
     }
   }
 

@@ -40,6 +40,8 @@ export interface ScheduledLastRun {
   finishedAt: string
   trigger: 'manual' | 'schedule'
   counts: ScheduledRunCounts
+  /** It could not start because packages the project needs aren't installed */
+  packagesMissing?: true
 }
 
 /** A schedule in .raider/schedules/schedules.yml, with what the OS says about it */
@@ -77,17 +79,22 @@ export interface SchedulesList {
   schedules: GemSchedule[]
 }
 
-/** `schedules-status`: read from files only, never runs the gem. */
+/** `schedules-status`: from the project's files, and without a Gemfile.lock from the packages check. */
 export interface SchedulesStatus {
   /** ruby_raider ≥ 4.2 in the project's Gemfile.lock (an unknown version is false) */
   supported: boolean
   /** The locked ruby_raider version, or null */
   version: string | null
   /**
-   * A Gemfile but no Gemfile.lock (gems never installed), and the Gemfile does not pin
-   * ruby_raider below 4.2: bundle install comes before scheduling
+   * No Gemfile.lock, a Gemfile that does not pin ruby_raider below 4.2, and packages that
+   * aren't installed: they come before scheduling
    */
   needsInstall: boolean
+  /**
+   * The same without missing packages: the next run writes the Gemfile.lock, which says
+   * whether the project can have schedules
+   */
+  needsRun: boolean
   /** A 4.1 .raider/flows/schedules.yml is there (the gem removes those on its next call) */
   oldSchedules: boolean
   // process.platform in main ("darwin", "win32", "linux", …)
@@ -103,8 +110,8 @@ export interface ScheduleChangeResult {
 
 /**
  * Why a schedules call failed. The renderer maps codes to copy: `needs42` →
- * schedules.errors.needs42, `rubyCantRun` → schedules.errors.rubyCantRun, `noReport` →
- * schedules.errors.noReport, `ruby` → schedules.noRuby; `refused` carries the gem's own
+ * schedules.errors.needs42, `rubyCantRun` → schedules.errors.rubyCantRun, `packagesMissing`
+ * → schedules.errors.packagesMissing, `noReport` → schedules.errors.noReport, `ruby` → schedules.noRuby; `refused` carries the gem's own
  * one-line message; anything else without a message → schedules.cliFailed.
  */
 export type GemCliError = {
@@ -118,6 +125,7 @@ export type GemCliError = {
     | 'unsupported'
     | 'needs42'
     | 'rubyCantRun'
+    | 'packagesMissing'
     | 'noReport'
     | 'open-failed'
   message?: string

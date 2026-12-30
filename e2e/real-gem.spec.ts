@@ -4,6 +4,7 @@ import path from 'path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { test, expect } from './electronApp'
 import { goToNewProject, mockRubyReady } from './helpers/navigation'
+import { runInstallingWhenAsked } from './helpers/real-install'
 
 // The whole product on the real gem: `raider new` through the New page, a recording
 // against the gem's own test site, a run from the Tests tab with the installed
@@ -11,7 +12,8 @@ import { goToNewProject, mockRubyReady } from './helpers/navigation'
 //
 // Opt-in: it needs Ruby with ruby_raider >= 4.0 installed, Chrome, and the network.
 //   RAIDER_REAL_GEM=1 npx playwright test e2e/real-gem.spec.ts
-// The first run also installs the project's gems (bundle), so give it minutes.
+// The first run also installs the project's gems, so give it minutes. When some are missing it
+// installs only with GEM_HOME set to a throwaway folder, never into your own Ruby.
 
 const REAL = process.env.RAIDER_REAL_GEM === '1'
 const SITE = 'https://raider-test-site.onrender.com'
@@ -118,7 +120,7 @@ test.describe('Real gem', () => {
     }
 
     // Run it: the first run installs the gems, then rspec drives Chrome through the runtime
-    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    await runInstallingWhenAsked(page)
     await expect(page.getByTestId('run-phase')).toHaveText('Passed', { timeout: 10 * 60_000 })
 
     const runJson = JSON.parse(

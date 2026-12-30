@@ -7,6 +7,7 @@ import Tooltip from '@components/Tooltip'
 import RunIndicator from '@components/RunIndicator'
 import ConceptsModal from '@components/ConceptsModal'
 import OtherPhoneModal from '@components/OtherPhoneModal'
+import { RunPackagesDialog } from '@components/RunPackages'
 import RecordingGuide, { openRecordingGuide } from '@components/RecordingGuide'
 import ShortcutsSheet from '@components/ShortcutsSheet'
 import { useRunStore } from '@foundation/Stores/runStore'
@@ -35,6 +36,7 @@ const MainTemplate: React.FC = (): JSX.Element => {
   const [isGemsInstallModalOpen, setIsGemsInstallModalOpen] = useState(false)
   const [missingGems, setMissingGems] = useState<string[] | undefined>(undefined)
   const askingOtherPhone = useRunStore((state) => state.otherPhone !== null)
+  const askingPackages = useRunStore((state) => state.askingPackages)
   const [isConceptsModalOpen, setIsConceptsModalOpen] = useState(false)
   const [isGuideModalOpen, setIsGuideModalOpen] = useState(false)
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false)
@@ -100,11 +102,12 @@ const MainTemplate: React.FC = (): JSX.Element => {
     isGemsInstallModalOpen ||
     isConceptsModalOpen ||
     askingOtherPhone ||
+    askingPackages ||
     isShortcutsOpen ||
     isGuideModalOpen
   // The install modals gate the app; the help overlays swap with each other instead
   const installModalOpen = useRef(false)
-  installModalOpen.current = isRubyInstallModalOpen || isGemsInstallModalOpen
+  installModalOpen.current = isRubyInstallModalOpen || isGemsInstallModalOpen || askingPackages
   // A page's own modal (the home page's install help, Quick record) holds the menu off too
   const pageModalOpen = (): boolean => useOverlayStore.getState().pageModalOpen
   const pickingFolder = useRef(false)
@@ -287,6 +290,7 @@ const MainTemplate: React.FC = (): JSX.Element => {
       </footer>
 
       <OtherPhoneModal />
+      <RunPackagesDialog />
       {isConceptsModalOpen && (
         <ConceptsModal
           onClose={() => setIsConceptsModalOpen(false)}

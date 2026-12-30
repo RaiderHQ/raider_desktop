@@ -17,7 +17,7 @@ describe('checkBundle handler (integration)', () => {
     vi.clearAllMocks()
   })
 
-  it('returns success when bundle check passes', async () => {
+  it('returns success when everything is there', async () => {
     mockExec.mockImplementation((_cmd: string, _opts: object, cb: Function) => {
       cb(null, 'The Gemfile\'s dependencies are satisfied', '')
     })
@@ -25,7 +25,7 @@ describe('checkBundle handler (integration)', () => {
     expect(result.success).toBe(true)
   })
 
-  it('returns failure when bundle check exits with error', async () => {
+  it('returns failure when the check exits with an error', async () => {
     mockExec.mockImplementation((_cmd: string, _opts: object, cb: Function) => {
       cb(new Error('gems missing'), '', 'Install missing gems by running `bundle install`')
     })
@@ -34,10 +34,11 @@ describe('checkBundle handler (integration)', () => {
     expect(result.error).toContain('Install missing gems')
   })
 
-  it('builds a command containing bundle check', async () => {
+  it('asks Bundler in a way that stays on this computer', async () => {
     mockExec.mockImplementation((_cmd: string, _opts: object, cb: Function) => cb(null, '', ''))
     await handler('/project', 'ruby')
-    expect(mockExec.mock.calls[0][0]).toContain('bundle check')
+    expect(mockExec.mock.calls[0][0]).toContain('Bundler.definition.specs')
+    expect(mockExec.mock.calls[0][0]).not.toContain('bundle check')
   })
 
   it('returns error for empty projectPath', async () => {

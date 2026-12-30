@@ -111,6 +111,7 @@ const mockApi = {
     supported: false,
     version: null,
     needsInstall: false,
+    needsRun: false,
     oldSchedules: false,
     platform: 'darwin'
   }),
@@ -1265,6 +1266,7 @@ describe('Overview live runs', (): void => {
       supported: true,
       version: '4.2.0',
       needsInstall: false,
+      needsRun: false,
       oldSchedules: false,
       platform: 'darwin'
     })

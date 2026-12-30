@@ -53,6 +53,15 @@ describe('notifyRunFinished', () => {
     expect(window.focus).toHaveBeenCalled()
     expect(navigate).toHaveBeenCalledWith('/overview/tests')
   })
+  it('a run that needs packages has a question, not a result', () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const asking = { ...run, finished: { ...run.finished, status: 'needsPackages' } } as RunView
+    notifyRunFinished(asking, null, vi.fn())
+    expect(instances[0]).toMatchObject({
+      title: 'packages.notifyTitle',
+      opts: { body: 'packages.missing' }
+    })
+  })
   it('falls back to /overview without an origin', () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false)
     const navigate = vi.fn()

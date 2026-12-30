@@ -9,6 +9,7 @@ import {
   createScheduleWatcher,
   isScheduleChange,
   readScheduleNotify,
+  scheduleFailedBody,
   startScheduleWatcher,
   stopScheduleWatcher,
   SCHEDULE_FAILED_TITLE,
@@ -292,6 +293,29 @@ describe('scheduleWatcher', () => {
     )
     await change(f)
     expect(f.notes.map((n) => n.body)).toEqual(['nightly could not start'])
+  })
+
+  it('says that packages are missing only for a run that could not start for that reason', async () => {
+    const bodies: string[] = []
+    for (const patch of [
+      { status: 'setup_error', reason: 'gems_missing' },
+      { status: 'setup_error', reason: 'something_new' },
+      { status: 'setup_error', reason: ['gems_missing'] },
+      { status: 'failed', reason: 'gems_missing' }
+    ])
+      bodies.push(scheduleFailedBody('nightly', patch))
+    expect(bodies).toEqual([
+      'nightly could not start: packages are missing. Run a test, and Raider asks to install them.',
+      'nightly could not start',
+      'nightly could not start',
+      'nightly failed'
+    ])
+
+    const f = fakes()
+    await started(f)
+    await appendFile(log(), line({ status: 'setup_error', reason: 'gems_missing' }))
+    await change(f)
+    expect(f.notes.map((n) => n.body)).toEqual([bodies[0]])
   })
 
   it('counts: one test, and a failed line whose counts are bad', async () => {

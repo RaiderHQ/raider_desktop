@@ -5,6 +5,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { RunEvent, RunRequest } from '../../../src/shared/types/runEvents'
+import type { PackagesQuestion } from '../../../src/shared/types/packages'
+import type { PackagesCheck } from '../../../src/main/handlers/ruby/checkPackages'
 import type { MobileCheck } from '../../../src/shared/types/mobile'
 import type { ProjectLayout } from '../../../src/shared/types/projectLayout'
 
@@ -18,7 +20,8 @@ vi.mock('../../../src/main/handlers/project/setActiveProject', () => ({
   activationSettled: vi.fn(() => activation)
 }))
 const mobile = vi.hoisted(() => ({ ensureReady: vi.fn(), endRunAppium: vi.fn(async () => {}) }))
-vi.mock('../../../src/main/handlers/mobile/ensureReady', () => ({
+vi.mock('../../../src/main/handlers/mobile/ensureReady', async (original) => ({
+  ...(await original<object>()),
   ensureReady: mobile.ensureReady
 }))
 vi.mock('../../../src/main/handlers/mobile/appiumServer', async (original) => ({
@@ -41,11 +44,14 @@ import { appState } from '../../../src/main/handlers/appState'
 import { pushToLongship } from '../../../src/main/handlers/longship/pushToLongship'
 import { shellQuote } from '../../../src/main/utils/shellCommand'
 import { listedFiles } from '../../../src/main/handlers/tests/projectTestIpc'
+import { cancelPrepare } from '../../../src/main/handlers/mobile/ensureReady'
 import { setPhoneRecording } from '../../../src/main/handlers/mobile/recorder/active'
 import {
   cancelRun,
   getActiveRun,
   GEM_TOO_OLD,
+  installRunPackages,
+  isRunActive,
   killActiveRun,
   startRun,
   type RunnerDeps
@@ -74,6 +80,12 @@ const LAYOUT: ProjectLayout = {
   featurePath: 'features',
   helperPath: 'helpers',
   recordable: true
+}
+
+const PLACE = { rubyVersion: '3.4.12', folder: '/rubies/3.4.12/gems', shared: true }
+const MISSING = {
+  state: 'missing' as const,
+  missing: { names: ['rspec'], exact: true, place: PLACE, key: 'k1' }
 }
 
 describe('runner', () => {
@@ -119,6 +131,19 @@ describe('runner', () => {
     return result.runId
   }
 
+  /** What a run asked before it would install anything */
+  const questionOf = async (runId: string): Promise<PackagesQuestion> => {
+    const { packages } = await finishedEvent(runId)
+    if (!packages) throw new Error('The run asked nothing')
+    return packages
+  }
+
+  const sayYes = async (asked: PackagesQuestion): Promise<string> => {
+    const result = await installRunPackages(asked.id, deps)
+    if (!('runId' in result)) throw new Error(`The yes failed: ${result.error}`)
+    return result.runId
+  }
+
   const ofRun = (runId: string): RunEvent[] => events.filter((e) => e.runId === runId)
 
   beforeEach(() => {
@@ -136,7 +161,8 @@ describe('runner', () => {
       },
       spawnCommand: vi.fn(fakeSpawn),
       tempRoot,
-      ensureBundle: async (): Promise<{ ok: boolean }> => ({ ok: true }),
+      checkPackages: async (): Promise<PackagesCheck> => ({ state: 'ready' }),
+      installPackages: vi.fn(async () => ({ success: true })),
       graceMs: 200
     }
     vi.mocked(pushToLongship).mockClear()
@@ -418,20 +444,31 @@ describe('runner', () => {
 
   it('uses the Gemfile.lock written by the bundle install for the run.json fallback', async () => {
     fs.rmSync(path.join(project, 'Gemfile.lock'))
-    deps.ensureBundle = async (projectPath, _r, onInstalling): Promise<{ ok: boolean }> => {
-      onInstalling()
+    deps.checkPackages = async (): Promise<PackagesCheck> => MISSING
+    deps.installPackages = async (projectPath): Promise<{ success: boolean }> => {
       fs.writeFileSync(path.join(projectPath, 'Gemfile.lock'), LIVE_LOCK)
-      return { ok: true }
+      return { success: true }
     }
     // Live and planned: counts come from the plan, not run.json (degraded would count the failure)
     script = { steps: [{ event: plan('t1') }, { runJson: ['failed'] }], exitCode: 0 }
-    const runId = await run()
+    const runId = await sayYes(await questionOf(await run()))
     const done = await finishedEvent(runId)
     const sequence = ofRun(runId).filter((e) => e.type === 'run:started' || e.type === 'run:phase')
-    expect(sequence[0]).toMatchObject({ type: 'run:started', liveEvents: false })
+    // No Gemfile.lock yet, so nothing says that the reporter is too old
+    expect(sequence[0]).toMatchObject({ type: 'run:started', liveEvents: true })
     expect(sequence[1]).toMatchObject({ type: 'run:phase', phase: 'installing' })
     expect(done.status).toBe('passed')
     expect(done.counts).toMatchObject({ total: 1, failed: 0 })
+  })
+
+  it('without a Gemfile.lock holds no old reporter against the project, and still counts', async () => {
+    fs.rmSync(path.join(project, 'Gemfile.lock'))
+    script = { steps: [{ runJson: ['passed', 'failed'] }], exitCode: 1 }
+    const runId = await run()
+    const done = await finishedEvent(runId)
+    expect(ofRun(runId)[0]).toMatchObject({ type: 'run:started', liveEvents: true })
+    expect(done.status).toBe('failed')
+    expect(done.counts).toMatchObject({ total: 2, passed: 1, failed: 1 })
   })
 
   it('live mode without a plan finishes like degraded mode', async () => {
@@ -585,36 +622,267 @@ describe('runner', () => {
     })
   })
 
-  it('installing phase is sent only when ensureBundle reports missing gems', async () => {
+  describe('packages that are missing', () => {
     const phases = (runId: string): string[] =>
       ofRun(runId).flatMap((e) => (e.type === 'run:phase' ? [e.phase] : []))
 
-    const ready = await run()
-    await finishedEvent(ready)
-    expect(phases(ready)).not.toContain('installing')
+    beforeEach(() => {
+      deps.checkPackages = vi.fn(async (): Promise<PackagesCheck> => MISSING)
+    })
 
-    deps.ensureBundle = async (_p, _r, onInstalling): Promise<{ ok: boolean; error?: string }> => {
-      onInstalling()
-      return { ok: true }
-    }
-    const installed = await run()
-    await finishedEvent(installed)
-    expect(phases(installed).slice(0, 2)).toEqual(['installing', 'booting'])
+    it('asks nothing and installs nothing when all is there', async () => {
+      deps.checkPackages = async (): Promise<PackagesCheck> => ({ state: 'ready' })
+      const runId = await run()
+      expect((await finishedEvent(runId)).packages).toBeUndefined()
+      expect(phases(runId)).not.toContain('installing')
+      expect(deps.installPackages).not.toHaveBeenCalled()
+    })
 
-    deps.ensureBundle = async (_p, _r, onInstalling): Promise<{ ok: boolean; error?: string }> => {
-      onInstalling()
-      return { ok: false, error: 'Could not find gem rspec' }
+    it('ends the run with the question, installs nothing, and does not count as failed', async () => {
+      const runId = await run()
+      const done = await finishedEvent(runId)
+      expect(done).toMatchObject({
+        status: 'needsPackages',
+        exitCode: null,
+        counts: { total: 0, failed: 0 },
+        packages: { names: ['rspec'], exact: true, place: PLACE }
+      })
+      expect(done.packages).not.toHaveProperty('key')
+      expect(phases(runId)).toEqual([])
+      expect(ofRun(runId).some((e) => e.type === 'run:output')).toBe(false)
+      expect(deps.installPackages).not.toHaveBeenCalled()
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+      expect(pushToLongship).not.toHaveBeenCalled()
+      expect(isRunActive()).toBe(false)
+    })
+
+    it('a run that is started again asks again; nothing in its request is a yes', async () => {
+      const first = await questionOf(await run())
+      for (const extra of [
+        { allowed: MISSING.missing.key },
+        { packages: first.id },
+        { installPackages: true }
+      ]) {
+        const again = await finishedEvent(await run({ ...ALL, ...extra } as RunRequest))
+        expect(again.status).toBe('needsPackages')
+      }
+      expect(deps.installPackages).not.toHaveBeenCalled()
+    })
+
+    it('after a yes installs, then runs the same tests', async () => {
+      script = { steps: [{ event: plan('t1') }, { event: finished('t1', 'passed') }], exitCode: 0 }
+      const request: RunRequest = {
+        scope: { kind: 'files', files: ['spec/b_spec.rb'] },
+        rubyCommand: 'ruby',
+        headed: false
+      }
+      const runId = await sayYes(await questionOf(await run(request)))
+      expect((await finishedEvent(runId)).status).toBe('passed')
+      expect(phases(runId).slice(0, 2)).toEqual(['installing', 'booting'])
+      expect(deps.installPackages).toHaveBeenCalledTimes(1)
+      expect(deps.installPackages).toHaveBeenCalledWith(project, 'ruby', expect.anything())
+      expect(deps.spawnCommand.mock.calls[0][0]).toContain('spec/b_spec.rb')
+      expect(getActiveRun()!.request).toEqual(request)
+    })
+
+    it('one yes is for one install', async () => {
+      const asked = await questionOf(await run())
+      await finishedEvent(await sayYes(asked))
+      expect(await installRunPackages(asked.id, deps)).toEqual({ error: 'packagesAsked' })
+      expect((await finishedEvent(await run())).status).toBe('needsPackages')
+      expect(deps.installPackages).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([undefined, null, '', 'made-up', { id: 'x' }])(
+      'takes no yes for %j',
+      async (id): Promise<void> => {
+        await questionOf(await run())
+        expect(await installRunPackages(id, deps)).toEqual({ error: 'packagesAsked' })
+        expect(deps.installPackages).not.toHaveBeenCalled()
+      }
+    )
+
+    it('asks again when other packages are missing by the time of the yes', async () => {
+      const asked = await questionOf(await run())
+      const more = { ...MISSING.missing, names: ['rspec', 'watir'], key: 'other' }
+      deps.checkPackages = async (): Promise<PackagesCheck> => ({ state: 'missing', missing: more })
+      const done = await finishedEvent(await sayYes(asked))
+      expect(done).toMatchObject({
+        status: 'needsPackages',
+        packages: { names: ['rspec', 'watir'] }
+      })
+      expect(done.packages!.id).not.toBe(asked.id)
+      expect(deps.installPackages).not.toHaveBeenCalled()
+    })
+
+    it('a yes for a project that is no longer open installs nothing', async () => {
+      const asked = await questionOf(await run())
+      appState.projectPath = path.join(project, 'spec')
+      expect(await installRunPackages(asked.id, deps)).toHaveProperty('error')
+      expect(deps.installPackages).not.toHaveBeenCalled()
+      // Back in the project the same question still stands
+      appState.projectPath = project
+      await finishedEvent(await sayYes(asked))
+      expect(deps.installPackages).toHaveBeenCalledTimes(1)
+    })
+
+    it('two runs at once ask once, and two yeses install once', async () => {
+      const results = await Promise.all([startRun(ALL, deps), startRun(ALL, deps)])
+      expect(results.filter((r) => 'runId' in r)).toHaveLength(1)
+      expect(results).toContainEqual({ error: 'busy' })
+      const started = results.find((r) => 'runId' in r) as { runId: string }
+      const asked = await questionOf(started.runId)
+      expect(events.filter((e) => e.type === 'run:finished')).toHaveLength(1)
+
+      const yeses = await Promise.all([
+        installRunPackages(asked.id, deps),
+        installRunPackages(asked.id, deps)
+      ])
+      const running = yeses.find((r) => 'runId' in r) as { runId: string }
+      await finishedEvent(running.runId)
+      expect(yeses).toContainEqual({ error: 'busy' })
+      expect(deps.installPackages).toHaveBeenCalledTimes(1)
+    })
+
+    /** An install that a run can hold on to: the fixture, hanging */
+    const hangingInstall = (extra: object = {}): void => {
+      deps.installPackages = (projectPath, _ruby, watch): Promise<{ success: boolean }> =>
+        new Promise((resolve) => {
+          const child = spawn(process.execPath, [FIXTURE], {
+            cwd: projectPath,
+            env: {
+              ...process.env,
+              FAKE_SCRIPT: JSON.stringify({ steps: [{ stdout: 'ready' }], hang: true, ...extra })
+            },
+            detached: process.platform !== 'win32'
+          })
+          child.stdout.once('data', () => watch.started(child))
+          child.once('close', () => {
+            closed = true
+            resolve({ success: false })
+          })
+          pid = child.pid!
+        })
     }
-    deps.spawnCommand.mockClear()
-    const broken = await run()
-    const done = await finishedEvent(broken)
-    expect(done.status).toBe('errored')
-    expect(deps.spawnCommand).not.toHaveBeenCalled()
-    expect(
-      ofRun(broken).some(
-        (e) => e.type === 'run:output' && e.chunk.includes('Could not find gem rspec')
-      )
-    ).toBe(true)
+    let closed = false
+    let pid = 0
+    const installing = async (): Promise<string> => {
+      closed = false
+      const handed = vi.fn()
+      const install = deps.installPackages!
+      deps.installPackages = (projectPath, ruby, watch): ReturnType<typeof install> =>
+        install(projectPath, ruby, {
+          ...watch,
+          started: (child) => {
+            watch.started(child)
+            handed()
+          }
+        })
+      const runId = await sayYes(await questionOf(await run()))
+      await waitFor(() => (handed.mock.calls.length > 0 ? true : undefined))
+      return runId
+    }
+
+    it('Cancel stops the install, and the run ends once it has stopped', async () => {
+      hangingInstall()
+      const runId = await installing()
+      await cancelRun(runId)
+      const done = await finishedEvent(runId)
+      expect(closed).toBe(true)
+      expect(done.status).toBe('cancelled')
+      expect(phases(runId)).toEqual(['installing'])
+      expect(ofRun(runId).some((e) => e.type === 'run:output')).toBe(false)
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+      expect(isRunActive()).toBe(false)
+    })
+
+    it.skipIf(process.platform === 'win32')(
+      'an install that ignores the cancel is killed after the grace period',
+      async () => {
+        hangingInstall({ ignoreSigint: true })
+        const runId = await installing()
+        const asked = Date.now()
+        await cancelRun(runId)
+        expect((await finishedEvent(runId)).status).toBe('cancelled')
+        expect(closed).toBe(true)
+        expect(Date.now() - asked).toBeGreaterThanOrEqual(190)
+      }
+    )
+
+    it('quitting the app stops the install', async () => {
+      hangingInstall({ ignoreSigint: true })
+      const runId = await installing()
+      killActiveRun()
+      await finishedEvent(runId)
+      expect(closed).toBe(true)
+      expect(() => process.kill(pid, 0)).toThrow()
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('quitting during the check starts neither the install nor the tests', async () => {
+      const asked = await questionOf(await run())
+      for (const answer of [MISSING, { state: 'ready' as const }]) {
+        let check!: (found: PackagesCheck) => void
+        deps.checkPackages = (): Promise<PackagesCheck> =>
+          new Promise((resolve) => (check = resolve))
+        const runId = answer === MISSING ? await sayYes(asked) : await run()
+        await waitFor(() => check)
+        killActiveRun()
+        check(answer)
+        expect((await finishedEvent(runId, 500)).status).toBe('cancelled')
+      }
+      expect(deps.installPackages).not.toHaveBeenCalled()
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('an install that has not started yet when the run is cancelled does not start', async () => {
+      let watch!: { cancelled(): boolean }
+      let finish!: () => void
+      deps.installPackages = (_project, _ruby, given): Promise<{ success: boolean }> => {
+        watch = given
+        return new Promise((resolve) => (finish = (): void => resolve({ success: false })))
+      }
+      const runId = await sayYes(await questionOf(await run()))
+      await waitFor(() => watch)
+      expect(watch.cancelled()).toBe(false)
+      await cancelRun(runId)
+      expect(watch.cancelled()).toBe(true)
+      finish()
+      expect((await finishedEvent(runId)).status).toBe('cancelled')
+    })
+
+    it('a run cancelled during the check does not ask', async () => {
+      let answer!: (check: PackagesCheck) => void
+      deps.checkPackages = (): Promise<PackagesCheck> =>
+        new Promise((resolve) => (answer = resolve))
+      const runId = await run()
+      await cancelRun(runId)
+      // At once, not when the check answers or gives up
+      expect((await finishedEvent(runId, 500)).status).toBe('cancelled')
+      expect(isRunActive()).toBe(false)
+      const before = events.length
+      answer(MISSING)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(events).toHaveLength(before)
+      expect(getActiveRun()!.runId).toBe(runId)
+    })
+
+    it.each([
+      ['the check', { state: 'failed', error: 'Could not locate Gemfile' } as PackagesCheck],
+      ['the install', MISSING as PackagesCheck]
+    ])('shows why %s failed', async (what, check) => {
+      deps.checkPackages = async (): Promise<PackagesCheck> => check
+      deps.installPackages = vi.fn(async () => ({ success: false, error: 'No space left' }))
+      let runId = await run()
+      if (what === 'the install') runId = await sayYes(await questionOf(runId))
+      expect((await finishedEvent(runId)).status).toBe('errored')
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+      const text = ofRun(runId)
+        .map((e) => (e.type === 'run:output' ? e.chunk : ''))
+        .join('')
+      expect(text).toContain(what === 'the check' ? 'Could not locate Gemfile' : 'No space left')
+      expect(deps.installPackages).toHaveBeenCalledTimes(what === 'the install' ? 1 : 0)
+    })
   })
 
   it("removes the previous run's temp dir on the next start", async () => {
@@ -689,9 +957,7 @@ describe('runner', () => {
       )
       expect(result).toHaveProperty('error')
       expect(deps.spawnCommand).not.toHaveBeenCalled()
-      expect(
-        await startRun(ALL, { ...deps, ensureBundle: async () => ({ ok: true }) })
-      ).toHaveProperty('runId')
+      expect(await startRun(ALL, deps)).toHaveProperty('runId')
       const active = getActiveRun()!
       await finishedEvent(active.runId)
     } finally {
@@ -850,12 +1116,14 @@ describe('runner', () => {
       }
     )
 
-    it('removes it when a run is cancelled before anything was spawned', async () => {
+    it('removes it when a run is cancelled before the install has started', async () => {
       withRules()
       let finishInstall!: () => void
-      deps.ensureBundle = (): Promise<{ ok: boolean }> =>
-        new Promise((resolve) => (finishInstall = (): void => resolve({ ok: true })))
-      const runId = await run()
+      deps.checkPackages = async (): Promise<PackagesCheck> => MISSING
+      deps.installPackages = (): Promise<{ success: boolean }> =>
+        new Promise((resolve) => (finishInstall = (): void => resolve({ success: true })))
+      const runId = await sayYes(await questionOf(await run()))
+      await waitFor(() => finishInstall && true)
       expect(fs.existsSync(file)).toBe(true)
       await cancelRun(runId)
       expect(fs.existsSync(file)).toBe(false)
@@ -866,20 +1134,26 @@ describe('runner', () => {
 
     it('removes it when a run ends before spawning (bundle install failed)', async () => {
       withRules()
-      deps.ensureBundle = async (): Promise<{ ok: boolean; error?: string }> => ({
-        ok: false,
+      deps.checkPackages = async (): Promise<PackagesCheck> => MISSING
+      deps.installPackages = async (): Promise<{ success: boolean; error?: string }> => ({
+        success: false,
         error: 'nope'
       })
-      await finishedEvent(await run())
+      const asked = await questionOf(await run())
+      // Nor while the question is open: a schedule can run in the meantime
+      expect(fs.existsSync(file)).toBe(false)
+      await finishedEvent(await sayYes(asked))
       expect(fs.existsSync(file)).toBe(false)
     })
 
-    it('removes it on quit while the bundle is still installing (no child yet)', async () => {
+    it('removes it on quit before the install has started (no child yet)', async () => {
       withRules()
       let finishInstall!: () => void
-      deps.ensureBundle = (): Promise<{ ok: boolean }> =>
-        new Promise((resolve) => (finishInstall = (): void => resolve({ ok: true })))
-      const runId = await run()
+      deps.checkPackages = async (): Promise<PackagesCheck> => MISSING
+      deps.installPackages = (): Promise<{ success: boolean }> =>
+        new Promise((resolve) => (finishInstall = (): void => resolve({ success: true })))
+      const runId = await sayYes(await questionOf(await run()))
+      await waitFor(() => finishInstall && true)
       expect(fs.existsSync(file)).toBe(true)
       killActiveRun()
       expect(fs.existsSync(file)).toBe(false)
@@ -929,6 +1203,8 @@ describe('runner', () => {
   })
 
   describe('mobile projects', () => {
+    afterEach(() => cancelPrepare())
+
     const MOBILE: ProjectLayout = {
       ...LAYOUT,
       automation: 'appium',
@@ -1028,7 +1304,10 @@ describe('runner', () => {
 
     it('says why the phone could not be started, or that it was cancelled', async () => {
       appState.layout = MOBILE
-      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, error: 'cancelled' as const }))
+      deps.prepareMobile = vi.fn(async () => ({
+        ready: false as const,
+        error: 'cancelled' as const
+      }))
       expect(await startRun(ALL, deps)).toEqual({ error: 'mobileNotStarted', reason: 'cancelled' })
       expect(deps.spawnCommand).not.toHaveBeenCalled()
     })
@@ -1074,6 +1353,84 @@ describe('runner', () => {
         throw new Error('EACCES')
       })
       expect(await startRun(ALL, deps)).toEqual({ error: "Couldn't check this project." })
+    })
+
+    it('asks about packages before anything is started for the phone', async () => {
+      appState.layout = MOBILE
+      const order: string[] = []
+      let check: PackagesCheck = MISSING
+      deps.checkPackages = async (): Promise<PackagesCheck> => check
+      deps.prepareMobile = vi.fn(async () => {
+        order.push('phone')
+        return { ready: true as const }
+      })
+      deps.installPackages = vi.fn(async () => {
+        order.push('install')
+        check = { state: 'ready' }
+        return { success: true }
+      })
+      const endMobile = vi.fn(async () => {})
+      deps.endMobile = endMobile
+      const asked = await questionOf(await run({ ...ALL, skipMobileCheck: true }))
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+      expect(endMobile).not.toHaveBeenCalled()
+
+      await finishedEvent(await sayYes(asked))
+      expect(order).toEqual(['phone', 'install'])
+      expect(deps.prepareMobile).toHaveBeenCalledWith(project, { skip: true })
+      expect(deps.spawnCommand).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not start the phone when the packages could not be checked', async () => {
+      appState.layout = MOBILE
+      deps.checkPackages = async (): Promise<PackagesCheck> => ({ state: 'failed', error: 'Oh' })
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      expect((await finishedEvent(await run())).status).toBe('errored')
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+    })
+
+    it.each(['checkPackages', 'prepareMobile'] as const)(
+      'quitting during %s starts nothing after it, and a quit that is called off leaves runs possible',
+      async (step) => {
+        appState.layout = MOBILE
+        let go!: () => void
+        const held = new Promise<void>((resolve) => (go = resolve))
+        const ready = { checkPackages: { state: 'ready' }, prepareMobile: { ready: true } }
+        const calls = {
+          checkPackages: vi.fn(async () => ready.checkPackages),
+          prepareMobile: vi.fn(async () => ready.prepareMobile)
+        }
+        calls[step].mockImplementationOnce(async () => {
+          await held
+          return ready[step] as never
+        })
+        Object.assign(deps, calls)
+        const pending = startRun(ALL, deps)
+        await vi.waitFor(() => expect(calls[step]).toHaveBeenCalled())
+        killActiveRun()
+        go()
+        expect(await pending).toHaveProperty('error')
+        expect(calls.prepareMobile).toHaveBeenCalledTimes(step === 'prepareMobile' ? 1 : 0)
+        expect(deps.spawnCommand).not.toHaveBeenCalled()
+        expect(isRunActive()).toBe(false)
+
+        // Unsaved changes can still keep the app open
+        await finishedEvent(await run())
+        expect(deps.spawnCommand).toHaveBeenCalledTimes(1)
+      }
+    )
+
+    it('Cancel ends a check of the packages that hangs', async () => {
+      appState.layout = MOBILE
+      const checkPackages = vi.fn(() => new Promise<PackagesCheck>(() => {}))
+      deps.checkPackages = checkPackages
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      const pending = startRun(ALL, deps)
+      await vi.waitFor(() => expect(checkPackages).toHaveBeenCalled())
+      cancelPrepare()
+      expect(await pending).toEqual({ error: 'mobileNotStarted', reason: 'cancelled' })
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+      expect(isRunActive()).toBe(false)
     })
 
     it('never checks a web project', async () => {

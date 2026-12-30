@@ -13,6 +13,7 @@ import MobileNotReady from '@components/MobileNotReady'
 import MobilePreparing from '@components/MobilePreparing'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
 import { markPhoneUsed, phoneUsedBefore } from '@foundation/phoneUsedBefore'
+import { RunPackagesMissing } from '@components/RunPackages'
 import Tooltip from '@components/Tooltip'
 import Icon from '@components/Icon'
 import {
@@ -216,6 +217,8 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   // Record hid this run; it stays hidden until a later run replaces it (V5)
   if (run.startedAt === hiddenRunStartedAt) return null
 
+  if (run.finished?.status === 'needsPackages') return <RunPackagesMissing />
+
   const { finished } = run
   const { done, total } = progress(run)
   const indeterminate = !finished && (run.phase === null || run.phase === 'booting' || total === 0)
@@ -395,9 +398,13 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
         )}
       </div>
 
-      {/* Only a project's first run installs its gems, so this shows once per project */}
+      {/* After a yes to installing them, so mostly on a project's first run */}
       {!finished && run.phase === 'installing' && (
         <p className="px-3 py-2 text-xs text-neutral-dk">{t('run.installingHint')}</p>
+      )}
+
+      {finished?.status === 'cancelled' && run.phase === 'installing' && (
+        <p className="px-3 py-2 text-xs text-neutral-dk">{t('run.installStopped')}</p>
       )}
 
       {/* Until the first test is done: the first session on a phone builds and installs things */}
@@ -409,7 +416,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
 
       {/* Why a run could not run stays in view even when minimised */}
       {reason && (
-        <p data-testid="run-error-reason" className="px-3 py-2 text-xs text-neutral-dk">
+        <p data-testid="run-error-reason" className="px-3 py-2 text-xs text-neutral-dk break-words">
           {reason}
         </p>
       )}

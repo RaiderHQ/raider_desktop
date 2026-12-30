@@ -55,7 +55,9 @@ export function lastResultText(t: T, last: ScheduledLastRun | null, now: Date): 
     case 'busy':
       return t('schedules.last.busy', { when })
     default:
-      return t('schedules.last.setupError', { when })
+      return t(last.packagesMissing ? 'schedules.last.packagesMissing' : 'schedules.last.setupError', {
+        when
+      })
   }
 }
 
@@ -111,6 +113,8 @@ export function scheduleErrorText(t: T, error: GemCliError): string {
       return t('schedules.errors.needs42')
     case 'rubyCantRun':
       return t('schedules.errors.rubyCantRun')
+    case 'packagesMissing':
+      return t('schedules.errors.packagesMissing')
     case 'noReport':
       return t('schedules.errors.noReport')
     case 'ruby':
