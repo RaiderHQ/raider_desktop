@@ -52,6 +52,7 @@ vi.mock('../src/main/handlers/mobile/recorder/recorder', () => ({
 }))
 
 await import('../src/preload/recorderPreload')
+const { watchSecretFields } = await import('../src/preload/secretField')
 
 const q = (selector: string): HTMLInputElement => document.querySelector(selector)!
 const show = (html: string): void => void (document.body.innerHTML = html)
@@ -213,5 +214,123 @@ describe('ordinary forms', () => {
     isPassword('input')
     show(`<form><input type="text" ${names}><button>Next</button></form>`)
     isOrdinary('input', 'Berlin')
+  })
+
+  // Raider never sees these fields hidden
+  describe('that show the password from the start', () => {
+    // As on a page that was just opened
+    beforeEach(() => watchSecretFields(window))
+
+    it.each([
+      ['id', '<input type="text" id="password">'],
+      ['id, without a type', '<input id="user_password">'],
+      ['name', '<input name="user[password]">'],
+      ['label', '<label>Password <input id="f2"></label>'],
+      ['label with a button', '<label>Password <button>Hide</button><input id="f2"></label>'],
+      ['label for it', '<label for="f2">Password*</label><input id="f2">'],
+      ['label with "Hide"', '<label for="f2">Password<span>Hide</span></label><input id="f2">'],
+      [
+        'label with a link',
+        '<label for="f2">Password <a href="#">Forgot your password?</a></label><input id="f2">'
+      ],
+      [
+        'long label',
+        `<label for="f2">Password (${'with a letter, a number and a sign, '.repeat(4)})</label>
+          <input id="f2">`
+      ],
+      ['aria-label', '<input id="f2" aria-label="Your password">'],
+      ['aria-labelledby', '<b id="words">New password</b><input aria-labelledby="words">'],
+      ['placeholder', '<input id="f2" placeholder="Enter your password">']
+    ])('has a password field by its %s', (_what, html) => {
+      show(`<form>${html}</form>`)
+      isPassword('input')
+    })
+
+    it.each([
+      ['an email', '<label for="f2">Email</label><input id="f2" name="user[email]">'],
+      ['a username', '<label for="f2">Username</label><input id="f2" name="username">'],
+      ['a search', '<input name="q" placeholder="Search passwords">'],
+      ['a filter', '<input id="password-filter" aria-label="Filter by password">'],
+      ['a forgotten one', '<label for="f2">Forgot password email</label><input id="f2">'],
+      ['an id for that', '<label for="f2">Email</label><input id="forgot_password_email">'],
+      ['a hint', '<label for="f2">Password hint</label><input id="f2" name="password_hint">'],
+      ['a hint with a button', '<label for="f2">Password hint Show</label><input id="f2">'],
+      ['an email, in its label', '<label for="f2">Email Show password</label><input id="f2">'],
+      ['a network', '<input placeholder="Network name">']
+    ])('keeps %s readable', (_what, html) => {
+      show(`<form>${html}</form>`)
+      isOrdinary('input', 'Ada Lovelace')
+    })
+
+    it('logs in with a password between ordinary fields, and finds them all as before', () => {
+      const form = (type: string): string => `<form>
+        <label for="user">Email</label><input id="user" type="text">
+        <label for="password">Password</label><input id="password" type="${type}">
+        <label for="company">Company</label><input id="company"></form>`
+      const found = (html: string): unknown[] => {
+        steps.length = 0
+        show(html)
+        isOrdinary('#user', 'me@example.com')
+        isPassword('#password')
+        isOrdinary('#company', 'Engines Ltd')
+        isOrdinary('#user', 'you@example.com')
+        return steps.map((step) => ({ ...step, id: '' }))
+      }
+      expect(found(form('text'))).toEqual(found(form('password')))
+    })
+
+    // Its id stays, so the app would take it for the password field if the page didn't say
+    it.each(['name', 'aria-label', 'placeholder'])(
+      'goes through the steps of one form that uses one field: %s',
+      (attribute) => {
+        const step = (name: string): void => {
+          click('button')
+          q('input').value = ''
+          q('input').setAttribute(attribute, name)
+        }
+        const isReadable = (text: string): void => {
+          expect(type('input', text)).toMatchObject({ text })
+          expect(canCheckValue('input')).toBe(true)
+        }
+        show('<form><input id="value"><button type="button">Next</button></form>')
+        step('City')
+        isReadable('Berlin')
+        step('Password')
+        expect(type('input', 'hunter2')).toMatchObject({ text: '', secret: true })
+        expect(canCheckValue('input')).toBe(false)
+        step('Street')
+        isReadable('Main St 1')
+        step('New password')
+        expect(type('input', 'hunter2')).toMatchObject({ text: '', secret: true })
+        expect(JSON.stringify(steps)).not.toContain('hunter2')
+      }
+    )
+
+    it('has a password again after another step, also when that was hidden at first', () => {
+      show('<input type="password" placeholder="Password"><button>Next</button>')
+      isPassword('input')
+      const next = (placeholder: string): void => {
+        click('button')
+        Object.assign(q('input'), { type: 'text', value: '', placeholder })
+      }
+      next('City')
+      isOrdinary('input', 'Berlin')
+      next('Password')
+      isPassword('input')
+    })
+
+    it('keeps the password secret when the page empties the field and says why', () => {
+      show('<input id="password" aria-label="Password"><button>Log in</button>')
+      isPassword('input')
+      click('button')
+      q('input').value = ''
+      q('input').setAttribute('aria-label', 'Wrong password')
+      isPassword('input')
+    })
+
+    it.each(['email', 'search', 'tel', 'url', 'number'])('is none for %s', (type) => {
+      show(`<input type="${type}" name="pass">`)
+      isOrdinary('input', type === 'number' ? '3' : 'x@y.de')
+    })
   })
 })

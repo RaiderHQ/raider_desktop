@@ -112,8 +112,12 @@ function wrappingLabel(el: Element, read: LabelReader): string {
  * runtime's `label:` compares it (hidden markup included).
  */
 export function labelText(el: Element): string | null {
-  if (!isFormControl(el)) return null
-  return capped(forLabel(el, asLocator) || wrappingLabel(el, asLocator))
+  return capped(labelWords(el))
+}
+
+/** The same however long it is: to find out what is in the field, not to find it by */
+export function labelWords(el: Element): string {
+  return isFormControl(el) ? forLabel(el, asLocator) || wrappingLabel(el, asLocator) : ''
 }
 
 /** The words that aria-labelledby points to */
