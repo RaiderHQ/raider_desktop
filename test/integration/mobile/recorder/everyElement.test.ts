@@ -7,7 +7,12 @@ import { describeElement } from '../../../../src/main/handlers/mobile/recorder/i
 import { locate, prove } from '../../../../src/main/handlers/mobile/recorder/locate'
 import { Phone } from '../../../../src/main/handlers/mobile/recorder/phone'
 import { secrecyOf } from '../../../../src/main/handlers/mobile/recorder/secrecy'
-import type { ScreenTree, TreeNode } from '../../../../src/main/handlers/mobile/recorder/tree'
+import {
+  ancestors,
+  isSuggestions,
+  type ScreenTree,
+  type TreeNode
+} from '../../../../src/main/handlers/mobile/recorder/tree'
 import { startFakeAppium, type FakeAppium } from '../../../helpers/fakeAppium'
 
 // What the recorder goes by for each element of each saved screen. Inspect lists the same ways, so
@@ -41,6 +46,9 @@ const open = async (os: 'ios' | 'android', screen: string): Promise<[Phone, Scre
   return [phone, (await phone.screen()).tree!]
 }
 
+const holdsSuggestions = (node: TreeNode): boolean =>
+  isSuggestions(node) || node.children.some(holdsSuggestions)
+
 describe('every element of a saved screen', () => {
   // The best option that works, both in the tree and on the phone, is what a click would record
   it.each(SCREENS)(
@@ -50,6 +58,8 @@ describe('every element of a saved screen', () => {
       const secrecy = secrecyOf(tree, new KnownSecrets())
       const order = ['reliable', 'mayChange', 'fragile']
       for (const node of tree.nodes) {
+        // Its words can be a password, so Inspect leaves them out
+        if ([node, ...ancestors(node)].some(isSuggestions)) continue
         const { element, candidates } = describeElement(tree, node, secrecy)
         const { options, chosen } = element
         const recorded = await locate(tree, node, phone)
@@ -58,9 +68,13 @@ describe('every element of a saved screen', () => {
           if (taken || !canUse(options[i].finds)) continue
           if ((await prove(phone, candidate))?.element) taken = candidate.target
         }
-        expect(taken).toEqual(recorded?.target ?? null)
+        // Around the bar only what the element is called is without those words
+        const label = holdsSuggestions(node) && { label: undefined }
+        const without = (target?: ElementTarget | null): object | null =>
+          target ? { ...target, ...label } : null
+        expect(without(taken)).toEqual(without(recorded?.target))
         // On a screen that didn't change, that is the one chosen from the start
-        if (recorded) expect(candidates[chosen].target).toEqual(recorded.target)
+        if (recorded) expect(without(candidates[chosen].target)).toEqual(without(recorded.target))
         const ratings = options.map(({ rating }) => order.indexOf(rating))
         expect(ratings).toEqual([...ratings].sort())
       }

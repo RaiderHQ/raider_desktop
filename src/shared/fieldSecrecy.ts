@@ -93,6 +93,12 @@ export function saysExpected(found: FoundText, expected: string, isPart: boolean
   return isPart ? text.includes(expected) : text === expected
 }
 
+/**
+ * For what the app's makers wrote or the phone works out, such as an id or a position. It is never
+ * compared with passwords: "password-input" would be hidden for the password "password".
+ */
+export const notTyped = (text: string): ShownText => mayBeShown(text)
+
 // A shorter password, such as "test", is also part of many ordinary words
 const MIN_PART = 8
 

@@ -44,6 +44,10 @@ const IOS_SCROLL_BAR = /^(?:Vertical|Horizontal) scroll bar/
 
 const IOS_SUGGESTIONS = 'SystemInputAssistantView'
 
+/** The bar above an iPhone's keyboard, which can repeat what is typed */
+export const isSuggestions = ({ accessibilityId }: TreeNode): boolean =>
+  accessibilityId === IOS_SUGGESTIONS
+
 const isTrue = (value: string | undefined): boolean => value === 'true'
 
 type Shape = Omit<

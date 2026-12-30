@@ -2,9 +2,9 @@ import type { ElementTarget } from './step'
 
 /**
  * What picking is for: a new element for a step, for one that checks something, for one that checks
- * whether it is enabled, or a new check
+ * what it says or holds, for one that checks whether it is enabled, or a new check
  */
-export type PickPurpose = 'repick' | 'repickCheck' | 'repickEnabled' | 'assert'
+export type PickPurpose = 'repick' | 'repickCheck' | 'repickText' | 'repickEnabled' | 'assert'
 
 /** What the recorder preload sends for the element the user picked */
 export interface PickCandidate {

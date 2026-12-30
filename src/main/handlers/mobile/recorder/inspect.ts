@@ -20,6 +20,7 @@ import { shortenName } from '../../../../shared/shortenName'
 import { contains, elementAt } from '../../../../shared/types/mobileScreen'
 import {
   candidatesFor,
+  compared,
   findsWanted,
   madeUpCandidates,
   nameOf,
@@ -157,14 +158,19 @@ export function optionsFor(tree: ScreenTree, node: TreeNode, secrecy: Secrecy): 
   return different.filter((candidate) => candidate === place || kept.includes(candidate))
 }
 
-function optionOf(node: TreeNode, candidate: Candidate, secrecy: Secrecy): InspectOption | null {
+function optionOf(
+  os: MobileOs,
+  node: TreeNode,
+  candidate: Candidate,
+  secrecy: Secrecy
+): InspectOption | null {
   const { way, target } = candidate
   const { locator } = target
   if (!locator || !('value' in locator || locator.by === 'mobileText')) return null
   // What it goes by was let through already, and is asked about again: this is where it is shown
   const text = 'value' in locator ? locator.value : locator.text
   // A place says nothing of the words in the element itself
-  const value = secrecy.show(node, text, way === 'place' ? 'index' : undefined)
+  const value = secrecy.show(node, text, way === 'place' ? 'index' : compared(os, locator.by))
   if (value === null) return null
   return {
     way,
@@ -200,9 +206,12 @@ const idOf = (os: MobileOs, node: TreeNode): string =>
       ? ''
       : node.accessibilityId
 
+const idKind = (os: MobileOs): 'resourceId' | 'accessibilityId' =>
+  os === 'android' ? 'resourceId' : 'accessibilityId'
+
 export function describeElement(tree: ScreenTree, node: TreeNode, secrecy: Secrecy): Described {
   const known = optionsFor(tree, node, secrecy).flatMap((candidate) => {
-    const option = optionOf(node, candidate, secrecy)
+    const option = optionOf(tree.os, node, candidate, secrecy)
     return option ? [{ option, candidate }] : []
   })
   const control = controlOf(tree, node)
@@ -242,7 +251,7 @@ export function treeRows({ os, nodes }: ScreenTree, secrecy: Secrecy): TreeRow[]
       depth,
       type: shortType(node),
       name: secrecy.show(node, node.label, undefined, cutName),
-      id: secrecy.show(node, idOf(os, node), undefined, cutId)
+      id: secrecy.show(node, idOf(os, node), compared(os, idKind(os)), cutId)
     }
   })
 }
@@ -266,12 +275,15 @@ export function rawAttributes(node: TreeNode, secrecy: Secrecy): RawAttribute[] 
 export function searchTexts({ os, nodes }: ScreenTree, secrecy: Secrecy): string[] {
   return nodes.map((node) => {
     const { label, text, accessibilityId, resourceId, tag, attributes } = node
-    const words = [...new Set([label, text, accessibilityId, resourceId])]
-      .map((each) => (each === text ? secrecy.show(node, each, 'text') : secrecy.show(node, each)))
-      .flatMap((each) => each || [])
+    const words = [
+      secrecy.show(node, label),
+      secrecy.show(node, text, 'text'),
+      secrecy.show(node, accessibilityId, compared(os, 'accessibilityId')),
+      secrecy.show(node, resourceId, 'resource-id')
+    ].flatMap((each) => each || [])
     const kind = englishText(`phoneRecorder.inspect.kind.${kindOf(os, node)}`)
     // Between them, so that nothing is found across two of them
-    return [...words, attributes.class ?? tag, kind].map(oneLine).join('\n').toLowerCase()
+    return [...new Set(words), attributes.class ?? tag, kind].map(oneLine).join('\n').toLowerCase()
   })
 }
 

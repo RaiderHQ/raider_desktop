@@ -85,6 +85,8 @@ export type MobileHint =
   | 'unreadable'
   /** Chosen for a check of being enabled, which this element never says of itself */
   | 'notOnOff'
+  /** The option can find another element in the same place, and the step compares what it says */
+  | 'notOnlyThis'
   /** Can't be used while it isn't on the screen */
   | 'notVisible'
   | 'failed'

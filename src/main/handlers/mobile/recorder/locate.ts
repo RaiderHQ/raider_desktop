@@ -56,7 +56,7 @@ function sameBox(node: TreeNode): TreeNode[] {
 }
 
 /** The attribute a locator compares, as the tree has it */
-const compared = (os: MobileOs, by: Locator['by']): string =>
+export const compared = (os: MobileOs, by: Locator['by']): string =>
   by === 'accessibilityId'
     ? os === 'ios'
       ? 'name'
@@ -105,8 +105,8 @@ export function findInTree({ os, nodes }: ScreenTree, locator: Locator): TreeNod
   )
 }
 
-/** Whether what this element says may be used to find or name one */
-export type MayUse = (node: TreeNode, text: string) => boolean
+/** Whether what this element says may be used to find or name one. `attribute`: where that is from */
+export type MayUse = (node: TreeNode, text: string, attribute?: string) => boolean
 const anyText: MayUse = () => true
 
 const typeOf = ({ attributes, tag }: TreeNode): string => attributes.class ?? tag
@@ -134,10 +134,10 @@ function idLocators(
 ): Locator[] {
   const accessibility = box
     .filter((node) => isWanted(node.accessibilityId) && (os === 'android' || isOwnId(node)))
-    .filter((node) => mayUse(node, node.accessibilityId))
+    .filter((node) => mayUse(node, node.accessibilityId, compared(os, 'accessibilityId')))
     .map((node): Locator => ({ by: 'accessibilityId', value: node.accessibilityId }))
   const resource = box
-    .filter((node) => isWanted(node.resourceId) && mayUse(node, node.resourceId))
+    .filter((node) => isWanted(node.resourceId) && mayUse(node, node.resourceId, 'resource-id'))
     .map((node): Locator => ({ by: 'resourceId', value: node.resourceId }))
   return [...resource, ...accessibility]
 }

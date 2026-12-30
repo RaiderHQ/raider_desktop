@@ -303,6 +303,98 @@ describe('tapping it', () => {
   })
 })
 
+describe('while the phone is still busy', () => {
+  /** Does something the first time that the phone is asked for this */
+  const during = (end: string, change: () => unknown): void => {
+    let done = false
+    fake.answer = ({ path }): unknown => {
+      if (!done && path.endsWith(end)) {
+        done = true
+        change()
+      }
+      return undefined
+    }
+  }
+
+  it('never types a password into a step for the field that was selected before', async () => {
+    await start('ios')
+    const user = inspect(USER)
+    during('/elements', () => inspect(PASSWORD))
+    expect(await use(user, 'tap')).toEqual({})
+    const typed = await actOnPhone(screen().revision, { kind: 'type', text: DEMO.password })
+    expect(typed).toMatchObject({ hint: 'changed' })
+    expect(steps()).toEqual([])
+  })
+
+  it.each([
+    ['tap', null],
+    ['check', null],
+    ['copy', null],
+    ['repick', 'repick']
+  ] as const)(
+    'does nothing with an element that is not selected any more: %s',
+    async (to, pick) => {
+      await start('ios')
+      setPhonePick(pick)
+      const login = inspect(LOGIN)
+      during('/elements', () => inspect(USER))
+      expect(await use(login, to)).toEqual({})
+      expect(asked('/click')).toBe(0)
+      expect(mocks.menu).toEqual([])
+      expect(sent('recorder-picked')).toEqual([])
+    }
+  )
+
+  it('opens no menu for it either once its text was read', async () => {
+    await start('ios')
+    const login = inspect(LOGIN)
+    during('/text', () => inspect(USER))
+    expect(await use(login, 'check')).toEqual({})
+    expect(asked('/text')).toBe(1)
+    expect(mocks.menu).toEqual([])
+  })
+
+  it('chooses no field on the picture once picking began', async () => {
+    await start('ios')
+    during('/elements', () => setPhonePick('assert'))
+    const { field } = await actOnPhone(screen().revision, { kind: 'tap', ...USER })
+    expect(field).toBeUndefined()
+    setPhonePick(null)
+    const typed = await actOnPhone(screen().revision, { kind: 'type', text: 'a' })
+    expect(typed).toMatchObject({ hint: 'changed' })
+  })
+
+  it('gives an element to no other pick than the one it was clicked for', async () => {
+    await start('ios')
+    setPhonePick('repick')
+    during('/elements', () => setPhonePick('repickEnabled'))
+    await actOnPhone(screen().revision, { kind: 'tap', ...LOGIN })
+    expect(sent('recorder-picked')).toEqual([])
+  })
+})
+
+describe('what is chosen for later', () => {
+  it('is no field any more once something is selected', async () => {
+    await start('ios')
+    await actOnPhone(screen().revision, { kind: 'tap', ...USER })
+    inspect(LOGIN)
+    expect(await actOnPhone(screen().revision, { kind: 'type', text: 'a' })).toMatchObject({
+      hint: 'changed'
+    })
+    expect(steps()).toEqual([])
+  })
+
+  it('is no element any more once picking begins or ends', async () => {
+    await start('ios')
+    const login = inspect(LOGIN)
+    setPhonePick('repick')
+    expect(await use(login, 'repick')).toEqual({ hint: 'changed' })
+    const again = inspect(LOGIN)
+    setPhonePick(null)
+    expect(await use(again, 'tap')).toEqual({ hint: 'changed' })
+  })
+})
+
 describe('on the next screen', () => {
   it('finds it again with the option, which stays chosen', async () => {
     await start('ios')
@@ -310,8 +402,25 @@ describe('on the next screen', () => {
     const place = optionOf(user, 'place')
     await refresh()
     const again = inspect({ again: place })
-    expect(again).toMatchObject({ element: user.element, chosen: place })
+    expect(again).toMatchObject({ element: user.element, chosen: place, kept: true })
+    expect(user.kept).toBeUndefined()
     expect(again.revision).toBe(screen().revision)
+  })
+
+  it('says when another option had to be taken', async () => {
+    await start('android')
+    const login = inspect({ x: 540, y: 1180 })
+    // The words find it still, but are not alone any more
+    const words = optionOf(login, 'spoken')
+    expect(inspect({ element: login.element }).kept).toBeUndefined()
+    fake.show(fixture('and-login').replace('resource-id="login-button"', 'resource-id="log-in"'))
+    await refresh()
+    expect(inspect({ again: words })).toMatchObject({ kept: true })
+    inspect({ element: login.element })
+    fake.show(fixture('and-login'))
+    await refresh()
+    const again = inspect({ again: optionOf(login, 'place') })
+    expect(again.options[again.chosen].way).toBe('place')
   })
 
   it('says that it is gone, once', async () => {
@@ -406,6 +515,41 @@ describe('for a step that gets another element', () => {
     ])
   })
 
+  it('takes only the element itself for a step that asks what is on, or what it says', async () => {
+    await start('android', 'and-catalog')
+    for (const [pick, hint] of [
+      ['repickEnabled', 'notOnOff'],
+      ['repickText', 'notOnlyThis']
+    ] as const) {
+      setPhonePick(pick)
+      const button = inspect({ x: 860, y: 200 })
+      // It finds the words in the button
+      expect(await use(button, 'repick', optionOf(button, 'text', 'Sort'))).toEqual(
+        pick === 'repickText' && !screen().elements[button.element].hasText
+          ? { hint: 'noText' }
+          : { hint }
+      )
+    }
+    expect(sent('recorder-picked')).toEqual([])
+  })
+
+  it('takes no option for a check of a text that could read another one', async () => {
+    await start('android')
+    const box = 'bounds="[0,0][300,90]"'
+    const text = (id: string, words: string, inside = ''): string =>
+      `<android.widget.TextView class="android.widget.TextView" resource-id="${id}" text="${words}" ${box}>${inside}</android.widget.TextView>`
+    fake.show(
+      `<hierarchy width="1080" height="2400">${text('sum', '9', text('note', 'a'))}</hierarchy>`
+    )
+    await refresh()
+    setPhonePick('repickText')
+    const sum = inspect({ element: 0 })
+    expect(await use(sum, 'repick', optionOf(sum, 'id', 'note'))).toEqual({ hint: 'notOnlyThis' })
+    expect(sent('recorder-picked')).toEqual([])
+    await use(sum, 'repick', optionOf(sum, 'id', 'sum'))
+    expect(sent('recorder-picked')).toHaveLength(1)
+  })
+
   it('does nothing when no step is waiting', async () => {
     await start('ios')
     expect(await use(inspect(LOGIN), 'repick')).toEqual({})
@@ -430,8 +574,92 @@ describe('copying the Ruby', () => {
   })
 })
 
+it('does nothing in a web page', async () => {
+  await start('android')
+  const web = 'class="android.webkit.WebView" bounds="[0,0][900,900]"'
+  fake.show(`<hierarchy width="1080" height="2400"><android.webkit.WebView ${web}/></hierarchy>`)
+  await refresh()
+  const page = inspect({ element: 0 })
+  expect(page).toMatchObject({ webView: true, options: [] })
+  expect(await use(page, 'tap', 0)).toEqual({ hint: 'webView' })
+})
+
 describe('a password', () => {
   const SECRET = 'canary-4711x'
+  const view = (tag: string, attributes: string, inside = ''): string =>
+    `<${tag} class="${tag}" enabled="true" ${attributes}>${inside}</${tag}>`
+  const showViews = async (...views: string[]): Promise<void> => {
+    fake.show(`<hierarchy width="1080" height="2400">${views.join('')}</hierarchy>`)
+    await refresh()
+  }
+
+  it('stays one in a field that only its placeholder names, and that shows it now', async () => {
+    await start('android')
+    const field = (attributes: string): string =>
+      view(
+        'android.widget.EditText',
+        `hint="Secret word" bounds="[0,0][900,90]" clickable="true" ${attributes}`
+      )
+    await showViews(field('password="true" text="••••"'))
+    // Typed on the phone itself
+    await showViews(field(`password="false" text="${SECRET}"`))
+    const shown = inspect({ element: 0 })
+    expect(shown.text).toBeNull()
+    expect(await use(shown, 'tap')).toEqual({ field: { name: 'Secret word', secret: true } })
+    await actOnPhone(screen().revision, { kind: 'type', text: 'another' })
+    expect(steps()).toMatchObject([{ kind: 'type', text: '', secret: true }])
+  })
+
+  it('is not in the name of its field', async () => {
+    await start('ios')
+    const xml = fixture('ios-login').replace(
+      /<XCUIElementTypeSecureTextField [^>]*\/>/,
+      `<XCUIElementTypeTextField name="password-input" value="k9z" enabled="true" visible="true" accessible="true" x="26" y="336" width="350" height="50"><XCUIElementTypeStaticText label="k9z" value="k9z" enabled="true" visible="true" x="26" y="346" width="90" height="20"/></XCUIElementTypeTextField>`
+    )
+    fake.show(xml)
+    await refresh()
+    expect(xml).toContain('k9z')
+    const field = inspect(PASSWORD)
+    expect(field).toMatchObject({ kind: 'field', text: null })
+    expect(await use(field, 'tap')).toEqual({ field: { name: '', secret: true } })
+  })
+
+  it('is not in the step for the button around a text', async () => {
+    await start('ios')
+    await use(inspect(PASSWORD), 'tap')
+    await actOnPhone(screen().revision, { kind: 'type', text: SECRET })
+    fake.show(
+      `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="402" height="874"><XCUIElementTypeButton label="Use ${SECRET}" enabled="true" visible="true" accessible="true" x="0" y="100" width="300" height="60"><XCUIElementTypeStaticText name="open" label="Open" enabled="true" visible="true" x="20" y="110" width="50" height="20"/></XCUIElementTypeButton></XCUIElementTypeApplication></AppiumAUT>`
+    )
+    await refresh()
+    const text = phoneTree(screen().revision).findIndex(({ name }) => name === 'Open')
+    await use(inspect({ element: text }), 'check')
+    click('Check it is enabled')
+    expect(sent('add-assertion-step')).toHaveLength(1)
+    expect(JSON.stringify(sent('add-assertion-step'))).not.toContain(SECRET)
+  })
+
+  it('is hidden as soon as it is known, on the same screen too', async () => {
+    await start('android')
+    const { revision } = screen()
+    const [name] = phoneTree(revision).flatMap(({ name: words }) =>
+      words && words.length >= 8 ? [words] : []
+    )
+    const has = (): boolean => phoneTree(revision).some((row) => row.name === name)
+    expect(has()).toBe(true)
+    expect(searchOnPhone(revision, name)).not.toEqual([])
+    await use(inspect({ x: 500, y: 980 }), 'tap')
+    // Typed, and then nothing can be read of the phone
+    fake.answer = ({ path }): unknown => {
+      if (path === '/source' || path === '/screenshot') throw new Error('no answer')
+      return undefined
+    }
+    await actOnPhone(revision, { kind: 'type', text: name })
+    expect(screen().revision).toBe(revision)
+    expect(has()).toBe(false)
+    // What Search looks in was made before
+    expect(searchOnPhone(revision, name)).toEqual([])
+  })
 
   it.each([
     ['ios', USER, PASSWORD, 'XCUIElementTypeSecureTextField', 'XCUIElementTypeTextField'],

@@ -19,7 +19,7 @@ import {
   fieldSigns,
   findAgain
 } from '../../../../src/main/handlers/mobile/recorder/locate'
-import { secrecyOf } from '../../../../src/main/handlers/mobile/recorder/secrecy'
+import { secrecyOf, seenFields } from '../../../../src/main/handlers/mobile/recorder/secrecy'
 import {
   readTree,
   type ScreenTree,
@@ -105,6 +105,19 @@ describe('what an element is', () => {
   })
 })
 
+describe('the id in the tree', () => {
+  it('is none when an iPhone gives the words as one', () => {
+    const tree = saved('ios-login')
+    const rows = treeRows(tree, secrecyOf(tree, new KnownSecrets()))
+    const words = tree.nodes.findIndex(
+      ({ accessibilityId, attributes }) =>
+        accessibilityId !== '' && accessibilityId === attributes.label
+    )
+    expect(rows[words]).toMatchObject({ name: tree.nodes[words].label, id: '' })
+    expect(rows[tree.nodes.indexOf(nodeWith(tree, 'login-button'))].id).toBe('login-button')
+  })
+})
+
 describe('the options', () => {
   it('has all ways with what each finds, and why some are not used', () => {
     const tree = android(
@@ -182,6 +195,17 @@ describe('what is meant at a point', () => {
     expect(at[0].resourceId).toBe('login-button')
     expect(at.slice(1).map(({ text }) => text)).toContain('Login')
     for (const node of at.slice(1)) expect(elementAround(node)).not.toBeNull()
+  })
+
+  it('is a part of a card where the middle of that is another button', () => {
+    const tree = android(
+      view(
+        'clickable="true" bounds="[0,0][1000,600]"',
+        view('clickable="true" bounds="[400,200][600,400]"') +
+          view('text="Phone" bounds="[0,0][200,100]"', '', 'android.widget.TextView')
+      )
+    )
+    expect(elementsAt(tree, 50, 50)).toEqual([tree.nodes[2]])
   })
 
   it('goes back out over elements that only hold another of their size', () => {
@@ -360,7 +384,149 @@ describe('a password', () => {
     expect(everything(after, known)).not.toContain('canary')
   })
 
+  it('is hidden everywhere else on the screen that shows it, though nobody typed it here', () => {
+    const known = sawIt(saved('and-login'))
+    const xml = shownAndroid(fixture('and-login'), 'canary-91x')
+    const tree = readTree(xml.replace('text="Username"', 'text="Use canary-91x"'), 'android')
+    expect(xml).not.toContain('Use canary-91x')
+    expect(everything(tree, known)).not.toContain('canary')
+  })
+
+  it('makes a field one for passwords when it holds one that was typed', () => {
+    const known = new KnownSecrets()
+    known.addField([], 'k9z')
+    const tree = android(
+      view('text="k9z" hint="New"', view('text="k9z!"'), 'android.widget.EditText')
+    )
+    const secrecy = secrecyOf(tree, known)
+    expect(secrecy.isSecret(tree.nodes[0])).toBe(true)
+    expect(everything(tree, known)).not.toContain('k9z')
+  })
+
+  it('does not show how long it is by its dots, wherever an iPhone repeats them', () => {
+    const xml = fixture('ios-login-typed')
+    const dots = xml.match(/•+/)![0]
+    const tree = readTree(
+      xml.replace('<XCUIElementTypeWindow ', `<XCUIElementTypeWindow label="Password, ${dots}" `),
+      'ios'
+    )
+    expect(everything(tree, new KnownSecrets())).not.toContain('•')
+  })
+
+  describe('in a field that only its placeholder names', () => {
+    const field = (attributes: string, place = '[0,0][100,50]'): string =>
+      view(`hint="Secret word" bounds="${place}" ${attributes}`, '', 'android.widget.EditText')
+    const before = android(field('password="true" text="••••"'))
+    const seen = { fields: seenFields(before) }
+    const textOf = (tree: ScreenTree): string | null =>
+      describeElement(tree, tree.nodes[0], secrecyOf(tree, new KnownSecrets(), seen)).element.text
+
+    it('is hidden once the field shows it', () => {
+      const after = android(field('password="false" text="k9z"'))
+      expect(textOf(after)).toBeNull()
+      const secrecy = secrecyOf(after, new KnownSecrets(), seen)
+      expect(JSON.stringify(rawAttributes(after.nodes[0], secrecy))).not.toContain('k9z')
+    })
+
+    it('is no reason to hide another field: one somewhere else, or called otherwise', () => {
+      expect(textOf(android(field('text="Berlin"', '[0,300][100,350]')))).toBe('Berlin')
+      const city = field('text="Berlin"').replace('Secret word', 'City')
+      expect(textOf(android(city))).toBe('Berlin')
+    })
+  })
+
+  describe("in the suggestions above an iPhone's keyboard", () => {
+    const withBar = (name: string): ScreenTree =>
+      readTree(
+        fixture(name).replace(
+          'name="Typing Predictions" label="Typing Predictions"',
+          'name="&quot;k9z&quot;" label="&quot;k9z&quot;"'
+        ),
+        'ios'
+      )
+    it('is hidden while a password field is on the screen', () => {
+      const tree = withBar('ios-login-typed')
+      expect(tree.nodes.some(({ label }) => label === '"k9z"')).toBe(true)
+      expect(everything(tree, new KnownSecrets())).not.toContain('k9z')
+      expect(search(searchTexts(tree, secrecyOf(tree, new KnownSecrets())), 'k9')).toEqual([])
+    })
+
+    it('is hidden after one was used, and shown when there is none', () => {
+      const tree = readTree(
+        `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800"><XCUIElementTypeOther name="SystemInputAssistantView" x="0" y="500" width="400" height="44"><XCUIElementTypeOther name="k9z" x="0" y="500" width="100" height="44"/></XCUIElementTypeOther></XCUIElementTypeApplication></AppiumAUT>`,
+        'ios'
+      )
+      const shownWith = (typesSecret: boolean): string =>
+        JSON.stringify(treeRows(tree, secrecyOf(tree, new KnownSecrets(), { typesSecret })))
+      expect(shownWith(true)).not.toContain('k9z')
+      expect(shownWith(false)).toContain('k9z')
+    })
+  })
+
   describe('does not hide more than it has to', () => {
+    it.each(['ios-login', 'and-login'])('an id that has the password in it: %s', (name) => {
+      const tree = saved(name)
+      const known = sawIt(tree, 'password')
+      const { options, chosen } = describeIn(tree, passwordIn(tree), known)
+      expect(options[chosen]).toMatchObject({ way: 'id', value: 'password-input' })
+      expect(search(searchTexts(tree, secrecyOf(tree, known)), 'password-input')).toEqual([
+        tree.nodes.indexOf(passwordIn(tree))
+      ])
+      const row = treeRows(tree, secrecyOf(tree, known))[tree.nodes.indexOf(passwordIn(tree))]
+      expect(row.id).toBe('password-input')
+    })
+
+    it("an app's id, for a short password that the field shows", () => {
+      const secret = 'resource-id="com.demo:id/pw" text="demo"'
+      const tree = android(
+        view(
+          'resource-id="com.demo:id/form" bounds="[0,0][200,90]"',
+          view(secret, '', 'android.widget.EditText')
+        )
+      )
+      const known = new KnownSecrets()
+      known.addField([{ resourceId: 'com.demo:id/pw' }])
+      const [form, field] = tree.nodes
+      expect(describeIn(tree, form, known).options[0].value).toBe('com.demo:id/form')
+      expect(describeIn(tree, field, known)).toMatchObject({ text: null })
+      expect(describeIn(tree, field, known).options[0].value).toBe('com.demo:id/pw')
+    })
+
+    it('a number that is where something is, which would tell a PIN', () => {
+      const pin = view(
+        'text="1234" resource-id="pin" index="1234" bounds="[0,0][100,1234]"',
+        '',
+        'android.widget.EditText'
+      )
+      const tree = android(pin, view('index="1234" text="1234" bounds="[1234,0][1300,9]"'))
+      const known = new KnownSecrets()
+      known.addField([{ resourceId: 'pin' }], '1234')
+      for (const node of tree.nodes) {
+        const hidden = rawAttributes(node, secrecyOf(tree, known)).filter((a) => a.value === null)
+        expect(hidden.map(({ name }) => name)).toEqual(['text'])
+      }
+    })
+
+    it("an iPhone's id, unless that is what the element says or holds", () => {
+      const item = (attributes: string, y: number): string =>
+        `<XCUIElementTypeOther ${attributes} visible="true" x="0" y="${y}" width="9" height="9"/>`
+      const tree = readTree(
+        `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800">${[
+          item('name="hunter22-row" label="Row"', 0),
+          item('name="hunter22" label="hunter22"', 20),
+          item('name="hunter22" value="hunter22"', 40)
+        ].join('')}</XCUIElementTypeApplication></AppiumAUT>`,
+        'ios'
+      )
+      const known = new KnownSecrets()
+      known.addField([], 'hunter22')
+      const secrecy = secrecyOf(tree, known)
+      const names = tree.nodes.slice(1).map((node) => {
+        return rawAttributes(node, secrecy).find(({ name }) => name === 'name')?.value
+      })
+      expect(names).toEqual(['hunter22-row', null, null])
+    })
+
     it.each(['ios-login', 'and-login'])('the other fields and texts of %s', (name) => {
       const tree = saved(name)
       const user = nodeWith(tree, 'username-input')

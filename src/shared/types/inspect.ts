@@ -67,6 +67,8 @@ export interface InspectedElement {
   options: InspectOption[]
   /** The option to start with, which is the one the recorder would use; -1 when there is none */
   chosen: number
+  /** On the next screen: `chosen` is the option that it was looked for with */
+  kept?: boolean
 }
 
 /** Which element to look at */
