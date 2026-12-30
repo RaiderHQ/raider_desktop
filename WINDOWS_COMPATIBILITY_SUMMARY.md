@@ -513,7 +513,6 @@ Currently, Ruby detection runs on app startup and after installation attempts.
 **Code Documentation:**
 - This file (WINDOWS_COMPATIBILITY_SUMMARY.md)
 - Inline code comments in new files
-- CLAUDE.md (project context for AI assistants)
 
 **Testing:**
 - test/shell/ - Unit tests for platform abstraction

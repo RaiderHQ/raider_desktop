@@ -119,8 +119,7 @@ npm run build:win
 11. `src/main/handlers/checkRubyDependencies.ts` - Uses ShellExecutor
 12. `src/renderer/src/pages/Info/InstallGuide/index.tsx` - Platform detection + instructions
 13. `README.md` - Windows support documentation
-14. `CLAUDE.md` - Updated (if applicable)
-15. `package-lock.json` - Dependency lock file
+14. `package-lock.json` - Dependency lock file
 
 ## Backward Compatibility: ✅ VERIFIED
 
