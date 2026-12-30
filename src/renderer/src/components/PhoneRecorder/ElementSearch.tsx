@@ -57,7 +57,7 @@ const ElementSearch: React.FC<ElementSearchProps> = ({ search, selected, onSelec
           <Icon
             name="chevron-right"
             size={12}
-            className={which === 'previous' ? 'rotate-180' : ''}
+            className={which === 'previous' ? 'block rotate-180' : 'block'}
           />
         </button>
       ))}

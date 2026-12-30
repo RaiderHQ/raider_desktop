@@ -388,7 +388,11 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
               <div className="absolute inset-0 rounded-lg border-4 border-blue-700 overflow-hidden pointer-events-none">
                 <p
                   data-testid="inspect-frame"
-                  className="px-2 py-0.5 bg-blue-700 text-white text-xs font-medium text-center"
+                  className="px-1 pb-0.5 bg-blue-700 text-white font-medium text-center whitespace-nowrap"
+                  // On one line, however small the picture is: more would cover the app's own title
+                  style={{
+                    fontSize: `min(0.75rem, 4.5cqw, ${(screen.width / screen.height) * 4.5}cqh)`
+                  }}
                 >
                   {t('phoneRecorder.inspect.frame')}
                 </p>
