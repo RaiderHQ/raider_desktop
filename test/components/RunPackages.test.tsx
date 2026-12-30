@@ -45,6 +45,11 @@ const ask = (over: Partial<PackagesQuestion> = {}): HTMLElement => {
 
 beforeEach(() => {
   installPackages.mockReset()
+  // What the project store calls when a project is opened
+  window.api = {
+    readDirectory: vi.fn().mockResolvedValue([]),
+    setActiveProject: vi.fn().mockResolvedValue({ success: true })
+  } as unknown as typeof window.api
   useRunStore.setState({ run: null, askingPackages: false })
 })
 
