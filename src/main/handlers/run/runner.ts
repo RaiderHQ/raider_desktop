@@ -264,7 +264,7 @@ const PROJECT_CHANGED = 'The project changed, so the tests were not run.'
 
 /**
  * Starts a live run of the active project's tests. Resolves with the runId once
- * `run:started` is sent; the bundle check, spawn and events continue in the background.
+ * `run:started` is sent; the packages check, spawn and events continue in the background.
  * `expectedProject` (main callers): refuse unless the active project is that one.
  */
 export async function startRun(

@@ -6,7 +6,6 @@ import { activationSettled } from '../project/setActiveProject'
 import { listedFiles } from '../tests/projectTestIpc'
 import { rubyRaiderPin, rubyRaiderVersion, supportsSchedules } from '../logins/rubyRaiderVersion'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
-import { MISSING } from '../ruby/checkPackages'
 import { runGemCli, type GemCliResult } from '../gem/gemCli'
 import { parseScheduleList, plainText } from '../gem/gemJson'
 import { lastRunFromLog } from './runLog'
@@ -62,8 +61,9 @@ const RESULTS_REPORT_REL = 'raider-results/index.html'
 const NO_SCHEDULE_COMMAND = /Could not find command "schedule"/
 // What bundler prints when packages the project needs aren't installed
 const PACKAGES_MISSING = [
-  MISSING,
   /Could not find .+ in (?:locally installed gems|any of the sources)/,
+  /could not be found in locally installed gems/,
+  /The git source .+ is not yet checked out/,
   /Install missing gem executables with/
 ]
 // What bundler / ruby print when the project's bundle can't load ruby_raider at all
@@ -106,7 +106,7 @@ export function cliError(result: Extract<GemCliResult, { ok: false }>): GemCliEr
   if (result.error === 'refused') {
     const stderr = result.stderr ?? result.message ?? ''
     if (NO_SCHEDULE_COMMAND.test(stderr)) return { error: 'needs42' }
-    if (PACKAGES_MISSING.some((pattern) => pattern.test(stderr))) {
+    if (result.packagesMissing || PACKAGES_MISSING.some((pattern) => pattern.test(stderr))) {
       return { error: 'packagesMissing' }
     }
     if (GEM_CANT_LOAD.some((pattern) => pattern.test(stderr))) return { error: 'rubyCantRun' }

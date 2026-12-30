@@ -530,7 +530,7 @@ describe('a project whose own Bundler settings install by themselves', () => {
   const BUNDLER = `const fs = require('fs'); const path = require('path')
 const root = path.dirname(__filename); const at = (name) => path.join(root, name)
 const log = (line) => fs.appendFileSync(at('log'), line + '\\n')
-const sub = process.argv[4]
+const sub = process.argv[2] === '-e' ? 'check' : process.argv[4]
 let config = ''
 for (let dir = process.cwd(); ; dir = path.dirname(dir)) {
   if (fs.existsSync(path.join(dir, 'Gemfile'))) {
@@ -545,8 +545,8 @@ log(sub)
 if (sub === 'check' && fs.existsSync(at('broken'))) { console.error('Could not locate Gemfile'); process.exit(10) }
 if (!fs.existsSync(at('installed'))) {
   if (sub === 'check') {
-    console.error('The following gems are missing\\n * rspec (3.13.2)\\nInstall missing gems with \`bundle install\`')
-    process.exit(1)
+    console.error('The git source https://example.com/a.git is not yet checked out.')
+    process.exit(7)
   }
   if (!auto) { console.error('Could not find rspec-3.13.2 in locally installed gems'); process.exit(7) }
   log('INSTALLED'); fs.writeFileSync(at('installed'), '')
@@ -596,7 +596,7 @@ if (sub === 'exec') console.log('[]')
     config('BUNDLE_AUTO_INSTALL: "true"')
     const result = await list()
     expect(log()).toEqual(['check'])
-    expect(result).toMatchObject({ ok: false, error: 'refused', exitCode: 1 })
+    expect(result).toMatchObject({ ok: false, error: 'refused', exitCode: 7 })
     expect(cliError(result as never)).toEqual({ error: 'packagesMissing' })
   })
 

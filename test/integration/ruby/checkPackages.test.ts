@@ -14,9 +14,9 @@ import { appState } from '../../../src/main/handlers/appState'
 import { rbenvPrefix } from '../../../src/main/utils/rubyCommand'
 
 const RUBY_DIR = '/rubies/3.4.12/lib/ruby/gems/3.4.0'
-// As Bundler 2.6 and 4.0 print it
+// As Bundler 2.4, 2.6 and 4.0 say it
 const LIST =
-  'The following gems are missing\n * diff-lcs (1.6.2)\n * rspec (3.13.2)\n * ruby_raider (4.3.0)\nInstall missing gems with `bundle install`'
+  'Could not find diff-lcs-1.6.2, rspec-3.13.2, ruby_raider-4.3.0 in locally installed gems'
 
 type Out = { stdout?: string; stderr?: string; exitCode: number | null }
 let project: string
@@ -38,13 +38,13 @@ beforeEach(() => {
     path.join(project, 'Gemfile'),
     "source 'https://rubygems.org'\ngem 'rspec'\ngem \"ruby_raider\", '~> 4.3'\n# gem 'old'\n"
   )
-  bundle = { stderr: LIST, exitCode: 1 }
+  bundle = { stderr: LIST, exitCode: 7 }
   place = placeIs(RUBY_DIR)
   exec.mockReset()
   exec.mockImplementation(async (command: string) => ({
     stdout: '',
     stderr: '',
-    ...(command.includes('bundle check') ? bundle : place)
+    ...(command.includes('Bundler.definition.specs') ? bundle : place)
   }))
 })
 afterEach(() => {
@@ -55,7 +55,7 @@ afterEach(() => {
 
 describe('checkPackages', () => {
   it('is ready when everything is there, without asking Ruby where packages go', async () => {
-    bundle = { stdout: "The Gemfile's dependencies are satisfied", exitCode: 0 }
+    bundle = { stdout: 'Resolving dependencies...', exitCode: 0 }
     expect(await checkPackages(project, 'ruby')).toEqual({ state: 'ready' })
     expect(exec).toHaveBeenCalledTimes(1)
   })
@@ -68,12 +68,24 @@ describe('checkPackages', () => {
     })
   })
 
-  it("falls back to the Gemfile's packages when Bundler can't list them (offline)", async () => {
+  it('names a package with a platform and dashes in its name', async () => {
     bundle = {
       stderr:
-        "Bundler can't satisfy your Gemfile's dependencies.\nInstall missing gems with `bundle install`.",
-      exitCode: 1
+        'Could not find nokogiri-1.18.9-arm64-darwin, net-http-0.6.0 in locally installed gems',
+      exitCode: 7
     }
+    expect(missing(await checkPackages(project, 'ruby'))).toMatchObject({
+      names: ['nokogiri', 'net-http'],
+      exact: true
+    })
+  })
+
+  it.each([
+    "Could not find gem 'rspec (~> 3.13)' in locally installed gems.",
+    'The git source https://example.com/a.git is not yet checked out.',
+    'Could not find compatible versions'
+  ])("falls back to the Gemfile's packages when Bundler doesn't list them: %s", async (stderr) => {
+    bundle = { stderr, exitCode: 7 }
     expect(missing(await checkPackages(project, 'ruby'))).toMatchObject({
       names: ['rspec', 'ruby_raider'],
       exact: false
@@ -83,7 +95,8 @@ describe('checkPackages', () => {
   it.each([
     ['no Gemfile', 'Could not locate Gemfile', 10],
     ['another Ruby', 'Your Ruby version is 3.4.12, but your Gemfile specified 2.7.0', 18],
-    ['a broken Gemfile', '[!] There was an error parsing `Gemfile`', 4]
+    ['a broken Gemfile', '[!] There was an error parsing `Gemfile`', 4],
+    ['a Ruby error that sounds like it', 'Could not find rspec-3.13.2 in locally installed gems', 1]
   ])('%s is an error to show, not a question', async (_what, stderr, exitCode) => {
     bundle = { stderr, exitCode }
     expect(await checkPackages(project, 'ruby')).toEqual({ state: 'failed', error: stderr })
@@ -112,9 +125,9 @@ describe('checkPackages', () => {
     expect(await key()).not.toBe(first)
     place = placeIs(RUBY_DIR)
 
-    bundle = { stderr: LIST.replace('4.3.0', '4.4.0'), exitCode: 1 }
+    bundle = { stderr: LIST.replace('4.3.0', '4.4.0'), exitCode: 7 }
     expect(await key()).not.toBe(first)
-    bundle = { stderr: LIST, exitCode: 1 }
+    bundle = { stderr: LIST, exitCode: 7 }
 
     fs.appendFileSync(path.join(project, 'Gemfile'), "gem 'watir'\n")
     expect(await key()).not.toBe(first)

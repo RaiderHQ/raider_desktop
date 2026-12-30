@@ -26,12 +26,11 @@ fs.appendFileSync(flag('log'), args.replace(/\\n/g, ' ') + '\\n')
 if (args.includes('raider-place:')) {
   const gems = path.join(root, 'gems')
   console.log('raider-place:' + JSON.stringify(['3.4.12', gems, gems]))
-} else if (args === '-S bundle check') {
+} else if (args.includes('Bundler.definition.specs')) {
   if (fs.existsSync(flag('no-gemfile'))) { console.error('Could not locate Gemfile'); process.exit(10) }
   if (!fs.existsSync(flag('installed'))) {
-    console.error('The following gems are missing\\n * rspec (3.13.2)\\n * ruby_raider (4.3.0)')
-    console.error('Install missing gems with \`bundle install\`')
-    process.exit(1)
+    console.error('Could not find rspec-3.13.2, ruby_raider-4.3.0 in locally installed gems')
+    process.exit(7)
   }
 } else if (args === '-S bundle install') {
   fs.writeFileSync(flag('installed'), '')

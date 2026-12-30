@@ -1,8 +1,12 @@
 import path from 'path'
 import { safeExec } from '../../utils/safeExec'
 import { CommandType } from '@foundation/Types/commandType'
+import { LOCAL_CHECK, PACKAGES_MISSING_EXIT } from './localCheck'
 
-const handler = async (projectPath: string, rubyCommand: string): Promise<CommandType> => {
+/** `missing`: packages aren't installed; without it a failure is the check's own */
+export type BundleCheck = CommandType & { missing?: boolean }
+
+const handler = async (projectPath: string, rubyCommand: string): Promise<BundleCheck> => {
   const fixPath = (await import('fix-path')).default
   fixPath()
 
@@ -15,7 +19,7 @@ const handler = async (projectPath: string, rubyCommand: string): Promise<Comman
     }
 
     const normalizedPath = path.resolve(projectPath)
-    const command = `${rubyCommand} -S bundle check`
+    const command = `${rubyCommand} -e "${LOCAL_CHECK}"`
 
     const result = await safeExec(command, { cwd: normalizedPath, timeout: 120_000 })
 
@@ -27,9 +31,12 @@ const handler = async (projectPath: string, rubyCommand: string): Promise<Comman
       }
     }
     if (result.exitCode !== 0) {
-      // 'bundle check' returns a non-zero exit code if gems are missing.
-      // This is an expected failure, not a critical error.
-      return { success: false, error: result.stderr.trim(), output: result.stdout.trim() }
+      return {
+        success: false,
+        error: result.stderr.trim(),
+        output: result.stdout.trim(),
+        missing: result.exitCode === PACKAGES_MISSING_EXIT
+      }
     }
     return { success: true, output: result.stdout.trim() }
   } catch (e) {

@@ -7,6 +7,7 @@ import { cleanPath } from '../../utils/cleanPath'
 import { ensureUtf8Locale } from '../../utils/locale'
 import { safeWarn } from '../../utils/safeLog'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
+import { LOCAL_CHECK, PACKAGES_MISSING_EXIT } from '../ruby/localCheck'
 
 // `raider …` gem commands. The renderer's rubyCommand is a shell prefix (rbenv / rvm), so it is
 // used once, in a constant command, to find the absolute ruby; every gem call then runs that
@@ -54,6 +55,8 @@ export type GemCliResult =
       exitCode?: number
       /** A refusal's whole stderr (bounded), to tell a gem that can't load from a refusal */
       stderr?: string
+      /** Packages of the project aren't installed, so the command was not run */
+      packagesMissing?: true
     }
 
 /**
@@ -127,7 +130,7 @@ function refusalMessage(stderr: string): string {
 
 /**
  * Runs `raider <args…> --project <projectPath>` with the project's bundle. Never installs: where
- * Bundler could do that by itself, `bundle check` (which can't) has to find everything first.
+ * Bundler could do that by itself, a check that can't has to find everything first.
  * Only the command name (args[0]) is ever logged: the other arguments may hold payload values.
  */
 export async function runGemCli(
@@ -148,18 +151,18 @@ export async function runGemCli(
     maxBuffer: MAX_STDOUT,
     windowsHide: true
   }
-  const bundle = (
+  const run = (
     argv: string[]
   ): Promise<{ error: ExecFileException | null; stdout: string; stderr: string }> =>
     new Promise((resolve) => {
-      deps.execFile(absRuby, ['-S', 'bundle', ...argv], options, (error, stdout, stderr) =>
+      deps.execFile(absRuby, argv, options, (error, stdout, stderr) =>
         resolve({ error, stdout: String(stdout ?? ''), stderr: String(stderr ?? '') })
       )
     })
-  const check = (await mayAutoInstall(projectPath)) ? await bundle(['check']) : null
+  const check = (await mayAutoInstall(projectPath)) ? await run(['-e', LOCAL_CHECK]) : null
   const { error, stdout, stderr } = check?.error
     ? check
-    : await bundle(['exec', 'raider', ...args, '--project', projectPath])
+    : await run(['-S', 'bundle', 'exec', 'raider', ...args, '--project', projectPath])
 
   if (error) {
     // Never error.message: Node puts the whole command line (with every argument) in it
@@ -182,7 +185,8 @@ export async function runGemCli(
       error: 'refused',
       message,
       exitCode: error.code,
-      stderr: stderr.slice(-MAX_STDERR)
+      stderr: stderr.slice(-MAX_STDERR),
+      ...(check?.error?.code === PACKAGES_MISSING_EXIT && { packagesMissing: true as const })
     }
   }
 
