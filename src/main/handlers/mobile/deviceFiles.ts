@@ -32,7 +32,6 @@ export async function readDeviceSettings(project: string): Promise<DeviceSetting
   const platform = caps === null ? null : detectMobilePlatform(caps)
   if (caps === null || !platform) return null
   const messages =
-    platform !== 'android' &&
     passedOptions(caps, platform === 'ios' ? 'top' : 'ios').autoDismissAlerts === true
       ? ({ closesMessages: true } as const)
       : {}

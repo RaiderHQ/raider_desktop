@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PhoneRecorder from '@components/PhoneRecorder'
@@ -80,9 +80,9 @@ afterEach(() => {
 
 describe("the app's own messages", () => {
   const closes = { platform: 'ios', runOn: 'ios', closesMessages: true }
-  const show = async (): Promise<void> => {
+  const show = async (shown = phone): Promise<void> => {
     // Another project's screen went when this one was opened
-    act(() => useMobileStore.setState({ screen: phone }))
+    act(() => useMobileStore.setState({ screen: shown }))
     render(<PhoneRecorder {...props} />)
     await act(async () => {})
   }
@@ -115,10 +115,9 @@ describe("the app's own messages", () => {
   it('says nothing for a project that leaves them open, or on Android', async () => {
     await show()
     expect(screen.queryByText('phoneRecorder.messages.closes')).toBeNull()
-    getDeviceSettings.mockClear().mockResolvedValue(closes)
-    act(() => useMobileStore.setState({ screen: { ...phone, os: 'android' } }))
-    await act(async () => {})
-    expect(getDeviceSettings).not.toHaveBeenCalled()
+    cleanup()
+    getDeviceSettings.mockResolvedValue(closes)
+    await show({ ...phone, os: 'android' })
     expect(screen.queryByText('phoneRecorder.messages.closes')).toBeNull()
   })
 })

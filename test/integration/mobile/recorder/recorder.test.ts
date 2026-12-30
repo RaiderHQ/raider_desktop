@@ -1109,7 +1109,27 @@ describe('on Android', () => {
       expect(await replayStepsOnPhone(steps().slice(1))).toMatchObject({ success: true })
     })
 
-    it('does not wait for one that is still there, or after another step', async () => {
+    it('does not wait after another step', async () => {
+      await onMessage('and-detail')
+      const { rect } = screen().elements.find(({ tappable, visible }) => tappable && visible)!
+      await tapAt(rect.x + 5, rect.y + 5)
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'click', 'back'])
+    })
+
+    it('does not say that it is gone when the screen could not be read', async () => {
+      await onMessage('and-alert')
+      const { answer } = fake
+      fake.answer = (request): unknown => {
+        if (request.path === '/source') throw new Error('Too much on it')
+        return answer(request)
+      }
+      expect(await act({ kind: 'refresh' })).toEqual({ hint: 'unreadable' })
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'back'])
+    })
+
+    it('does not wait for one that is still there', async () => {
       await onMessage('and-alert')
       await act({ kind: 'back' })
       await act({ kind: 'back' })
