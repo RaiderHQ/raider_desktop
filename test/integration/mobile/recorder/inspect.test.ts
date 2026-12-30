@@ -44,8 +44,12 @@ const describeIn = (
 ): Omit<InspectedElement, 'revision'> => describeElement(tree, node, secrecyOf(tree, known)).element
 
 /** Everything that Inspect could send to the window of a screen */
-function everything(tree: ScreenTree, known: KnownSecrets): string {
-  const secrecy = secrecyOf(tree, known)
+function everything(
+  tree: ScreenTree,
+  known: KnownSecrets,
+  seen?: Parameters<typeof secrecyOf>[2]
+): string {
+  const secrecy = secrecyOf(tree, known, seen)
   const elements = tree.nodes.map((node) => {
     const { element, candidates } = describeElement(tree, node, secrecy)
     return { element, targets: candidates.map(({ target }) => [target, rubyToFind(target)]) }
@@ -392,6 +396,23 @@ describe('a password', () => {
     expect(everything(tree, known)).not.toContain('canary')
   })
 
+  it.each(['typed', 'shown'])('is not the id of something that has no label: %s', (how) => {
+    const cell =
+      '<XCUIElementTypeCell name="canary-91x" visible="true" x="0" y="0" width="9" height="9"/>'
+    const field = `<XCUIElementTypeTextField name="password-input" value="${how === 'shown' ? 'canary-91x' : ''}" visible="true" x="0" y="50" width="99" height="30"/>`
+    const tree = readTree(
+      `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800">${cell}${field}</XCUIElementTypeApplication></AppiumAUT>`,
+      'ios'
+    )
+    const known = new KnownSecrets()
+    known.addField(
+      [{ accessibilityId: 'password-input' }],
+      how === 'typed' ? 'canary-91x' : undefined
+    )
+    expect(everything(tree, known)).not.toContain('canary')
+    expect(everything(tree, known)).toContain('password-input')
+  })
+
   it('makes a field one for passwords when it holds one that was typed', () => {
     const known = new KnownSecrets()
     known.addField([], 'k9z')
@@ -426,6 +447,31 @@ describe('a password', () => {
       expect(textOf(after)).toBeNull()
       const secrecy = secrecyOf(after, new KnownSecrets(), seen)
       expect(JSON.stringify(rawAttributes(after.nodes[0], secrecy))).not.toContain('k9z')
+    })
+
+    it.each([
+      ['another id', 'resource-id="password"', 'resource-id="city"'],
+      ['an id that it had not', '', 'resource-id="city"'],
+      ['no id where it had one', 'resource-id="password"', ''],
+      ['another label', 'content-desc="Password"', 'content-desc="City"'],
+      ['a label that it had not', '', 'content-desc="City"']
+    ])('is no reason to hide the next field there, with %s', (_what, first, next) => {
+      const was = { fields: seenFields(android(field(`password="true" text="••" ${first}`))) }
+      const tree = android(field(`text="Paris" ${next}`))
+      const secrecy = secrecyOf(tree, new KnownSecrets(), was)
+      expect(secrecy.isSecret(tree.nodes[0])).toBe(false)
+      expect(describeElement(tree, tree.nodes[0], secrecy).element.text).toBe('Paris')
+    })
+
+    it('is hidden on an iPhone too, which can give the placeholder or the content as an id', () => {
+      const at = (tag: string, attributes: string): ScreenTree =>
+        readTree(
+          `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800"><XCUIElementType${tag} placeholderValue="Secret word" ${attributes} visible="true" x="0" y="0" width="99" height="30"/></XCUIElementTypeApplication></AppiumAUT>`,
+          'ios'
+        )
+      const was = { fields: seenFields(at('SecureTextField', 'name="Secret word" value="•••"')) }
+      const tree = at('TextField', 'name="k9z" value="k9z"')
+      expect(everything(tree, new KnownSecrets(), was)).not.toContain('k9z')
     })
 
     it('is no reason to hide another field: one somewhere else, or called otherwise', () => {

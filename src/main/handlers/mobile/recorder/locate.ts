@@ -238,7 +238,7 @@ export const placeholderOf = ({ attributes }: TreeNode): string | undefined =>
   attributes.placeholderValue || attributes.hint
 
 /** What a field is called, by the app or in it */
-function namesOf(node: TreeNode): FieldNames {
+export function namesOf(node: TreeNode): FieldNames {
   const { accessibilityId, resourceId, label, attributes } = node
   const placeholder = placeholderOf(node)
   const names = {

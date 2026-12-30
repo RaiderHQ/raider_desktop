@@ -466,6 +466,45 @@ describe('where it is shown', () => {
   })
 })
 
+describe('a message in a narrow window', () => {
+  it('leaves what has the keyboard uncovered', async () => {
+    let changed = (): void => undefined
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(onChange: () => void) {
+          changed = onChange
+        }
+        observe = (): void => undefined
+        disconnect = (): void => undefined
+      }
+    )
+    vi.stubGlobal('innerWidth', 900)
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    await press([20, 60])
+    const body = screen.getByTestId('phone-body')
+    const button = screen.getByRole('button', { name: 'copy' })
+    const place = (at: HTMLElement, top: number, height: number): void => {
+      at.getBoundingClientRect = (): DOMRect => ({ top, height, bottom: top + height }) as DOMRect
+    }
+    button.scrollIntoView = vi.fn()
+    button.focus()
+    const message = within(body).getAllByRole('status')[0]
+    place(message, 470, 30)
+    place(button, 300, 20)
+    act(() => changed())
+    expect(body).toHaveStyle({ scrollPaddingBottom: '30px' })
+    expect(button.scrollIntoView).not.toHaveBeenCalled()
+    place(button, 475, 20)
+    act(() => changed())
+    expect(button.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    place(message, 0, 0)
+    act(() => changed())
+    expect(body).toHaveStyle({ scrollPaddingBottom: '0px' })
+  })
+})
+
 describe('for a step that gets another element', () => {
   it('forgets what was selected before picking begins, and when it ends', async () => {
     render(<PhoneRecorder {...props} />)

@@ -14,6 +14,7 @@ import {
   allFieldSigns,
   candidatesFor,
   findsWanted,
+  namesOf,
   placeholderOf,
   sameRect,
   signsOfWay,
@@ -47,8 +48,14 @@ const DOTS = /^[•●∙·*]+$/
 /** A password field that was seen while it hid what is in it */
 export interface SeenField {
   placeholder: string
+  /** Its ids and label: a field with others is the next one of a form, in the same place */
+  names: string
   rect: Rect
 }
+
+/** A field without an id can have its placeholder as one, until something is typed into it */
+const givenNames = (node: TreeNode): string =>
+  JSON.stringify(Object.entries(namesOf(node)).filter(([, name]) => name !== placeholderOf(node)))
 
 /** What else is known of a recording than its passwords */
 interface Seen {
@@ -61,7 +68,7 @@ interface Seen {
 export const seenFields = ({ nodes }: ScreenTree): SeenField[] =>
   nodes.flatMap((node) => {
     const placeholder = node.secret && placeholderOf(node)
-    return placeholder ? [{ placeholder, rect: node.rect }] : []
+    return placeholder ? [{ placeholder, names: givenNames(node), rect: node.rect }] : []
   })
 
 /** What can be read in a password field, or its dots; null when that is only its placeholder */
@@ -84,7 +91,12 @@ export function secrecyOf(
     node.secret ||
     known.isSecret(node.text) ||
     known.isField([signs.get(node) ?? {}]) ||
-    seen.some((it) => it.placeholder === placeholderOf(node) && sameRect(it.rect, node.rect)) ||
+    seen.some(
+      ({ placeholder, names, rect }) =>
+        placeholder === placeholderOf(node) &&
+        sameRect(rect, node.rect) &&
+        names === givenNames(node)
+    ) ||
     (known.hasFields &&
       candidatesFor(tree, node)
         .filter((candidate) => mobileQuery(candidate.target) && findsWanted(candidate))
@@ -124,12 +136,13 @@ export function secrecyOf(
     inside.has(node) ||
     suggestions.has(node) ||
     (fields.has(node) && attribute !== undefined && CONTENT.test(attribute))
-  /** An iPhone gives an element without an id its words as one */
+  /** An iPhone gives an element without an id its words as one, and not always as its label too */
   const isIdOfApp = (node: TreeNode, id: string): boolean => {
     const { label, value } = node.attributes
-    const held = around.get(inside.get(node) ?? node) ?? []
+    const held = [...inFields, ...(around.get(inside.get(node) ?? node) ?? [])]
     return (
       !suggestions.has(node) &&
+      !known.isSecret(id) &&
       ![label, value].some((words) => words?.trim() === id.trim()) &&
       !held.some((text) => saysExpected(text, id.trim(), false))
     )

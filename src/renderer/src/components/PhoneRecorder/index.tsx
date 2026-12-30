@@ -26,6 +26,7 @@ import InspectPanel from './InspectPanel'
 import TypingBar from './TypingBar'
 import { MAX_OUTLINED, useElementSearch } from './useElementSearch'
 import { useInspector } from './useInspector'
+import { useMessageRoom } from './useMessageRoom'
 import { useWindowAtLeast } from './useWindowWidth'
 
 // Less than this, in the window's pixels, is a click with an unsteady hand
@@ -91,6 +92,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const inspector = useInspector(screen, inspecting, busy)
   const search = useElementSearch(screen, inspecting)
   const { selected, clear: clearSelection } = inspector
+  const { area, message } = useMessageRoom()
   const below = useRef<HTMLDivElement>(null)
   const hasRoomBeside = useWindowAtLeast(BESIDE_PX)
   const pickingStep = useRecorderStore((s) => s.pickingStep)
@@ -258,6 +260,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const isBeside = !isWide && hasRoomBeside
   const status = (
     <p
+      ref={inspecting && !isBeside ? message : undefined}
       role="status"
       // Below the picture nobody would see it
       className={`text-xs text-neutral-dk empty:hidden ${
@@ -324,6 +327,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
           narrow window that would leave the picture no room. What Inspect shows is wider: there it
           goes below the picture sooner, with all but the picture to scroll to */}
       <div
+        ref={area}
         data-testid="phone-body"
         className={`flex-1 min-h-0 flex gap-3 ${
           !inspecting

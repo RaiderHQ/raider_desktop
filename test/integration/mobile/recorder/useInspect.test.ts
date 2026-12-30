@@ -610,6 +610,20 @@ describe('a password', () => {
     expect(steps()).toMatchObject([{ kind: 'type', text: '', secret: true }])
   })
 
+  it('is not what the next field in its place holds', async () => {
+    await start('android')
+    const field = (attributes: string): string =>
+      view(
+        'android.widget.EditText',
+        `hint="Type here" bounds="[0,0][900,90]" clickable="true" ${attributes}`
+      )
+    await showViews(field('resource-id="password" password="true" text="••••"'))
+    await showViews(field('resource-id="city" password="false" text=""'))
+    expect(await use(inspect({ element: 0 }), 'tap')).toMatchObject({ field: { secret: false } })
+    await actOnPhone(screen().revision, { kind: 'type', text: 'Paris' })
+    expect(steps()).toMatchObject([{ kind: 'type', text: 'Paris' }])
+  })
+
   it('is not in the name of its field', async () => {
     await start('ios')
     const xml = fixture('ios-login').replace(
