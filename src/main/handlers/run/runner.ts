@@ -91,6 +91,8 @@ interface Active {
 let current: Active | null = null
 /** Set synchronously while a start is validating, so a second call can't slip in. */
 let starting = false
+/** The app was asked to quit during that start; the next one resets it, as a quit can be called off. */
+let quitAsked = false
 let lastRunDir: string | null = null
 /**
  * What the last run asked before installing: the run to start after a yes, and the check's
@@ -267,6 +269,9 @@ function mobileRequest({
 }
 
 const PROJECT_CHANGED = 'The project changed, so the tests were not run.'
+const stopIfQuitting = (): void => {
+  if (quitAsked) throw new Error('Raider was closing, so the tests were not run.')
+}
 
 /**
  * Starts a live run of the active project's tests. Resolves with the runId once
@@ -310,6 +315,7 @@ async function begin(
   // The phone does one thing at a time
   if (isPhoneRecording()) return { error: 'recording' }
   starting = true
+  quitAsked = false
   let running: RunningLock | null = null
   let release = (): void => {}
   try {
@@ -329,6 +335,7 @@ async function begin(
       ? await checkFirst(() => deps.checkPackages(projectPath, valid.rubyCommand))
       : undefined
     if (found === null) return { error: 'mobileNotStarted', reason: 'cancelled' }
+    stopIfQuitting()
     // A check that ends the run: with a question, or with why it failed
     const ending = found && !mayGoOn(found, allowed) ? found : undefined
     if (mobile && !ending) {
@@ -376,6 +383,8 @@ async function begin(
 
     if (lastRunDir) await fs.rm(lastRunDir, { recursive: true, force: true }).catch(() => {})
     lastRunDir = null
+    // Nothing is awaited from here until killActiveRun can find the run
+    stopIfQuitting()
 
     const runId = randomUUID()
     const session = new RunSession({
@@ -665,12 +674,16 @@ export async function cancelRun(runId: string): Promise<void> {
 
 /**
  * Kills the running test process tree at once (app quit), so ruby, parallel workers,
- * chromedriver and browsers don't outlive the app. Synchronous, never throws; does
- * nothing when no child is alive.
+ * chromedriver and browsers don't outlive the app. A run that has no child yet, or is still
+ * being started, gets none. Synchronous, never throws.
  */
 export function killActiveRun(): void {
+  quitAsked = starting
   const active = current
   if (!active || active.done) return
+  active.cancelled = true
+  active.session.requestCancel()
+  active.stopCheck()
   try {
     const pid = active.child?.pid
     if (active.exited || pid === undefined) return

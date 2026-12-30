@@ -102,12 +102,16 @@ describe('stopping an install', () => {
        child.stdout.on('data', () => require('fs').writeFileSync('pids', process.pid + ' ' + child.pid + '\\n'))`
     )
   }
+  let stopped = false
+  beforeEach(() => {
+    stopped = false
+  })
   const started = async (
     rubyCommand: string,
     timeoutMs?: number
   ): Promise<{ child: ChildProcess; result: ReturnType<typeof handler> }> => {
     let child!: ChildProcess
-    const watch: InstallWatch = { cancelled: () => false, started: (c) => void (child = c) }
+    const watch: InstallWatch = { cancelled: () => stopped, started: (c) => void (child = c) }
     const result = handler(project, rubyCommand, watch, timeoutMs)
     await vi.waitFor(() => expect(pids()).toHaveLength(2), 5000)
     return { child, result }
@@ -138,6 +142,32 @@ describe('stopping an install', () => {
     killTree(child, known)
     expect((await result).success).toBe(false)
     await vi.waitFor(() => expect(pids().some(alive)).toBe(false))
+  })
+
+  // What Bundler 2.4.19, 2.6.9 and 4.0.20 print about a package file that was cut off
+  it('explains a damaged download, but only after an install that was stopped', async () => {
+    const cache = '/Users/maria/my gems/ruby/3.2.0/cache'
+    const says = [
+      `Exception while verifying ${cache}/chunky_png-1.4.0.gem\n--- ERROR REPORT TEMPLATE ---\n\nNoMethodError: undefined method \`size' for nil:NilClass\n`,
+      `--- ERROR REPORT TEMPLATE ---\n\n\`\`\`\nGem::Package::FormatError: package metadata is missing in ${cache}/chunky_png-1.4.0.gem\n`
+    ]
+    const sentence = `the last installation was stopped, so a downloaded file may be damaged. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
+    const errorOf = async (stderr: string): Promise<string | undefined> =>
+      (await handler(project, prints('', stderr, 1))).error
+    for (const said of says) expect(await errorOf(said)).toBe(said.trim())
+
+    const { child, result } = await started(endless(false))
+    stopped = true
+    interruptTree(child)
+    await result
+    for (const said of says) expect(await errorOf(said)).toBe(sentence)
+    // Any other failure is still told as it is
+    expect(await errorOf('Could not reach host rubygems.org.')).toBe(
+      'Could not reach host rubygems.org.'
+    )
+    // Once an install went through, a later one has another reason
+    await handler(project, prints('Bundle complete!', '', 0))
+    expect(await errorOf(says[0])).toBe(says[0].trim())
   })
 
   it('does not go on behind the message that it took too long', async () => {
@@ -218,6 +248,19 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       ).toBe(sentence(gems))
       expect(await errorOf(`Errno::EACCES: Permission denied @ dir_s_mkdir - ${gems}/gems\n`)).toBe(
         sentence(gems)
+      )
+    })
+
+    it('shows what the system said when the folder can be written after all', async () => {
+      const said = `Errno::EACCES: Permission denied @ rb_sysopen - ${gems}/gems/a.rb`
+      expect(await errorOf(said)).toBe(said)
+    })
+
+    it('calls a file a file', async () => {
+      const file = path.join(gems, 'cache', 'rake-13.0.6.gem')
+      fs.writeFileSync(file, '', { mode: 0o444 })
+      expect(await errorOf(`Errno::EACCES: Permission denied @ rb_sysopen - ${file}\n`)).toBe(
+        `it isn't allowed to write to ${file}. Give your user account permission to change that file, or ask whoever looks after this computer. Then run the tests again.`
       )
     })
 

@@ -808,6 +808,22 @@ describe('runner', () => {
       expect(deps.spawnCommand).not.toHaveBeenCalled()
     })
 
+    it('quitting during the check starts neither the install nor the tests', async () => {
+      const asked = await questionOf(await run())
+      for (const answer of [MISSING, { state: 'ready' as const }]) {
+        let check!: (found: PackagesCheck) => void
+        deps.checkPackages = (): Promise<PackagesCheck> =>
+          new Promise((resolve) => (check = resolve))
+        const runId = answer === MISSING ? await sayYes(asked) : await run()
+        await waitFor(() => check)
+        killActiveRun()
+        check(answer)
+        expect((await finishedEvent(runId, 500)).status).toBe('cancelled')
+      }
+      expect(deps.installPackages).not.toHaveBeenCalled()
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
     it('an install that has not started yet when the run is cancelled does not start', async () => {
       let watch!: { cancelled(): boolean }
       let finish!: () => void
@@ -1361,6 +1377,37 @@ describe('runner', () => {
       expect((await finishedEvent(await run())).status).toBe('errored')
       expect(deps.prepareMobile).not.toHaveBeenCalled()
     })
+
+    it.each(['checkPackages', 'prepareMobile'] as const)(
+      'quitting during %s starts nothing after it, and a quit that is called off leaves runs possible',
+      async (step) => {
+        appState.layout = MOBILE
+        let go!: () => void
+        const held = new Promise<void>((resolve) => (go = resolve))
+        const ready = { checkPackages: { state: 'ready' }, prepareMobile: { ready: true } }
+        const calls = {
+          checkPackages: vi.fn(async () => ready.checkPackages),
+          prepareMobile: vi.fn(async () => ready.prepareMobile)
+        }
+        calls[step].mockImplementationOnce(async () => {
+          await held
+          return ready[step] as never
+        })
+        Object.assign(deps, calls)
+        const pending = startRun(ALL, deps)
+        await vi.waitFor(() => expect(calls[step]).toHaveBeenCalled())
+        killActiveRun()
+        go()
+        expect(await pending).toHaveProperty('error')
+        expect(calls.prepareMobile).toHaveBeenCalledTimes(step === 'prepareMobile' ? 1 : 0)
+        expect(deps.spawnCommand).not.toHaveBeenCalled()
+        expect(isRunActive()).toBe(false)
+
+        // Unsaved changes can still keep the app open
+        await finishedEvent(await run())
+        expect(deps.spawnCommand).toHaveBeenCalledTimes(1)
+      }
+    )
 
     it('Cancel ends a check of the packages that hangs', async () => {
       appState.layout = MOBILE

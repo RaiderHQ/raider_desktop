@@ -7,14 +7,8 @@ import { packagesPlace } from './packagesPlace'
 const BUNDLER =
   /trying to (?:write to|create|delete) `([^`]+)`\. (?:It is likely that you need to grant|File system is read-only|Underlying OS system call raised an EPERM)/
 const RUBYGEMS = /You don't have write permissions for the (.+?) directory\./
+// The same for a file that must not be read
 const SYSTEM = /Permission denied @ \w+ - (.+)/
-
-/** What an install was not allowed to write, by what it printed; null when it failed for another reason */
-function blockedPath(printed: string): string | null {
-  const oneLine = printed.replace(/\s+/g, ' ')
-  const match = BUNDLER.exec(oneLine) ?? RUBYGEMS.exec(oneLine) ?? SYSTEM.exec(printed)
-  return match && match[1].trim()
-}
 
 const exists = (file: string): Promise<boolean> =>
   fs.access(file).then(
@@ -44,8 +38,10 @@ export async function notWritable(
   projectPath: string,
   rubyCommand: string
 ): Promise<string | null> {
-  const blocked = blockedPath(printed)
-  if (blocked === null) return null
+  const oneLine = printed.replace(/\s+/g, ' ')
+  const said = BUNDLER.exec(oneLine) ?? RUBYGEMS.exec(oneLine)
+  const blocked = (said ?? SYSTEM.exec(printed))?.[1].trim()
+  if (!blocked) return null
   const place = (await packagesPlace(rubyCommand, projectPath))?.folder
   // The whole package folder when that is locked: with only a part of it opened, the next
   // install would stop at the next part
@@ -54,5 +50,8 @@ export async function notWritable(
   if (path.isAbsolute(blocked) && !(inPlace && (await locked(place)))) {
     folder = await closest(blocked)
   }
-  return `it isn't allowed to write to ${folder ?? 'the folder they go to'}. Give your user account permission to change that folder and everything in it, or ask whoever looks after this computer. Then run the tests again.`
+  if (!said && !(folder && (await locked(folder)))) return null
+  const isFile = folder !== undefined && (await fs.stat(folder).catch(() => null))?.isFile()
+  const what = isFile ? 'that file' : 'that folder and everything in it'
+  return `it isn't allowed to write to ${folder ?? 'the folder they go to'}. Give your user account permission to change ${what}, or ask whoever looks after this computer. Then run the tests again.`
 }
