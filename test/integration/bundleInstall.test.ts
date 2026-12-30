@@ -1,12 +1,9 @@
+// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-
-const mockSafeExec = vi.fn()
-vi.mock('../../src/main/utils/safeExec', () => ({
-  safeExec: (...args: unknown[]) => mockSafeExec(...args)
-}))
 
 vi.mock('fix-path', () => ({
   default: vi.fn()
@@ -17,71 +14,138 @@ vi.mock('../../src/main/handlers/ruby/packagesPlace', () => ({
   packagesPlace: vi.fn(async () => ({ rubyVersion: '3.4.12', folder: place.folder, shared: true }))
 }))
 
-import handler from '../../src/main/handlers/ruby/bundleInstall'
+import handler, { type InstallWatch } from '../../src/main/handlers/ruby/bundleInstall'
+import { interruptTree, killTree } from '../../src/main/handlers/run/stopChild'
+import { shellQuote } from '../../src/main/utils/shellCommand'
+
+let project: string
+
+/** A stand-in for Ruby, which only runs this */
+const ruby = (code: string): string => {
+  const file = path.join(project, 'ruby.cjs')
+  fs.writeFileSync(file, code)
+  return `${shellQuote(process.execPath)} ${shellQuote(file)}`
+}
+const prints = (stdout: string, stderr: string, exitCode: number): string =>
+  ruby(
+    `process.stdout.write(${JSON.stringify(stdout)}); process.stderr.write(${JSON.stringify(stderr)}); process.exitCode = ${exitCode}`
+  )
 
 beforeEach(() => {
-  vi.clearAllMocks()
+  project = fs.mkdtempSync(path.join(os.tmpdir(), 'bundle-install-project-'))
+})
+afterEach(() => {
+  fs.rmSync(project, { recursive: true, force: true })
 })
 
 describe('bundleInstall handler', () => {
-  it('returns success when bundle install succeeds', async () => {
-    mockSafeExec.mockResolvedValue({ stdout: 'Bundle complete!', stderr: '', exitCode: 0 })
-
-    const result = await handler('/project', 'ruby')
-
-    expect(result.success).toBe(true)
-    expect(result.output).toBe('Bundle complete!')
+  it('installs in the project and returns what was printed', async () => {
+    const result = await handler(
+      project,
+      ruby('console.log(process.cwd(), ...process.argv.slice(2))')
+    )
+    expect(result).toEqual({
+      success: true,
+      output: `${fs.realpathSync(project)} -S bundle install`
+    })
   })
 
   it('returns stderr as error when install fails with output', async () => {
-    mockSafeExec.mockResolvedValue({
-      stdout: '',
-      stderr: 'Could not find gem ruby_raider',
-      exitCode: 1
-    })
-
-    const result = await handler('/project', 'ruby')
-
+    const result = await handler(project, prints('', 'Could not find gem ruby_raider', 1))
     expect(result.success).toBe(false)
     expect(result.error).toBe('Could not find gem ruby_raider')
   })
 
   it('returns meaningful error when install fails with empty output', async () => {
-    mockSafeExec.mockResolvedValue({ stdout: '', stderr: '', exitCode: 1 })
-
-    const result = await handler('/project', 'ruby')
-
+    const result = await handler(project, prints('', '', 1))
     expect(result.success).toBe(false)
     expect(result.error).toContain('Bundle install failed')
     expect(result.error).toContain('exit code 1')
     expect(result.error).toContain('manually')
   })
 
-  it('returns timeout error when exitCode is null', async () => {
-    mockSafeExec.mockResolvedValue({
-      stdout: 'Fetching rspec',
-      stderr: 'Command timed out after 120000ms',
-      exitCode: null
-    })
-
-    const result = await handler('/project', 'ruby')
-
-    expect(result.success).toBe(false)
-    expect(result.error).toBe('it took longer than 2 minutes. Run the tests again to go on.')
-  })
-
   it('returns error for empty projectPath', async () => {
     const result = await handler('', 'ruby')
-
     expect(result.success).toBe(false)
     expect(result.error).toContain('Invalid projectPath')
   })
 
   it('returns error for empty rubyCommand', async () => {
-    const result = await handler('/project', '')
-
+    const result = await handler(project, '')
     expect(result.success).toBe(false)
     expect(result.error).toContain('Invalid rubyCommand')
+  })
+})
+
+describe('stopping an install', () => {
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const pids = (): number[] => {
+    try {
+      const text = fs.readFileSync(path.join(project, 'pids'), 'utf8')
+      return text.endsWith('\n') ? text.trim().split(' ').map(Number) : []
+    } catch {
+      return []
+    }
+  }
+  /** An install that never ends, with a compiler below it; both note a Ctrl-C and may ignore it */
+  const endless = (ignoresCtrlC: boolean): string => {
+    const code = `process.on('SIGINT', () => { require('fs').appendFileSync('interrupted', 'x'); ${ignoresCtrlC ? '' : 'process.exit(1)'} }); setInterval(() => {}, 1000);`
+    return ruby(
+      `${code} const child = require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(code + " process.stdout.write('ready')")}], { stdio: ['ignore', 'pipe', 'inherit'] });
+       child.stdout.on('data', () => require('fs').writeFileSync('pids', process.pid + ' ' + child.pid + '\\n'))`
+    )
+  }
+  const started = async (
+    rubyCommand: string,
+    timeoutMs?: number
+  ): Promise<{ child: ChildProcess; result: ReturnType<typeof handler> }> => {
+    let child!: ChildProcess
+    const watch: InstallWatch = { cancelled: () => false, started: (c) => void (child = c) }
+    const result = handler(project, rubyCommand, watch, timeoutMs)
+    await vi.waitFor(() => expect(pids()).toHaveLength(2), 5000)
+    return { child, result }
+  }
+
+  it('does not start one that was cancelled before', async () => {
+    const watch = { cancelled: (): boolean => true, started: vi.fn() }
+    const result = await handler(project, ruby("require('fs').writeFileSync('ran', '')"), watch)
+    expect(result.success).toBe(false)
+    expect(watch.started).not.toHaveBeenCalled()
+    expect(fs.existsSync(path.join(project, 'ran'))).toBe(false)
+  })
+
+  it('hands over a process that can be stopped with all below it', async () => {
+    const { child, result } = await started(endless(false))
+    interruptTree(child)
+    expect((await result).success).toBe(false)
+    expect(pids().some(alive)).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')('is killed when Ctrl-C does not end it', async () => {
+    const { child, result } = await started(endless(true))
+    const known = interruptTree(child)
+    await vi.waitFor(() =>
+      expect(fs.readFileSync(path.join(project, 'interrupted'), 'utf8')).toBe('xx')
+    )
+    expect(pids().every(alive)).toBe(true)
+    killTree(child, known)
+    expect((await result).success).toBe(false)
+    await vi.waitFor(() => expect(pids().some(alive)).toBe(false))
+  })
+
+  it('does not go on behind the message that it took too long', async () => {
+    const { result } = await started(endless(false), 1500)
+    expect((await result).error).toBe(
+      'it took longer than 2 minutes. Run the tests again to go on.'
+    )
+    expect(pids().some(alive)).toBe(false)
   })
 })
 
@@ -105,8 +169,7 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
 
     const lock = (...folders: string[]): void => folders.forEach((f) => fs.chmodSync(f, 0o555))
     const errorOf = async (stderr: string, exitCode = 5): Promise<string | undefined> => {
-      mockSafeExec.mockResolvedValue({ stdout: 'Fetching rake 13.0.6', stderr, exitCode })
-      const result = await handler('/project', 'ruby')
+      const result = await handler(project, prints('Fetching rake 13.0.6', stderr, exitCode))
       expect(result.success).toBe(false)
       return result.error
     }

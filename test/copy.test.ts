@@ -284,6 +284,7 @@ describe('copy', () => {
       en.landing.setup.missingGems,
       en.schedules.panel.needsInstall,
       en.run.installingHint,
+      en.run.installStopped,
       en.run.phase.installing,
       en.run.result.needsPackages,
       en.schedules.errors.packagesMissing,

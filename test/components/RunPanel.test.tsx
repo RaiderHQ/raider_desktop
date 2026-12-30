@@ -183,6 +183,28 @@ describe('RunPanel', () => {
     expect(screen.queryByTestId('packages-missing')).not.toBeInTheDocument()
   })
 
+  it('a cancelled install says what may be there already, also when minimised', () => {
+    setRun(makeRun({ phase: 'installing', finished: finished('cancelled', 0) }))
+    useRunStore.setState({ resultsCollapsed: true })
+    render(<RunPanel routeKey="/tests" />)
+    expect(screen.getByText('run.installStopped')).toBeInTheDocument()
+    expect(screen.queryByText('run.installingHint')).not.toBeInTheDocument()
+    useRunStore.setState({ resultsCollapsed: false })
+  })
+
+  it('says nothing about a stopped install when the tests were cancelled or it failed', () => {
+    for (const [phase, status] of [
+      ['running', 'cancelled'],
+      [null, 'cancelled'],
+      ['installing', 'errored']
+    ] as const) {
+      setRun(makeRun({ phase, finished: finished(status, 0) }))
+      const view = render(<RunPanel routeKey="/tests" />)
+      expect(screen.queryByText('run.installStopped')).not.toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
   it('says nothing about installing once the run boots', () => {
     setRun(makeRun({ phase: 'booting' }))
     render(<RunPanel routeKey="/tests" />)

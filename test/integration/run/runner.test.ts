@@ -658,7 +658,7 @@ describe('runner', () => {
       expect((await finishedEvent(runId)).status).toBe('passed')
       expect(phases(runId).slice(0, 2)).toEqual(['installing', 'booting'])
       expect(deps.installPackages).toHaveBeenCalledTimes(1)
-      expect(deps.installPackages).toHaveBeenCalledWith(project, 'ruby')
+      expect(deps.installPackages).toHaveBeenCalledWith(project, 'ruby', expect.anything())
       expect(deps.spawnCommand.mock.calls[0][0]).toContain('spec/b_spec.rb')
       expect(getActiveRun()!.request).toEqual(request)
     })
@@ -720,6 +720,97 @@ describe('runner', () => {
       await finishedEvent(running.runId)
       expect(yeses).toContainEqual({ error: 'busy' })
       expect(deps.installPackages).toHaveBeenCalledTimes(1)
+    })
+
+    /** An install that a run can hold on to: the fixture, hanging */
+    const hangingInstall = (extra: object = {}): void => {
+      deps.installPackages = (projectPath, _ruby, watch): Promise<{ success: boolean }> =>
+        new Promise((resolve) => {
+          const child = spawn(process.execPath, [FIXTURE], {
+            cwd: projectPath,
+            env: {
+              ...process.env,
+              FAKE_SCRIPT: JSON.stringify({ steps: [{ stdout: 'ready' }], hang: true, ...extra })
+            },
+            detached: process.platform !== 'win32'
+          })
+          child.stdout.once('data', () => watch.started(child))
+          child.once('close', () => {
+            closed = true
+            resolve({ success: false })
+          })
+          pid = child.pid!
+        })
+    }
+    let closed = false
+    let pid = 0
+    const installing = async (): Promise<string> => {
+      closed = false
+      const handed = vi.fn()
+      const install = deps.installPackages!
+      deps.installPackages = (projectPath, ruby, watch): ReturnType<typeof install> =>
+        install(projectPath, ruby, {
+          ...watch,
+          started: (child) => {
+            watch.started(child)
+            handed()
+          }
+        })
+      const runId = await sayYes(await questionOf(await run()))
+      await waitFor(() => (handed.mock.calls.length > 0 ? true : undefined))
+      return runId
+    }
+
+    it('Cancel stops the install, and the run ends once it has stopped', async () => {
+      hangingInstall()
+      const runId = await installing()
+      await cancelRun(runId)
+      const done = await finishedEvent(runId)
+      expect(closed).toBe(true)
+      expect(done.status).toBe('cancelled')
+      expect(phases(runId)).toEqual(['installing'])
+      expect(ofRun(runId).some((e) => e.type === 'run:output')).toBe(false)
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+      expect(isRunActive()).toBe(false)
+    })
+
+    it.skipIf(process.platform === 'win32')(
+      'an install that ignores the cancel is killed after the grace period',
+      async () => {
+        hangingInstall({ ignoreSigint: true })
+        const runId = await installing()
+        const asked = Date.now()
+        await cancelRun(runId)
+        expect((await finishedEvent(runId)).status).toBe('cancelled')
+        expect(closed).toBe(true)
+        expect(Date.now() - asked).toBeGreaterThanOrEqual(190)
+      }
+    )
+
+    it('quitting the app stops the install', async () => {
+      hangingInstall({ ignoreSigint: true })
+      const runId = await installing()
+      killActiveRun()
+      await finishedEvent(runId)
+      expect(closed).toBe(true)
+      expect(() => process.kill(pid, 0)).toThrow()
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
+    it('an install that has not started yet when the run is cancelled does not start', async () => {
+      let watch!: { cancelled(): boolean }
+      let finish!: () => void
+      deps.installPackages = (_project, _ruby, given): Promise<{ success: boolean }> => {
+        watch = given
+        return new Promise((resolve) => (finish = (): void => resolve({ success: false })))
+      }
+      const runId = await sayYes(await questionOf(await run()))
+      await waitFor(() => watch)
+      expect(watch.cancelled()).toBe(false)
+      await cancelRun(runId)
+      expect(watch.cancelled()).toBe(true)
+      finish()
+      expect((await finishedEvent(runId)).status).toBe('cancelled')
     })
 
     it('a run cancelled during the check does not ask', async () => {
@@ -828,9 +919,7 @@ describe('runner', () => {
       )
       expect(result).toHaveProperty('error')
       expect(deps.spawnCommand).not.toHaveBeenCalled()
-      expect(
-        await startRun(ALL, deps)
-      ).toHaveProperty('runId')
+      expect(await startRun(ALL, deps)).toHaveProperty('runId')
       const active = getActiveRun()!
       await finishedEvent(active.runId)
     } finally {
@@ -989,7 +1078,7 @@ describe('runner', () => {
       }
     )
 
-    it('removes it when a run is cancelled before anything was spawned', async () => {
+    it('removes it when a run is cancelled before the install has started', async () => {
       withRules()
       let finishInstall!: () => void
       deps.checkPackages = async (): Promise<PackagesCheck> => MISSING
@@ -1019,7 +1108,7 @@ describe('runner', () => {
       expect(fs.existsSync(file)).toBe(false)
     })
 
-    it('removes it on quit while the bundle is still installing (no child yet)', async () => {
+    it('removes it on quit before the install has started (no child yet)', async () => {
       withRules()
       let finishInstall!: () => void
       deps.checkPackages = async (): Promise<PackagesCheck> => MISSING
@@ -1177,7 +1266,10 @@ describe('runner', () => {
 
     it('says why the phone could not be started, or that it was cancelled', async () => {
       appState.layout = MOBILE
-      deps.prepareMobile = vi.fn(async () => ({ ready: false as const, error: 'cancelled' as const }))
+      deps.prepareMobile = vi.fn(async () => ({
+        ready: false as const,
+        error: 'cancelled' as const
+      }))
       expect(await startRun(ALL, deps)).toEqual({ error: 'mobileNotStarted', reason: 'cancelled' })
       expect(deps.spawnCommand).not.toHaveBeenCalled()
     })

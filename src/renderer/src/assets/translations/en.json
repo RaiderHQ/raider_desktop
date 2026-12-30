@@ -1201,6 +1201,7 @@
     "close": "Close run",
     "showResults": "Show results",
     "installingHint": "Raider installs the packages this project needs. Later runs start straight away.",
+    "installStopped": "The installation was stopped. Some packages may already be there. The next time you run the tests, Raider asks again and installs the rest.",
     "phase": {
       "installing": "Installing packages…",
       "booting": "Starting Ruby…",

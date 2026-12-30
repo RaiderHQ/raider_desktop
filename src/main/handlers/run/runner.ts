@@ -23,7 +23,7 @@ import {
 } from '../mobile/ensureReady'
 import { isPhoneRecording } from '../mobile/recorder/active'
 import { checkPackages, type PackagesCheck } from '../ruby/checkPackages'
-import bundleInstall from '../ruby/bundleInstall'
+import bundleInstall, { type InstallWatch } from '../ruby/bundleInstall'
 import { pushToLongship } from '../longship/pushToLongship'
 import { buildShellCommand } from '../../utils/shellCommand'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
@@ -36,7 +36,7 @@ import { EventTail } from './eventTail'
 import { Translator } from './translate'
 import { RunSession } from './runSession'
 import { OutputPrefixParser } from './outputPrefix'
-import { descendantProcesses, freshKillTargets, signalPid } from './processTree'
+import { interruptTree, killTree } from './stopChild'
 import { acquireRunning, releaseRunning, type RunningLock } from '../schedules/runningFile'
 
 export interface RunnerDeps {
@@ -49,7 +49,8 @@ export interface RunnerDeps {
   /** Installs them. Only launch calls it, and only with a yes to what the check found */
   installPackages(
     projectPath: string,
-    rubyCommand: string
+    rubyCommand: string,
+    watch: InstallWatch
   ): Promise<{ success: boolean; error?: string }>
   /** Checks a mobile project, and starts Appium and its device when they aren't running. */
   prepareMobile(projectPath: string, options: PrepareOptions): Promise<PrepareResult>
@@ -68,6 +69,7 @@ const LOCATION = /^(.+):(\d+)$/
 interface Active {
   runId: string
   session: RunSession
+  /** What a cancel or a quit has to stop: the install, then the tests */
   child: ChildProcess | null
   /** Ends the wait for the packages check, which can hang */
   stopCheck: () => void
@@ -479,7 +481,13 @@ async function launch(
         return
       }
       session.phase('installing')
-      const installed = await deps.installPackages(run.projectPath, run.rubyCommand)
+      const installed = await deps.installPackages(run.projectPath, run.rubyCommand, {
+        cancelled: () => active.cancelled,
+        started: (child) => {
+          active.child = child
+          child.once('close', () => (active.child = null))
+        }
+      })
       if (active.cancelled) return finishEarly(null)
       if (!installed.success) {
         session.output(
@@ -623,40 +631,6 @@ function clearKillTimer(active: Active): void {
   active.killTimer = null
 }
 
-/** Signals the run's process group; false when that failed and the child alone was signalled. */
-function kill(child: ChildProcess, signal: 'SIGINT' | 'SIGKILL'): boolean {
-  const pid = child.pid
-  if (pid === undefined) return false
-  if (process.platform === 'win32') {
-    // No graceful stop on Windows: kill the whole tree at once
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F']).on('error', () => {})
-    return true
-  }
-  try {
-    process.kill(-pid, signal)
-    return true
-  } catch {
-    try {
-      child.kill(signal)
-    } catch {
-      // already gone
-    }
-    return false
-  }
-}
-
-/**
- * SIGKILLs the run's process group and every process below it (POSIX), plus `known`
- * pids that are still inside the run's tree (see killTargets). Walked before the group dies.
- */
-function killTree(child: ChildProcess, known: number[] = []): void {
-  const pid = child.pid
-  if (pid === undefined) return
-  const targets = freshKillTargets(pid, known)
-  kill(child, 'SIGKILL')
-  for (const p of targets) signalPid(p, 'SIGKILL')
-}
-
 /**
  * SIGINT to the run's process group and to descendants in other groups (chromedriver),
  * then SIGKILL to the whole tree after the grace period.
@@ -675,21 +649,13 @@ export async function cancelRun(runId: string): Promise<void> {
     return
   }
   // With a child, running.json stays until it has exited (settle at close): rspec may
-  // still write raider-results/ during the grace period
-  if (process.platform === 'win32') {
-    kill(child, 'SIGINT')
-    return
-  }
-  const pid = child.pid
-  const tree = pid === undefined ? [] : descendantProcesses(pid)
-  const grouped = kill(child, 'SIGINT')
-  // Processes in the run's group already got it: a second SIGINT makes RSpec exit! at once
-  for (const p of tree) if (!grouped || p.pgid !== pid) signalPid(p.pid, 'SIGINT')
-  active.cancelPids = tree.map((p) => p.pid)
+  // still write raider-results/ during the grace period, and an install the packages
+  active.cancelPids = interruptTree(child)
+  if (process.platform === 'win32') return
   active.killTimer = setTimeout(() => {
     active.killTimer = null
     // The group is gone once closed, and its pid may have been reused
-    if (!active.exited) killTree(child, active.cancelPids)
+    if (!active.exited && active.child) killTree(child, active.cancelPids)
   }, active.graceMs)
 }
 
@@ -713,7 +679,7 @@ export function killActiveRun(): void {
   } catch (error) {
     safeWarn('Could not stop the test run:', message(error))
   } finally {
-    // Also before any child exists (bundle install): the app is quitting
+    // Also before any child exists (the packages check): the app is quitting
     releaseActive(active)
   }
 }

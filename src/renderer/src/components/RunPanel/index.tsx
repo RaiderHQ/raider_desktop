@@ -388,6 +388,10 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
         <p className="px-3 py-2 text-xs text-neutral-dk">{t('run.installingHint')}</p>
       )}
 
+      {finished?.status === 'cancelled' && run.phase === 'installing' && (
+        <p className="px-3 py-2 text-xs text-neutral-dk">{t('run.installStopped')}</p>
+      )}
+
       {/* Until the first test is done: the first session on a phone builds and installs things */}
       {mobile && !finished && done === 0 && run.phase !== 'installing' && (
         <p className="px-3 py-2 text-xs text-neutral-dk">
