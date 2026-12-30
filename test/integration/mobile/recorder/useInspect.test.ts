@@ -812,8 +812,8 @@ describe('a text in a button of Android', () => {
     expect(between).toMatchObject({ element: 1, tapsAround: true })
     const button = inspect({ around: 1 })
     expect(button).toMatchObject({ element: 0, tapsAround: false })
-    expect(inspect({ element: 4 }).tapsAround).toBe(false)
     expect(await use(button, 'tap')).toEqual({})
+    expect(inspect({ element: 4 }).tapsAround).toBe(false)
   })
 })
 

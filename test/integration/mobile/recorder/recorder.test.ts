@@ -1644,13 +1644,12 @@ describe('checks', () => {
     it('is one when it is shown already as the recording starts', async () => {
       await open('ios')
       const shown = shownIos(fixture('ios-login'))
-      fake.show(shown)
+      // Never hidden: a session starts with the app's first screen, which has it hidden
+      fake.answer = ({ path }): unknown => (path === '/source' ? shown : undefined)
       await startPhoneRecording(project)
       expect((await tapAt(200, 360)).field).toMatchObject({ secret: true })
       await act({ kind: 'type', text: 'hunter2' })
       expect(steps()).toMatchObject([{ kind: 'type', text: '', secret: true }])
-      fake.show(shown)
-      await act({ kind: 'refresh' })
       await check('ios')
       expect(labels()).not.toContain(VALUE)
       expect((await tapAt(200, 280)).field).toMatchObject({ secret: false })
@@ -1660,8 +1659,9 @@ describe('checks', () => {
       await open('android')
       const field = (y: number): string =>
         `<a class="android.widget.EditText" resource-id="password" clickable="true" text="" bounds="[0,${y}][900,${y + 100}]"/>`
-      fake.show(`<hierarchy width="1080" height="2400">${field(100)}${field(300)}</hierarchy>`)
       await startPhoneRecording(project)
+      fake.show(`<hierarchy width="1080" height="2400">${field(100)}${field(300)}</hierarchy>`)
+      await act({ kind: 'refresh' })
       expect((await tapAt(200, 350)).field).toMatchObject({ secret: true })
     })
 
