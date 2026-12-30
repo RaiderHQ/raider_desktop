@@ -152,11 +152,11 @@ export function useInspector(screen: MobileScreen | null, on: boolean, busy: boo
     noneLeft: isWrong && !choseIt && next === -1,
     hint,
     select: (which) => void select(which),
-    choose: (option) => {
+    choose: (option): void => {
       setChoseIt(true)
       setChosen(option)
     },
-    askAll: async () => {
+    askAll: async (): Promise<void> => {
       const token = latest.current
       for (const option of selected?.options.keys() ?? []) {
         if (asked[option] !== undefined && asked[option] !== 'later') continue
