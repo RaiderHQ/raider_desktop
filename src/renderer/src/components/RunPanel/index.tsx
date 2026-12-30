@@ -8,7 +8,7 @@ import { loadRaiderResults } from '@foundation/raiderResults'
 import { fixInTestRoute, recordedTestForFile, stepsForFile } from '@foundation/recordedTestForFile'
 import { failedStepLine, resolveFailedStep } from '../../hooks/useFailedStep'
 import type { Step } from '@shared/types/step'
-import { codeFailureReason } from '@shared/failureReason'
+import { codeFailureReason, shownLine } from '@shared/failureReason'
 import MobileNotReady from '@components/MobileNotReady'
 import MobilePreparing from '@components/MobilePreparing'
 import { useMobileStore } from '@foundation/Stores/mobileStore'
@@ -67,7 +67,7 @@ const formatDuration = (ms: number): string =>
 
 /**
  * Why each failed test of a finished run failed, by run test id: the step of a recorded test,
- * what the message says for one written in code. `notAllowed` when Raider may not read the results.
+ * what the message says for one written in code, or the message itself. `notAllowed` when Raider may not read the results.
  */
 function useFailedStepLines(
   run: RunView | null,
@@ -92,7 +92,11 @@ function useFailedStepLines(
       ? run.order
           .map((id) => run.tests[id])
           .filter((x) => x.state === 'failed')
-          .map((x) => ({ id: x.id, recorded: recordedTestForFile(tests, x.file) }))
+          .map((x) => ({
+            id: x.id,
+            recorded: recordedTestForFile(tests, x.file),
+            steps: stepsForFile(tests, x.file)
+          }))
       : []
   const failedKey = failed.map((f) => `${f.id}=${f.recorded?.id ?? ''}`).join('\n')
   const latest = useRef({ failed, t })
@@ -108,7 +112,7 @@ function useFailedStepLines(
       .then(async (rows) => {
         const next = new Map<string, string>()
         const { failed: wanted, t: translate } = latest.current
-        for (const { id, recorded } of wanted) {
+        for (const { id, recorded, steps } of wanted) {
           // A run that wrote no results leaves the last run's file: it isn't this run's failure
           const row = rows?.find(
             (r) =>
@@ -118,8 +122,13 @@ function useFailedStepLines(
           )
           if (!row) continue
           if (!recorded) {
-            const why = row.failure && codeFailureReason(row.failure, mobile)
-            if (why) next.set(id, translate(why.key, why.params))
+            const { failure } = row
+            if (!failure) continue
+            const why = codeFailureReason(failure, mobile)
+            const line = why
+              ? translate(why.key, why.params)
+              : (shownLine(failure, { step: null, steps }) ?? translate('failedStep.messageHidden'))
+            if (line) next.set(id, line)
             continue
           }
           const line = failedStepLine(
@@ -168,7 +177,8 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
   }, [active])
 
   // Known while the run is still getting there: a test that is done opened the app
-  const opened = mobile && run !== null && Object.values(run.tests).some((x) => x.state === 'passed')
+  const opened =
+    mobile && run !== null && Object.values(run.tests).some((x) => x.state === 'passed')
   const usedBefore = phoneUsedBefore(projectPath)
   useEffect(() => {
     if (opened) markPhoneUsed(run?.projectPath ?? null)
@@ -265,7 +275,10 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
           <span className="text-xs text-neutral-md">{formatDuration(test.durationMs)}</span>
         )}
         {stepLine && (
-          <span data-testid="run-failed-step-line" className="text-xs text-neutral-dk">
+          <span
+            data-testid="run-failed-step-line"
+            className="max-w-[60%] break-words text-xs text-neutral-dk"
+          >
             {stepLine}
           </span>
         )}
