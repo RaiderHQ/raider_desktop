@@ -34,7 +34,7 @@ type Filter = 'all' | 'failed' | 'running' | 'queued'
 const FILTERS: Filter[] = ['all', 'failed', 'running', 'queued']
 
 const buttonClass =
-  'text-xs px-2.5 py-1 rounded border border-neutral-bdr text-neutral-dk bg-white hover:bg-neutral-50 transition-colors font-medium'
+  'text-xs px-2.5 py-1 rounded border border-neutral-bdr text-neutral-dk bg-white hover:bg-neutral-50 transition-colors font-medium whitespace-nowrap'
 
 const matches = (filter: Filter, state: TestState): boolean =>
   filter === 'all' ||
@@ -255,14 +255,14 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
       <li
         key={test.id}
         data-testid="run-test-row"
-        className="flex items-center gap-2 py-1.5 px-3 text-sm"
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 py-1.5 px-3 text-sm"
       >
         <span
           className={`text-xs px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${stateClass[test.state]}`}
         >
           {t(`run.state.${test.state}`)}
         </span>
-        <span className="flex-1 min-w-0 truncate text-neutral-dark">{test.description}</span>
+        <span className="flex-1 min-w-[6rem] truncate text-neutral-dark">{test.description}</span>
         {run.workers > 1 && test.worker !== undefined && (
           <span className="text-xs px-2 py-0.5 rounded-full bg-neutral-lt text-neutral-dk">
             {`w${test.worker}`}
@@ -272,7 +272,9 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
           <span className="text-xs text-neutral-md">{`#${test.attempt}`}</span>
         )}
         {test.durationMs !== undefined && (
-          <span className="text-xs text-neutral-md">{formatDuration(test.durationMs)}</span>
+          <span className="text-xs text-neutral-md whitespace-nowrap">
+            {formatDuration(test.durationMs)}
+          </span>
         )}
         {stepLine && (
           <span
@@ -302,12 +304,12 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
       className="flex flex-col border border-neutral-bdr rounded-md bg-white"
     >
       <div
-        className={`flex items-center gap-3 p-3 ${collapsed ? '' : 'border-b border-neutral-bdr'}`}
+        className={`flex flex-wrap items-center gap-3 p-3 ${collapsed ? '' : 'border-b border-neutral-bdr'}`}
       >
         <span data-testid="run-phase" className="font-medium text-neutral-dark">
           {label}
         </span>
-        <div data-testid="run-progress" className="flex items-center gap-2 flex-1 min-w-0">
+        <div data-testid="run-progress" className="flex items-center gap-2 flex-1 min-w-[7rem]">
           <div className="relative h-1.5 flex-1 rounded-full bg-neutral-lt overflow-hidden">
             {indeterminate ? (
               <div data-indeterminate className="absolute inset-y-0 w-1/3 bg-ruby animate-pulse" />
@@ -426,7 +428,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
             </p>
           )}
 
-          <div data-testid="run-filter" className="flex gap-1 p-3 pb-0">
+          <div data-testid="run-filter" className="flex flex-wrap gap-1 p-3 pb-0">
             {FILTERS.map((f) => (
               <Tooltip
                 key={f}
