@@ -1077,6 +1077,68 @@ describe('on Android', () => {
     expect(steps()).toEqual([])
   })
 
+  describe('going back after a message', () => {
+    const onMessage = async (
+      after: string,
+      change = (xml: string): string => xml
+    ): Promise<void> => {
+      await open('android', 'and-alert')
+      await startPhoneRecording(project)
+      fake.show(change(fixture('and-alert')))
+      await act({ kind: 'refresh' })
+      fake.answer = ({ path }): unknown => {
+        if (!path.endsWith('/click')) return undefined
+        fake.show(fixture(after))
+        return null
+      }
+      expect(await tapAt(900, 1370)).toEqual({})
+    }
+    const button = { locator: { by: 'resourceId', value: 'android:id/button1' } }
+
+    it('waits until the message is gone, which a test would be too fast for', async () => {
+      await onMessage('and-detail')
+      await act({ kind: 'back' })
+      expect(steps()).toMatchObject([
+        { kind: 'click', element: button },
+        { kind: 'wait', until: 'hidden', element: button },
+        { kind: 'back' }
+      ])
+      // Said with the action, so stopping right then keeps both
+      expect(await finishPhoneAction()).toHaveLength(2)
+      fake.show(fixture('and-detail'))
+      expect(await replayStepsOnPhone(steps().slice(1))).toMatchObject({ success: true })
+    })
+
+    it('does not wait for one that is still there, or after another step', async () => {
+      await onMessage('and-alert')
+      await act({ kind: 'back' })
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'back', 'back'])
+    })
+
+    it('does not wait for one that is known by its place only', async () => {
+      await onMessage('and-detail', (xml) =>
+        xml.replace('android:id/button1', '').replace(/"OK"/g, '""')
+      )
+      await act({ kind: 'back' })
+      expect(steps()).toMatchObject([
+        { kind: 'click', element: { locator: { by: 'xpath' } } },
+        { kind: 'back' }
+      ])
+    })
+
+    it('does not wait for a button of the app itself', async () => {
+      await open('android', 'and-detail')
+      await startPhoneRecording(project)
+      const { rect } = screen().elements.find(({ tappable, visible }) => tappable && visible)!
+      await tapAt(rect.x + 5, rect.y + 5)
+      fake.show(fixture('and-catalog'))
+      await act({ kind: 'refresh' })
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'back'])
+    })
+  })
+
   it('goes back, which an iPhone can not', async () => {
     await open('android', 'and-catalog')
     await startPhoneRecording(project)
