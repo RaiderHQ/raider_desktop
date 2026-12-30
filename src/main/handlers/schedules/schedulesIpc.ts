@@ -6,6 +6,7 @@ import { activationSettled } from '../project/setActiveProject'
 import { listedFiles } from '../tests/projectTestIpc'
 import { rubyRaiderPin, rubyRaiderVersion, supportsSchedules } from '../logins/rubyRaiderVersion'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
+import { MISSING } from '../ruby/checkPackages'
 import { runGemCli, type GemCliResult } from '../gem/gemCli'
 import { parseScheduleList, plainText } from '../gem/gemJson'
 import { lastRunFromLog } from './runLog'
@@ -61,6 +62,7 @@ const RESULTS_REPORT_REL = 'raider-results/index.html'
 const NO_SCHEDULE_COMMAND = /Could not find command "schedule"/
 // What bundler prints when packages the project needs aren't installed
 const PACKAGES_MISSING = [
+  MISSING,
   /Could not find .+ in (?:locally installed gems|any of the sources)/,
   /Install missing gem executables with/
 ]

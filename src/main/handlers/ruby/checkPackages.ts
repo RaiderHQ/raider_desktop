@@ -15,7 +15,7 @@ export type PackagesCheck =
   | { state: 'failed'; error: string }
 
 // What `bundle check` prints when installing is what is left to do
-const MISSING =
+export const MISSING =
   /The following gems are missing|Install missing gems with|can't satisfy your Gemfile's dependencies|is not yet checked out/
 const MISSING_GEM = /^\s*\* (\S+) \((.+)\)\s*$/gm
 const GEMFILE_GEM = /^[ \t]*gem[ \t(]+(['"])([\w.-]+)\1/gm
