@@ -80,12 +80,26 @@ describe('removeStepWithUndo', () => {
       expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
     })
 
+    it('does not say so about a step whose removal was saved', async () => {
+      render(<Toaster />)
+      const s = store()
+      await act(async () => removeStepWithUndo(s.update, 1))
+      await save({ success: true })
+      await save(refused)
+      expect(screen.queryByText(NOT_REMOVED)).toBeNull()
+      expect(screen.getByText('Step removed')).toBeInTheDocument()
+      // Another test's save says nothing of this one
+      await act(async () => removeStepWithUndo(s.update, 1))
+      await save({ success: true }, 'other')
+      await save(refused)
+      expect(screen.getByText(NOT_REMOVED)).toBeInTheDocument()
+    })
+
     it('says so only about this test, and about a step that was just removed', async () => {
       render(<Toaster />)
       await save(refused)
       const s = store()
       await act(async () => removeStepWithUndo(s.update, 1))
-      await save({ success: true })
       await save(refused, 'other')
       expect(screen.queryByText(NOT_REMOVED)).toBeNull()
       // An edit long after the step went

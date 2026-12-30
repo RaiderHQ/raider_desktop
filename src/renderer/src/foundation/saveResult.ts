@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast'
-import { stepsNotRemoved } from '@foundation/removeStepWithUndo'
+import { stepsNotRemoved, stepsWereRemoved } from '@foundation/removeStepWithUndo'
 import useRecorderStore from '@foundation/Stores/recorderStore'
 import type { Test } from '@foundation/Types/test'
 
@@ -15,7 +15,10 @@ export function handleSaveResult(
   testId: string,
   t: Translate
 ): boolean {
-  if (!result || result.success) return true
+  if (!result || result.success) {
+    stepsWereRemoved(testId)
+    return true
+  }
   if (result.error === 'codeOwned') {
     stepsNotRemoved(testId)
     // Only flips the test the save was for; the user may have moved on since

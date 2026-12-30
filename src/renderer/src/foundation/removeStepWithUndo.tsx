@@ -24,6 +24,11 @@ const StepRemovedToast: React.FC<{ onUndo: () => void }> = ({ onUndo }) => (
 // What the toasts say that can still be open
 const recent = new Map<string, { testId: string; until: number }>()
 
+/** The test was saved without them: a change that is refused later isn't about them */
+export function stepsWereRemoved(testId: string): void {
+  recent.forEach((about, id) => about.testId === testId && recent.delete(id))
+}
+
 /** The file refused the change, as it was edited outside the app: the step is still in the test */
 export function stepsNotRemoved(testId: string): void {
   const ids = [...recent].flatMap(([id, about]) =>
