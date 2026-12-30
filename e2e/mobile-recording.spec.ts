@@ -20,7 +20,8 @@ const test = base.extend<{ phone: void }>({
   phone: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use): Promise<void> => {
-      root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'raider-phone-')))
+      // Not its real path: Raider reads results only below the temporary folder as the system names it
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'raider-phone-'))
       fs.mkdirSync(path.join(root, 'bin'))
       fs.symlinkSync(process.execPath, path.join(root, 'bin', 'node'))
       program('xcode-select', `console.log('/Applications/Xcode.app/Contents/Developer')`)
@@ -277,13 +278,10 @@ test('Inspect gives a failed step another element, found by the chosen option', 
   expect(fs.readFileSync(spec, 'utf-8')).toContain('login-button')
 
   // As if a run had failed at that tap
-  const tests = path.join(project(), '.raider', 'tests')
+  const saved = path.join(project(), '.raider', 'tests', `${file}.json`)
   // Written after the spec
-  const savedSteps = (): string | undefined =>
-    fs.existsSync(tests) ? fs.readdirSync(tests).find((name) => name.endsWith('.json')) : undefined
-  await expect.poll(savedSteps).toBeDefined()
-  const saved = savedSteps()!
-  const { id, steps: recorded } = JSON.parse(fs.readFileSync(path.join(tests, saved), 'utf-8'))
+  await expect.poll(() => fs.existsSync(saved)).toBe(true)
+  const { id, steps: recorded } = JSON.parse(fs.readFileSync(saved, 'utf-8'))
   const index = recorded.length - 1
   fs.mkdirSync(path.join(project(), 'raider-results'))
   fs.writeFileSync(
