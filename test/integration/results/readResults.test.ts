@@ -64,6 +64,48 @@ describe('readResultsHandler', () => {
     expect(await said(got('Other'), at, before)).toBe(got('Other'))
   })
 
+  describe('a check on several lines', () => {
+    const LINES = [
+      'expect(login.password_field.attribute("value"))',
+      "  .to eq('one')",
+      'expect(',
+      '  login.password',
+      ").to eq('two')",
+      'expect(login.password).to eq(',
+      "  'three'",
+      ')',
+      "expect(login.email_field['value'])",
+      "  .to eq('four')",
+      'expect(login.password).to eq("(")',
+      "check_title('five')",
+      "expect(login.password).to eq('six')",
+      'expect(page.title)',
+      "  .to eq('seven')"
+    ]
+
+    it.each([
+      ['one', 2, true],
+      ['one', 1, true],
+      ['two', 5, true],
+      ['three', 7, true],
+      ['four', 10, false],
+      ['five', 12, false],
+      ['seven', 15, false]
+    ])('%s, at line %i', async (wanted, line, hides) => {
+      // Windows line ends too
+      for (const end of ['\n', '\r\n']) {
+        await writeFile(join(root, 'spec/login_spec.rb'), LINES.join(end))
+        const shown = got(wanted, hides ? HIDDEN : 'hunter2')
+        const frame = `./spec/login_spec.rb:${line}`
+        expect(await said(got(wanted), frame)).toBe(shown)
+        // Changed since the run, so the line says nothing
+        expect(await said(got(wanted), './spec/login_spec.rb:1', '2020-01-01T00:00:00Z')).toBe(
+          shown
+        )
+      }
+    })
+  })
+
   it('reads no code outside the project', async () => {
     const other = await mkdtemp(join(tmpdir(), 'other-'))
     await writeFile(join(other, 'a.rb'), 'expect(password).to eq("x")')
@@ -166,6 +208,14 @@ describe('what a run prints', () => {
     const wanted = text.replaceAll(password, HIDDEN)
     expect(print([text]).all()).toBe(wanted)
     expect(print(text).all()).toBe(wanted)
+  })
+
+  it('knows the line ends of Windows', () => {
+    const text = (given: string): string =>
+      block(`expect(${given}).to eq('nope')`, ...equal).replaceAll('\n', '\r\n')
+    const hidden = text('login.password').replace('hunter2', HIDDEN)
+    expect(print(text('login.password')).all()).toBe(hidden)
+    expect(print(text('login.email')).all()).toBe(text('login.email'))
   })
 
   it('knows a failure in colour', () => {

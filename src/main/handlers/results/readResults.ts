@@ -30,7 +30,24 @@ async function readCode(
   }
 }
 
-const isCheck = (line = ''): boolean => /\b(?:expect\s*\(|is_expected\b)/.test(line)
+const isCheck = (line: string): boolean => /\b(?:expect\s*\(|is_expected\b)/.test(line)
+
+const STRINGS = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g
+const count = (code: string, sign: string): number => code.split(sign).length - 1
+
+/** Where the check begins that this line is part of; -1 when it is part of none */
+function checkAt(lines: string[], at: number): number {
+  let from = at
+  while (from > at - CODE_LINES + 1 && from > 0 && !isCheck(lines[from] ?? '')) from--
+  if (!isCheck(lines[from] ?? '')) return -1
+  // Not that of the check above: each line goes on with the one before
+  for (let next = from + 1; next <= at; next++) {
+    const before = lines.slice(from, next).join('\n').replace(STRINGS, '')
+    const isOpen = count(before, '(') > count(before, ')') || /[.,\\]\s*$/.test(before)
+    if (!isOpen && !/^\s*\./.test(lines[next])) return -1
+  }
+  return from
+}
 
 const findsAt = (lines: string[], at: number): boolean =>
   findsPassword(lines.slice(at, at + CODE_LINES).join('\n'), lines.slice(0, at))
@@ -39,8 +56,9 @@ const findsAt = (lines: string[], at: number): boolean =>
 function findsWanting(lines: string[], message: string): boolean {
   const wanted = WANTED.exec(message)?.[1]
   if (!wanted) return false
-  const same = lines.flatMap((line, i) => (isCheck(line) && line.includes(wanted) ? [i] : []))
-  return same.slice(0, MAX_SAME).some((at) => findsAt(lines, at))
+  const same = lines.map((line, i) => (line.includes(wanted) ? checkAt(lines, i) : -1))
+  const checks = [...new Set(same)].filter((at) => at !== -1)
+  return checks.slice(0, MAX_SAME).some((at) => findsAt(lines, at))
 }
 
 // Raider knows the steps of these, which tell more
@@ -62,7 +80,8 @@ async function failedOnPassword(
     const code = frame && (await readCode(frame.file, project))
     if (!code) continue
     if (code.changedAt > ranAt) return findsWanting(code.lines, failure.message)
-    if (isCheck(code.lines[frame.line - 1])) return findsAt(code.lines, frame.line - 1)
+    const at = checkAt(code.lines, frame.line - 1)
+    if (at !== -1) return findsAt(code.lines, at)
   }
   return false
 }

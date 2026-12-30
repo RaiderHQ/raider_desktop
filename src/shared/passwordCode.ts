@@ -66,7 +66,7 @@ export function findsPassword(code: string, above: string[] = []): boolean {
 }
 
 const QUOTED = /"(?!(?:true|false)")(?:[^"\\]|\\.)+"/g
-const FOUND = /^(\s*got: |.*, last seen |.* but had attributes )(.*)$/
+const FOUND = /^(\s*got: |.*, last seen |.* but had attributes )(.*)/
 const EXPECTED = /^(\s*(?:\([^)]*\) )?expected `?)("(?:[^"\\]|\\.)+")/
 
 /** A failure's message without the text that its check found: not a number, true or nil */
