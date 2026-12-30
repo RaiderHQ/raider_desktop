@@ -202,6 +202,28 @@ export function ensureReady(
   return work
 }
 
+/**
+ * What a run looks at before it starts anything for the phone. To the user it is the first step,
+ * and Cancel ends it like the others: null then, whatever `work` still answers.
+ */
+export async function checkFirst<T>(
+  work: () => Promise<T>,
+  send: PrepareDeps['send'] = sendMobileEvent
+): Promise<T | null> {
+  const controller = new AbortController()
+  active.add(controller)
+  send({ type: 'prepare', step: 'checking', device: '' })
+  try {
+    return await orAborted(work(), controller.signal)
+  } catch (error) {
+    if (controller.signal.aborted) return null
+    throw error
+  } finally {
+    active.delete(controller)
+    send({ type: 'prepared' })
+  }
+}
+
 /** 'cancel-mobile-prepare': stops waiting. A device that is starting stays on. */
 export function cancelPrepare(): void {
   for (const controller of active) controller.abort()

@@ -15,7 +15,7 @@ import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
 import { NOT_CHECKED } from '../mobile/checkMobileReady'
 import { endRunAppium } from '../mobile/appiumServer'
-import { ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
+import { checkFirst, ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
 import { isPhoneRecording } from '../mobile/recorder/active'
 import { checkPackages, type PackagesCheck } from '../ruby/checkPackages'
 import bundleInstall from '../ruby/bundleInstall'
@@ -64,6 +64,8 @@ interface Active {
   runId: string
   session: RunSession
   child: ChildProcess | null
+  /** Ends the wait for the packages check, which can hang */
+  stopCheck: () => void
   cancelled: boolean
   /** Set once the process has closed: a cancel after that has nothing to stop. */
   exited: boolean
@@ -282,6 +284,10 @@ export async function installRunPackages(
   return begin(asked.request, overrides, asked.projectPath, asked.key)
 }
 
+/** Whether everything is there, or what is missing is exactly what a yes was given to */
+const mayGoOn = (check: PackagesCheck, allowed?: string): boolean =>
+  check.state === 'ready' || (check.state === 'missing' && check.missing.key === allowed)
+
 /** `allowed`: the key of the missing packages that may be installed; without one, none may. */
 async function begin(
   request: RunRequest,
@@ -307,7 +313,14 @@ async function begin(
     const mobile = appState.layout?.automation === 'appium'
     const checked = await validate(request)
     const valid = mobile ? mobileRequest(checked) : checked
-    if (mobile) {
+    // Asked before anything is started for the phone, which can take minutes
+    const found = mobile
+      ? await checkFirst(() => deps.checkPackages(projectPath, valid.rubyCommand))
+      : undefined
+    if (found === null) return { error: 'mobileNotStarted', reason: 'cancelled' }
+    // A check that ends the run: with a question, or with why it failed
+    const ending = found && !mayGoOn(found, allowed) ? found : undefined
+    if (mobile && !ending) {
       release = (): void =>
         void deps
           .endMobile()
@@ -372,6 +385,7 @@ async function begin(
       runId,
       session,
       child: null,
+      stopCheck: () => {},
       cancelled: false,
       exited: false,
       done: false,
@@ -391,6 +405,7 @@ async function begin(
       liveEvents,
       request: valid,
       allowed,
+      ending,
       rubyCommand: valid.rubyCommand,
       loginState: valid.loginState,
       headed: valid.headed
@@ -418,6 +433,8 @@ async function launch(
     liveEvents: boolean
     request: RunRequest
     allowed?: string
+    /** The check that already ended this run */
+    ending?: PackagesCheck
     rubyCommand: string
     loginState?: RunRequest['loginState']
     headed?: boolean
@@ -435,15 +452,18 @@ async function launch(
   }
 
   try {
-    const packages = await deps.checkPackages(run.projectPath, run.rubyCommand)
-    if (active.cancelled) return finishEarly(null)
+    const stopped = new Promise<null>((resolve) => (active.stopCheck = (): void => resolve(null)))
+    const packages =
+      run.ending ??
+      (await Promise.race([deps.checkPackages(run.projectPath, run.rubyCommand), stopped]))
+    if (active.cancelled || !packages) return finishEarly(null)
     if (packages.state === 'failed') {
       session.output('stderr', `Raider couldn't check this project's packages: ${packages.error}\n`)
       return finishEarly(null)
     }
     if (packages.state === 'missing') {
       const { key, ...missing } = packages.missing
-      if (run.allowed !== key) {
+      if (!mayGoOn(packages, run.allowed)) {
         const id = randomUUID()
         question = { id, key, projectPath: run.projectPath, request: run.request }
         try {
@@ -646,6 +666,7 @@ export async function cancelRun(runId: string): Promise<void> {
     // Nothing spawned, so nothing can write raider-results/: a scheduled run may start.
     // launch finishes the run as cancelled
     releaseActive(active)
+    active.stopCheck()
     return
   }
   // With a child, running.json stays until it has exited (settle at close): rspec may

@@ -20,7 +20,8 @@ vi.mock('../../../src/main/handlers/project/setActiveProject', () => ({
   activationSettled: vi.fn(() => activation)
 }))
 const mobile = vi.hoisted(() => ({ ensureReady: vi.fn(), endRunAppium: vi.fn(async () => {}) }))
-vi.mock('../../../src/main/handlers/mobile/ensureReady', () => ({
+vi.mock('../../../src/main/handlers/mobile/ensureReady', async (original) => ({
+  ...(await original<object>()),
   ensureReady: mobile.ensureReady
 }))
 vi.mock('../../../src/main/handlers/mobile/appiumServer', async (original) => ({
@@ -43,6 +44,7 @@ import { appState } from '../../../src/main/handlers/appState'
 import { pushToLongship } from '../../../src/main/handlers/longship/pushToLongship'
 import { shellQuote } from '../../../src/main/utils/shellCommand'
 import { listedFiles } from '../../../src/main/handlers/tests/projectTestIpc'
+import { cancelPrepare } from '../../../src/main/handlers/mobile/ensureReady'
 import { setPhoneRecording } from '../../../src/main/handlers/mobile/recorder/active'
 import {
   cancelRun,
@@ -726,8 +728,14 @@ describe('runner', () => {
         new Promise((resolve) => (answer = resolve))
       const runId = await run()
       await cancelRun(runId)
+      // At once, not when the check answers or gives up
+      expect((await finishedEvent(runId, 500)).status).toBe('cancelled')
+      expect(isRunActive()).toBe(false)
+      const before = events.length
       answer(MISSING)
-      expect((await finishedEvent(runId)).status).toBe('cancelled')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(events).toHaveLength(before)
+      expect(getActiveRun()!.runId).toBe(runId)
     })
 
     it.each([
@@ -1068,6 +1076,8 @@ describe('runner', () => {
   })
 
   describe('mobile projects', () => {
+    afterEach(() => cancelPrepare())
+
     const MOBILE: ProjectLayout = {
       ...LAYOUT,
       automation: 'appium',
@@ -1213,6 +1223,53 @@ describe('runner', () => {
         throw new Error('EACCES')
       })
       expect(await startRun(ALL, deps)).toEqual({ error: "Couldn't check this project." })
+    })
+
+    it('asks about packages before anything is started for the phone', async () => {
+      appState.layout = MOBILE
+      const order: string[] = []
+      let check: PackagesCheck = MISSING
+      deps.checkPackages = async (): Promise<PackagesCheck> => check
+      deps.prepareMobile = vi.fn(async () => {
+        order.push('phone')
+        return { ready: true as const }
+      })
+      deps.installPackages = vi.fn(async () => {
+        order.push('install')
+        check = { state: 'ready' }
+        return { success: true }
+      })
+      const endMobile = vi.fn(async () => {})
+      deps.endMobile = endMobile
+      const asked = await questionOf(await run({ ...ALL, skipMobileCheck: true }))
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+      expect(endMobile).not.toHaveBeenCalled()
+
+      await finishedEvent(await sayYes(asked))
+      expect(order).toEqual(['phone', 'install'])
+      expect(deps.prepareMobile).toHaveBeenCalledWith(project, { skip: true })
+      expect(deps.spawnCommand).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not start the phone when the packages could not be checked', async () => {
+      appState.layout = MOBILE
+      deps.checkPackages = async (): Promise<PackagesCheck> => ({ state: 'failed', error: 'Oh' })
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      expect((await finishedEvent(await run())).status).toBe('errored')
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+    })
+
+    it('Cancel ends a check of the packages that hangs', async () => {
+      appState.layout = MOBILE
+      const checkPackages = vi.fn(() => new Promise<PackagesCheck>(() => {}))
+      deps.checkPackages = checkPackages
+      deps.prepareMobile = vi.fn(async () => ({ ready: true as const }))
+      const pending = startRun(ALL, deps)
+      await vi.waitFor(() => expect(checkPackages).toHaveBeenCalled())
+      cancelPrepare()
+      expect(await pending).toEqual({ error: 'mobileNotStarted', reason: 'cancelled' })
+      expect(deps.prepareMobile).not.toHaveBeenCalled()
+      expect(isRunActive()).toBe(false)
     })
 
     it('never checks a web project', async () => {
