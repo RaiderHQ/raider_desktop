@@ -48,7 +48,7 @@ const MAX_MESSAGE = 20000
 
 export const sanitizeMessage = (message: string): string => {
   // eslint-disable-next-line no-control-regex
-  let msg = message.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFD]/g, '')
+  let msg = message.replace(/\x1b\[[\d;?]*[A-Za-z]|[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFD]/g, '')
   const encodingErrIdx = msg.indexOf('Unable to encode string')
   if (encodingErrIdx !== -1) {
     msg = msg.substring(0, encodingErrIdx).trim() || msg.substring(0, 500)

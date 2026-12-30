@@ -15,10 +15,15 @@ import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
 import { NOT_CHECKED } from '../mobile/checkMobileReady'
 import { endRunAppium } from '../mobile/appiumServer'
-import { ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
+import {
+  checkFirst,
+  ensureReady,
+  type PrepareOptions,
+  type PrepareResult
+} from '../mobile/ensureReady'
 import { isPhoneRecording } from '../mobile/recorder/active'
-import checkBundle from '../ruby/checkBundle'
-import bundleInstall from '../ruby/bundleInstall'
+import { checkPackages, type PackagesCheck } from '../ruby/checkPackages'
+import bundleInstall, { type InstallWatch } from '../ruby/bundleInstall'
 import { pushToLongship } from '../longship/pushToLongship'
 import { buildShellCommand } from '../../utils/shellCommand'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
@@ -32,7 +37,7 @@ import { Translator } from './translate'
 import { RunSession } from './runSession'
 import { outputMask } from './outputMask'
 import { OutputPrefixParser } from './outputPrefix'
-import { descendantProcesses, freshKillTargets, signalPid } from './processTree'
+import { interruptTree, killTree } from './stopChild'
 import { acquireRunning, releaseRunning, type RunningLock } from '../schedules/runningFile'
 
 export interface RunnerDeps {
@@ -40,12 +45,14 @@ export interface RunnerDeps {
   spawnCommand(cmd: string, cwd: string, env: NodeJS.ProcessEnv): ChildProcess
   /** Each run's events go to <tempRoot>/<runId>. */
   tempRoot: string
-  /** Makes sure the project's gems are installed; calls onInstalling only when some are missing. */
-  ensureBundle(
+  /** Whether the project's packages are all there; installs nothing */
+  checkPackages(projectPath: string, rubyCommand: string): Promise<PackagesCheck>
+  /** Installs them. Only launch calls it, and only with a yes to what the check found */
+  installPackages(
     projectPath: string,
     rubyCommand: string,
-    onInstalling: () => void
-  ): Promise<{ ok: boolean; error?: string }>
+    watch: InstallWatch
+  ): Promise<{ success: boolean; error?: string }>
   /** Checks a mobile project, and starts Appium and its device when they aren't running. */
   prepareMobile(projectPath: string, options: PrepareOptions): Promise<PrepareResult>
   /** After a mobile run, or when it didn't start after all */
@@ -63,7 +70,10 @@ const LOCATION = /^(.+):(\d+)$/
 interface Active {
   runId: string
   session: RunSession
+  /** What a cancel or a quit has to stop: the install, then the tests */
   child: ChildProcess | null
+  /** Ends the wait for the packages check, which can hang */
+  stopCheck: () => void
   cancelled: boolean
   /** Set once the process has closed: a cancel after that has nothing to stop. */
   exited: boolean
@@ -82,7 +92,14 @@ interface Active {
 let current: Active | null = null
 /** Set synchronously while a start is validating, so a second call can't slip in. */
 let starting = false
+/** The app was asked to quit during that start; the next one resets it, as a quit can be called off. */
+let quitAsked = false
 let lastRunDir: string | null = null
+/**
+ * What the last run asked before installing: the run to start after a yes, and the check's
+ * key, which is what the yes is for. Any later run drops it.
+ */
+let question: { id: string; key: string; projectPath: string; request: RunRequest } | null = null
 
 function defaultDeps(): RunnerDeps {
   return {
@@ -93,16 +110,8 @@ function defaultDeps(): RunnerDeps {
     spawnCommand: (cmd, cwd, env) =>
       spawn(cmd, { shell: true, cwd, env, detached: process.platform !== 'win32' }),
     tempRoot: path.join(app.getPath('temp'), 'raider-runs'),
-    ensureBundle: async (
-      projectPath,
-      rubyCommand,
-      onInstalling
-    ): Promise<{ ok: boolean; error?: string }> => {
-      if ((await checkBundle(projectPath, rubyCommand)).success) return { ok: true }
-      onInstalling()
-      const installed = await bundleInstall(projectPath, rubyCommand)
-      return installed.success ? { ok: true } : { ok: false, error: installed.error }
-    },
+    checkPackages,
+    installPackages: bundleInstall,
     prepareMobile: (projectPath, options) => ensureReady(projectPath, { ...options, forRun: true }),
     endMobile: endRunAppium,
     graceMs: 10_000
@@ -227,9 +236,13 @@ async function resultCounts(projectPath: string, since: number): Promise<RunCoun
   return counts
 }
 
+/**
+ * False only when the Gemfile.lock says so: before a new project's first install no version is
+ * known, and the panel would ask to update a reporter that isn't there yet.
+ */
 async function readLiveEvents(projectPath: string): Promise<boolean> {
-  const lock = await fs.readFile(path.join(projectPath, 'Gemfile.lock'), 'utf8').catch(() => '')
-  return supportsLiveEvents(reporterVersion(lock))
+  const lock = await fs.readFile(path.join(projectPath, 'Gemfile.lock'), 'utf8').catch(() => null)
+  return lock === null || supportsLiveEvents(reporterVersion(lock))
 }
 
 /** Removes the run's running.json (if still its own); safe to call at every exit. */
@@ -257,10 +270,13 @@ function mobileRequest({
 }
 
 const PROJECT_CHANGED = 'The project changed, so the tests were not run.'
+const stopIfQuitting = (): void => {
+  if (quitAsked) throw new Error('Raider was closing, so the tests were not run.')
+}
 
 /**
  * Starts a live run of the active project's tests. Resolves with the runId once
- * `run:started` is sent; the bundle check, spawn and events continue in the background.
+ * `run:started` is sent; the packages check, spawn and events continue in the background.
  * `expectedProject` (main callers): refuse unless the active project is that one.
  */
 export async function startRun(
@@ -268,10 +284,39 @@ export async function startRun(
   overrides: Partial<RunnerDeps> = {},
   expectedProject?: string
 ): Promise<StartRunResult> {
+  return begin(request, overrides, expectedProject)
+}
+
+/**
+ * The yes to the question of a run that ended for want of packages: runs the same tests
+ * again, and this time what was asked about may be installed. Nothing else in the app gives
+ * a run that permission. If the packages or the folder changed since, that run asks again.
+ */
+export async function installRunPackages(
+  questionId: unknown,
+  overrides: Partial<RunnerDeps> = {}
+): Promise<StartRunResult> {
+  const asked = question
+  if (!asked || asked.id !== questionId) return { error: 'packagesAsked' }
+  return begin(asked.request, overrides, asked.projectPath, asked.key)
+}
+
+/** Whether everything is there, or what is missing is exactly what a yes was given to */
+const mayGoOn = (check: PackagesCheck, allowed?: string): boolean =>
+  check.state === 'ready' || (check.state === 'missing' && check.missing.key === allowed)
+
+/** `allowed`: the key of the missing packages that may be installed; without one, none may. */
+async function begin(
+  request: RunRequest,
+  overrides: Partial<RunnerDeps>,
+  expectedProject?: string,
+  allowed?: string
+): Promise<StartRunResult> {
   if (isRunActive()) return { error: 'busy' }
   // The phone does one thing at a time
   if (isPhoneRecording()) return { error: 'recording' }
   starting = true
+  quitAsked = false
   let running: RunningLock | null = null
   let release = (): void => {}
   try {
@@ -286,7 +331,15 @@ export async function startRun(
     const mobile = appState.layout?.automation === 'appium'
     const checked = await validate(request)
     const valid = mobile ? mobileRequest(checked) : checked
-    if (mobile) {
+    // Asked before anything is started for the phone, which can take minutes
+    const found = mobile
+      ? await checkFirst(() => deps.checkPackages(projectPath, valid.rubyCommand))
+      : undefined
+    if (found === null) return { error: 'mobileNotStarted', reason: 'cancelled' }
+    stopIfQuitting()
+    // A check that ends the run: with a question, or with why it failed
+    const ending = found && !mayGoOn(found, allowed) ? found : undefined
+    if (mobile && !ending) {
       release = (): void =>
         void deps
           .endMobile()
@@ -331,6 +384,8 @@ export async function startRun(
 
     if (lastRunDir) await fs.rm(lastRunDir, { recursive: true, force: true }).catch(() => {})
     lastRunDir = null
+    // Nothing is awaited from here until killActiveRun can find the run
+    stopIfQuitting()
 
     const runId = randomUUID()
     const session = new RunSession({
@@ -351,6 +406,7 @@ export async function startRun(
       runId,
       session,
       child: null,
+      stopCheck: () => {},
       cancelled: false,
       exited: false,
       done: false,
@@ -361,12 +417,16 @@ export async function startRun(
       release
     }
     current = active
+    question = null
     session.start()
     void launch(active, deps, {
       projectPath,
       command,
       workers,
       liveEvents,
+      request: valid,
+      allowed,
+      ending,
       rubyCommand: valid.rubyCommand,
       loginState: valid.loginState,
       headed: valid.headed
@@ -392,6 +452,10 @@ async function launch(
     command: string
     workers: number
     liveEvents: boolean
+    request: RunRequest
+    allowed?: string
+    /** The check that already ended this run */
+    ending?: PackagesCheck
     rubyCommand: string
     loginState?: RunRequest['loginState']
     headed?: boolean
@@ -409,13 +473,43 @@ async function launch(
   }
 
   try {
-    const bundle = await deps.ensureBundle(run.projectPath, run.rubyCommand, () =>
-      session.phase('installing')
-    )
-    if (active.cancelled) return finishEarly(null)
-    if (!bundle.ok) {
-      session.output('stderr', `Failed to install gems: ${bundle.error ?? 'unknown error'}\n`)
+    const stopped = new Promise<null>((resolve) => (active.stopCheck = (): void => resolve(null)))
+    const packages =
+      run.ending ??
+      (await Promise.race([deps.checkPackages(run.projectPath, run.rubyCommand), stopped]))
+    if (active.cancelled || !packages) return finishEarly(null)
+    if (packages.state === 'failed') {
+      session.output('stderr', `Raider couldn't check this project's packages: ${packages.error}\n`)
       return finishEarly(null)
+    }
+    if (packages.state === 'missing') {
+      const { key, ...missing } = packages.missing
+      if (!mayGoOn(packages, run.allowed)) {
+        const id = randomUUID()
+        question = { id, key, projectPath: run.projectPath, request: run.request }
+        try {
+          session.finishNeedingPackages({ id, ...missing })
+        } finally {
+          settle(active)
+        }
+        return
+      }
+      session.phase('installing')
+      const installed = await deps.installPackages(run.projectPath, run.rubyCommand, {
+        cancelled: () => active.cancelled,
+        started: (child) => {
+          active.child = child
+          child.once('close', () => (active.child = null))
+        }
+      })
+      if (active.cancelled) return finishEarly(null)
+      if (!installed.success) {
+        session.output(
+          'stderr',
+          `Raider couldn't install the packages: ${installed.error ?? 'unknown error'}\n`
+        )
+        return finishEarly(null)
+      }
     }
     // An install may have written the Gemfile.lock; run:started keeps the first read
     // (it went out before the install), but the run.json fallback decision uses this one
@@ -553,40 +647,6 @@ function clearKillTimer(active: Active): void {
   active.killTimer = null
 }
 
-/** Signals the run's process group; false when that failed and the child alone was signalled. */
-function kill(child: ChildProcess, signal: 'SIGINT' | 'SIGKILL'): boolean {
-  const pid = child.pid
-  if (pid === undefined) return false
-  if (process.platform === 'win32') {
-    // No graceful stop on Windows: kill the whole tree at once
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F']).on('error', () => {})
-    return true
-  }
-  try {
-    process.kill(-pid, signal)
-    return true
-  } catch {
-    try {
-      child.kill(signal)
-    } catch {
-      // already gone
-    }
-    return false
-  }
-}
-
-/**
- * SIGKILLs the run's process group and every process below it (POSIX), plus `known`
- * pids that are still inside the run's tree (see killTargets). Walked before the group dies.
- */
-function killTree(child: ChildProcess, known: number[] = []): void {
-  const pid = child.pid
-  if (pid === undefined) return
-  const targets = freshKillTargets(pid, known)
-  kill(child, 'SIGKILL')
-  for (const p of targets) signalPid(p, 'SIGKILL')
-}
-
 /**
  * SIGINT to the run's process group and to descendants in other groups (chromedriver),
  * then SIGKILL to the whole tree after the grace period.
@@ -601,35 +661,32 @@ export async function cancelRun(runId: string): Promise<void> {
     // Nothing spawned, so nothing can write raider-results/: a scheduled run may start.
     // launch finishes the run as cancelled
     releaseActive(active)
+    active.stopCheck()
     return
   }
   // With a child, running.json stays until it has exited (settle at close): rspec may
-  // still write raider-results/ during the grace period
-  if (process.platform === 'win32') {
-    kill(child, 'SIGINT')
-    return
-  }
-  const pid = child.pid
-  const tree = pid === undefined ? [] : descendantProcesses(pid)
-  const grouped = kill(child, 'SIGINT')
-  // Processes in the run's group already got it: a second SIGINT makes RSpec exit! at once
-  for (const p of tree) if (!grouped || p.pgid !== pid) signalPid(p.pid, 'SIGINT')
-  active.cancelPids = tree.map((p) => p.pid)
+  // still write raider-results/ during the grace period, and an install the packages
+  active.cancelPids = interruptTree(child)
+  if (process.platform === 'win32') return
   active.killTimer = setTimeout(() => {
     active.killTimer = null
     // The group is gone once closed, and its pid may have been reused
-    if (!active.exited) killTree(child, active.cancelPids)
+    if (!active.exited && active.child) killTree(child, active.cancelPids)
   }, active.graceMs)
 }
 
 /**
  * Kills the running test process tree at once (app quit), so ruby, parallel workers,
- * chromedriver and browsers don't outlive the app. Synchronous, never throws; does
- * nothing when no child is alive.
+ * chromedriver and browsers don't outlive the app. A run that has no child yet, or is still
+ * being started, gets none. Synchronous, never throws.
  */
 export function killActiveRun(): void {
+  quitAsked = starting
   const active = current
   if (!active || active.done) return
+  active.cancelled = true
+  active.session.requestCancel()
+  active.stopCheck()
   try {
     const pid = active.child?.pid
     if (active.exited || pid === undefined) return
@@ -642,7 +699,7 @@ export function killActiveRun(): void {
   } catch (error) {
     safeWarn('Could not stop the test run:', message(error))
   } finally {
-    // Also before any child exists (bundle install): the app is quitting
+    // Also before any child exists (the packages check): the app is quitting
     releaseActive(active)
   }
 }

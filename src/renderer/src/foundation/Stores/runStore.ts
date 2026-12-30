@@ -53,6 +53,11 @@ interface RunStore {
   dismissNotReady: () => void
   otherPhone: OtherPhoneRun | null
   dismissOtherPhone: () => void
+  /** The question about the last run's missing packages is open; what it asks is in that run */
+  askingPackages: boolean
+  setAskingPackages: (v: boolean) => void
+  /** The yes: installs what was asked about, then runs the same tests */
+  installPackages: () => Promise<StartOutcome>
   /** Asks Overview to show the device settings, with the app file focused */
   deviceFocusRequested: boolean
   setDeviceFocusRequested: (v: boolean) => void
@@ -88,6 +93,7 @@ type StartOutcome = 'started' | 'asked' | 'busy' | 'error'
 const SCHEDULE_ERRORS: Record<string, string> = {
   needs42: 'schedules.errors.needs42',
   rubyCantRun: 'schedules.errors.rubyCantRun',
+  packagesMissing: 'schedules.errors.packagesMissing',
   ruby: 'schedules.noRuby',
   runningWriteFailed: 'schedules.errors.runningWrite'
 }
@@ -99,6 +105,7 @@ function refusal(result: { error: string; name?: string; message?: string }): {
 } {
   if (result.error === 'busy') return { text: i18n.t('run.busy'), busy: true }
   if (result.error === 'recording') return { text: i18n.t('mobileRun.recording'), busy: true }
+  if (result.error === 'packagesAsked') return { text: i18n.t('packages.askAgain'), busy: false }
   if (result.error === 'runningWriteFailed')
     return { text: i18n.t('schedules.errors.runningWrite'), busy: false }
   if (result.error === 'scheduleBusy') {
@@ -203,6 +210,16 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
     dismissNotReady: (): void => set({ notReady: null }),
     otherPhone: null,
     dismissOtherPhone: (): void => set({ otherPhone: null }),
+    askingPackages: false,
+    setAskingPackages: (v: boolean): void => set({ askingPackages: v }),
+    installPackages: async (): Promise<StartOutcome> => {
+      const { run, origin } = get()
+      set({ askingPackages: false })
+      const packages = run?.finished?.packages
+      if (!run || !packages) return 'error'
+      const from = origin ?? { route: '/overview', label: i18n.t('run.originProject') }
+      return launch(from, run.scope, async () => window.api.installRunPackages(packages.id))
+    },
     deviceFocusRequested: false,
     setDeviceFocusRequested: (v: boolean): void => set({ deviceFocusRequested: v }),
     freshLoginNext: false,
@@ -220,6 +237,11 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
     ingest: (e: RunEvent): void => {
       const run = reduceRun(get().run, e, useProjectStore.getState().projectPath ?? undefined)
       set({ run, isActive: isActiveRun(run) })
+      if (e.type === 'run:started') set({ askingPackages: false })
+      if (e.type === 'run:finished' && e.packages && run?.runId === e.runId) {
+        // Not over another project: its own page says what is missing
+        set({ askingPackages: run.projectPath === useProjectStore.getState().projectPath })
+      }
       if (e.type === 'run:finished' && run && run.runId === e.runId) {
         notifyRunFinished(run, get().origin, navigateTo)
       }
@@ -292,7 +314,13 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
 // Why a run didn't start belongs to one project, so it never outlives a switch
 useProjectStore.subscribe(
   (state) => state.projectPath,
-  () => useRunStore.setState({ notReady: null, otherPhone: null, deviceFocusRequested: false })
+  () =>
+    useRunStore.setState({
+      notReady: null,
+      otherPhone: null,
+      askingPackages: false,
+      deviceFocusRequested: false
+    })
 )
 
 /**

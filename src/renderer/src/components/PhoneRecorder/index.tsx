@@ -20,6 +20,7 @@ import { isContentCheck } from '@shared/fieldSecrecy'
 import Icon from '@components/Icon'
 import type { InspectWhich } from '@shared/types/inspect'
 import { buttonClass } from './buttonClass'
+import ClosedMessages from './ClosedMessages'
 import ElementSearch from './ElementSearch'
 import InspectAdvanced from './InspectAdvanced'
 import InspectPanel from './InspectPanel'
@@ -27,6 +28,7 @@ import TypingBar from './TypingBar'
 import { MAX_OUTLINED, useElementSearch } from './useElementSearch'
 import { useInspector } from './useInspector'
 import { useMessageRoom } from './useMessageRoom'
+import { useWheelFromOutside } from './useWheelFromOutside'
 import { useWindowAtLeast } from './useWindowWidth'
 
 // Less than this, in the window's pixels, is a click with an unsteady hand
@@ -75,6 +77,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const [field, setField] = useState<ChosenField | null>(null)
   const [pointer, setPointer] = useState<Point | null>(null)
   const pressed = useRef<Point | null>(null)
+  const picture = useRef<HTMLDivElement>(null)
   const wheel = useRef<{ timer: number; at: Point; x: number; y: number } | null>(null)
   const isRecording = useRecorderStore((s) => s.isRecording)
   const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
@@ -89,6 +92,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const isPicking = useRecorderStore((s) => s.assertPicking || s.recordingTarget?.kind === 'pick')
 
   const [inspecting, setInspecting] = useState(false)
+  const wheelFromOutside = useWheelFromOutside(picture, inspecting)
   const inspector = useInspector(screen, inspecting, busy)
   const search = useElementSearch(screen, inspecting)
   const { selected, clear: clearSelection } = inspector
@@ -225,7 +229,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   }
 
   const onWheel = (e: React.WheelEvent): void => {
-    if (busy || inspecting) return
+    if (busy || inspecting || wheelFromOutside.current) return
     const { x, y, at, timer } = wheel.current ?? { x: 0, y: 0, at: pointOf(e), timer: 0 }
     window.clearTimeout(timer)
     const turned = { x: x + e.deltaX, y: y + e.deltaY }
@@ -379,6 +383,9 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
               onCopy={copy}
             />
           )}
+          {screen.os === 'ios' && projectPath && (
+            <ClosedMessages projectPath={projectPath} buttonClass={buttonClass} />
+          )}
         </div>
         <div
           className={`relative min-w-0 flex justify-center items-start ${
@@ -405,6 +412,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
             </button>
           )}
           <div
+            ref={picture}
             data-testid="phone-screen"
             aria-busy={busy}
             className={`relative select-none touch-none ${

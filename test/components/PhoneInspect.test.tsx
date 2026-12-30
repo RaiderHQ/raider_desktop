@@ -65,7 +65,9 @@ const api = {
   searchPhoneElements: vi.fn(),
   getPhoneTree: vi.fn(),
   getPhoneAttributes: vi.fn(),
-  setPickMode: vi.fn()
+  setPickMode: vi.fn(),
+  getDeviceSettings: vi.fn(),
+  saveDeviceSettings: vi.fn()
 }
 const props = { onCancel: vi.fn(), onStop: vi.fn(), onRecordAgain: vi.fn() }
 
@@ -79,7 +81,7 @@ const doing = (work: () => unknown): Promise<void> =>
 const picture = (): HTMLElement => {
   const found = screen.getByTestId('phone-screen')
   found.getBoundingClientRect = (): DOMRect =>
-    ({ left: 0, top: 0, width: 200, height: 400 }) as DOMRect
+    ({ left: 0, top: 0, right: 200, bottom: 400, width: 200, height: 400 }) as DOMRect
   return found
 }
 const press = async (from: [number, number], to = from): Promise<void> => {
@@ -147,6 +149,7 @@ describe('the switch', () => {
   it('lets nothing through to the phone: no click, drag or turn of the wheel', async () => {
     vi.useFakeTimers()
     render(<PhoneRecorder {...props} />)
+    fireEvent.pointerMove(picture(), { clientX: 50, clientY: 50 })
     // Turned right before the switch, and not a swipe yet
     fireEvent.wheel(picture(), { clientX: 50, clientY: 50, deltaY: 90 })
     await turnOn()
@@ -157,6 +160,27 @@ describe('the switch', () => {
     expect(api.actOnPhone).not.toHaveBeenCalled()
     expect(api.inspectPhoneElement).toHaveBeenCalledTimes(1)
     expect(api.inspectPhoneElement).toHaveBeenCalledWith(3, { x: 40, y: 120 })
+  })
+
+  it('swipes with no turn of the wheel that began in Inspect, and with the next one', async () => {
+    vi.useFakeTimers()
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    const turn = (): boolean => fireEvent.wheel(picture(), { clientX: 50, clientY: 50, deltaY: 90 })
+    const wait = (ms: number): Promise<void> => act(async () => void vi.advanceTimersByTime(ms))
+    fireEvent.pointerMove(picture(), { clientX: 50, clientY: 50 })
+    turn()
+    await wait(16)
+    await act(async () => fireEvent.click(screen.getByRole('radio', { name: 'useApp' })))
+    turn()
+    await wait(16)
+    turn()
+    await wait(1200)
+    expect(api.actOnPhone).not.toHaveBeenCalled()
+    turn()
+    await wait(300)
+    expect(api.actOnPhone).toHaveBeenCalledTimes(1)
+    expect(api.actOnPhone.mock.lastCall![1]).toMatchObject({ kind: 'swipe' })
   })
 
   it('forgets what was selected when it is turned off', async () => {

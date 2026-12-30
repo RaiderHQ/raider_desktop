@@ -72,6 +72,7 @@ import {
   controlOf,
   isInWebView,
   isOnKeyboard,
+  isOnMessage,
   partOfCard,
   tapsAnother,
   type ScreenTree,
@@ -100,6 +101,11 @@ interface Selected {
   asking: AbortController
 }
 
+interface MessageButton {
+  target: ElementTarget
+  isIn: (tree: ScreenTree) => boolean
+}
+
 interface Recording {
   phone: Phone
   /** What Appium calls the simulator or emulator, when it is known */
@@ -122,6 +128,8 @@ interface Recording {
   beforeSwipes: ScreenTree | null
   /** A keyboard was closed for a swipe that isn't recorded yet: the next one has to say so */
   closedKeyboard: boolean
+  /** What was tapped on a message of the app, when nothing was recorded after it */
+  messageButton: MessageButton | null
   /** What the running action has recorded, or the last one did */
   action: { said: PhoneRecorded[]; recorded: Promise<void>; end: () => void } | null
   replay: AbortController | null
@@ -162,6 +170,7 @@ const sendEvent = (event: MobileEvent): void => send('mobile-event', event)
 function say(recording: Recording, event: PhoneRecorded): void {
   recording.action?.said.push(event)
   if (event.type === 'scrolledTo') return sendEvent(event)
+  recording.messageButton = null
   send('new-recorded-step', event.step)
   recording.action?.end()
 }
@@ -312,6 +321,7 @@ export async function startPhoneRecording(
       swipes: [],
       beforeSwipes: null,
       closedKeyboard: false,
+      messageButton: null,
       action: null,
       replay: null,
       selected: null,
@@ -507,6 +517,15 @@ const hidesKeyboard = ({ tree, typesSecret }: Recording): boolean =>
   tree.nodes.some(({ secret, visible }) => secret && visible) &&
   tree.nodes.some(({ keyboard, visible }) => keyboard && visible)
 
+/** The element when it is on a message, and the tree can tell later whether it is gone */
+function messageButtonIn(tree: ScreenTree, target: ElementTarget): MessageButton | null {
+  const { locator } = target
+  // Nothing for a place in the tree: that isn't found this way
+  const find = (now: ScreenTree): TreeNode[] => (locator ? findInTree(now, locator) : [])
+  const [node] = find(tree)
+  return node && isOnMessage(tree, node) ? { target, isIn: (now) => find(now).length > 0 } : null
+}
+
 async function tap(recording: Recording, x: number, y: number): Promise<MobileActionResult> {
   const { phone, tree, pick } = recording
   const purpose = pick && pick !== 'repick' ? 'check' : 'tap'
@@ -602,6 +621,7 @@ async function pressOrChoose(
   { target, element, name }: { target: ElementTarget; element: string; name: string },
   { secret, signs }: FieldSecrecy
 ): Promise<MobileActionResult> {
+  const { tree } = recording
   if (node.field) {
     // Picking began meanwhile, which leaves no field chosen
     if (recording.pick) return {}
@@ -610,6 +630,7 @@ async function pressOrChoose(
   }
   await recording.phone.tap(element)
   record(recording, { id: randomUUID(), kind: 'click', element: target })
+  recording.messageButton = messageButtonIn(tree, target)
   await readScreen(recording)
   return {}
 }
@@ -833,6 +854,16 @@ function perform(recording: Recording, action: MobileAction): Promise<MobileActi
     case 'back':
       if (recording.tree.os !== 'android') return Promise.resolve({})
       return recording.phone.back().then(async () => {
+        const { messageButton, readable, tree } = recording
+        // A test is faster than people: while the message is still closing, Back is lost on it
+        if (messageButton && readable && !messageButton.isIn(tree)) {
+          record(recording, {
+            id: randomUUID(),
+            kind: 'wait',
+            element: messageButton.target,
+            until: 'hidden'
+          })
+        }
         record(recording, { id: randomUUID(), kind: 'back' })
         await readScreen(recording)
         return {}
@@ -921,13 +952,30 @@ export async function replayStepsOnPhone(steps: unknown): Promise<ReplayResult> 
   recording.known.addSteps(steps, process.env)
   const lastTyped = steps.filter(({ kind }) => kind === 'type').at(-1)
   recording.typesSecret = !!lastTyped && isSecretStep(lastTyped)
+  // As when it is recorded: only a check can come between the message and going back
+  const last = steps.filter(({ kind }) => kind !== 'assert').at(-1)
+  let messageButton: MessageButton | null = null
+  const phone = recording.phone.until(signal)
+  const lookForMessage = async (target: ElementTarget): Promise<void> => {
+    // The tap itself says what is wrong with the phone
+    const tree = await phone.screen({ atOnce: true }).then(
+      (shown) => shown.tree,
+      () => null
+    )
+    if (tree) messageButton = messageButtonIn(tree, target)
+  }
   try {
-    const result = await replayOnPhone(recording.phone.until(signal), steps, {
+    const result = await replayOnPhone(phone, steps, {
       timeoutMs: appState.recorderSettings.explicitWait * 1000,
       signal,
       onProgress: (done, skipped) =>
-        send('replay-progress', { current: done, total: steps.length, skipped })
+        send('replay-progress', { current: done, total: steps.length, skipped }),
+      beforeTap: (step) =>
+        phone.os === 'android' && step.id === last?.id && step.kind === 'click'
+          ? lookForMessage(step.element)
+          : undefined
     })
+    recording.messageButton = messageButton
     // Cancelling ends the recording: nobody waits for another picture
     if (current === recording && !result.cancelled) await readScreen(recording)
     return result

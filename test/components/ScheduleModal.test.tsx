@@ -87,6 +87,9 @@ describe('schedule texts', () => {
     expect(lastResultText(t, last({ status: 'setup_error' }), now)).toBe(
       'Could not start · 08:00 today'
     )
+    expect(lastResultText(t, last({ status: 'setup_error', packagesMissing: true }), now)).toBe(
+      'Could not start: packages are missing. Run a test, and Raider asks to install them · 08:00 today'
+    )
     expect(lastResultText(t, last({ status: 'busy' }), now)).toBe(
       'Skipped, another run was going · 08:00 today'
     )
@@ -473,6 +476,9 @@ describe('schedule helpers', () => {
   it('maps every error code', () => {
     expect(scheduleErrorText(t, { error: 'needs42' })).toBe(en.schedules.errors.needs42)
     expect(scheduleErrorText(t, { error: 'rubyCantRun' })).toBe(en.schedules.errors.rubyCantRun)
+    expect(scheduleErrorText(t, { error: 'packagesMissing' })).toBe(
+      en.schedules.errors.packagesMissing
+    )
     expect(scheduleErrorText(t, { error: 'noReport' })).toBe(en.schedules.errors.noReport)
     expect(scheduleErrorText(t, { error: 'ruby' })).toBe(en.schedules.noRuby)
     expect(scheduleErrorText(t, { error: 'refused', message: 'No schedule x' })).toBe(

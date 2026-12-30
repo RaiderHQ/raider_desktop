@@ -157,6 +157,12 @@ export function* ancestors(node: TreeNode): Generator<TreeNode> {
 export const isInWebView = (node: TreeNode): boolean =>
   node.webView || [...ancestors(node)].some(({ webView }) => webView)
 
+/** Android only: whether this is on a message in front of the app, a window smaller than the screen */
+export function isOnMessage({ os, width, height }: ScreenTree, node: TreeNode): boolean {
+  const { rect } = [node, ...ancestors(node)].at(-1) as TreeNode
+  return os === 'android' && rect.width < width && rect.height < height
+}
+
 /** Whether the phone's keyboard is at this point */
 export const isOnKeyboard = ({ nodes }: ScreenTree, x: number, y: number): boolean =>
   elementAt(

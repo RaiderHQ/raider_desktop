@@ -229,7 +229,7 @@ export function codeFailureReason(failure: Failure, mobile: boolean): FailureRea
     // Nobody knows whether the field is one for a password, so this doesn't say so
     return why?.key === `${R}valueHidden` ? reason('codeValue', why.params) : why
   }
-  if (mobile && exceptionClass.includes('SessionNotCreated')) {
+  if (mobile && /SessionNotCreated|ECONNREFUSED/.test(exceptionClass)) {
     return openingReason(failure)
   }
   if (mobile && /^Net::(?:Read|Open)Timeout$/.test(exceptionClass)) return reason('phoneTimeout')
@@ -305,6 +305,15 @@ function mayHoldSecret(failure: Failure, { step, steps, ...test }: FailedAt): bo
 /** The raw message of a failure, wherever it is shown; null when it could hold a password */
 export const shownMessage = (failure: Failure, at: FailedAt): ShownText | null =>
   mayHoldSecret(failure, at) ? null : mayBeShown(readFound(failure.message))
+
+const MAX_LINE = 200
+
+/** The same on one line, for where there is no room for more */
+export function shownLine(failure: Failure, at: FailedAt): ShownText | null {
+  const line = shownMessage(failure, at)?.replace(/\s+/g, ' ').trim()
+  if (line === undefined) return null
+  return mayBeShown(line.length > MAX_LINE ? `${line.slice(0, MAX_LINE - 1)}…` : line)
+}
 
 // The colours of a terminal
 // eslint-disable-next-line no-control-regex

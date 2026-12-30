@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PhoneRecorder from '@components/PhoneRecorder'
@@ -28,13 +28,15 @@ const phone: MobileScreen = {
   elements: [element(0, 0, true), element(0, 0, false)]
 }
 const actOnPhone = vi.fn()
+const getDeviceSettings = vi.fn()
+const saveDeviceSettings = vi.fn()
 const props = { onCancel: vi.fn(), onStop: vi.fn(), onRecordAgain: vi.fn() }
 
 /** The picture is shown at half its size */
-const picture = (): HTMLElement => {
+const picture = (top = 20): HTMLElement => {
   const shown = screen.getByTestId('phone-screen')
   shown.getBoundingClientRect = (): DOMRect =>
-    ({ left: 10, top: 20, width: 200, height: 400 }) as DOMRect
+    ({ left: 10, top, right: 210, bottom: top + 400, width: 200, height: 400 }) as DOMRect
   return shown
 }
 const press = async (from: [number, number], to = from): Promise<void> => {
@@ -49,9 +51,13 @@ beforeEach(() => {
   // jsdom has no pointer events; without this they arrive without a place
   vi.stubGlobal('PointerEvent', MouseEvent)
   actOnPhone.mockReset().mockResolvedValue({})
+  getDeviceSettings.mockReset().mockResolvedValue({ platform: 'ios', runOn: 'ios' })
+  saveDeviceSettings.mockReset().mockResolvedValue({ ok: true })
   Object.assign(window, {
     api: {
       actOnPhone,
+      getDeviceSettings,
+      saveDeviceSettings,
       setActiveProject: async () => ({ success: true }),
       readDirectory: async () => []
     }
@@ -70,6 +76,50 @@ afterEach(() => {
   vi.useRealTimers()
   useMobileStore.setState({ screen: null })
   useRecorderStore.setState({ isRecording: false, recordingTarget: null })
+})
+
+describe("the app's own messages", () => {
+  const closes = { platform: 'ios', runOn: 'ios', closesMessages: true }
+  const show = async (shown = phone): Promise<void> => {
+    // Another project's screen went when this one was opened
+    act(() => useMobileStore.setState({ screen: shown }))
+    render(<PhoneRecorder {...props} />)
+    await act(async () => {})
+  }
+  const keep = (): Promise<void> =>
+    act(async () => void fireEvent.click(screen.getByText('phoneRecorder.messages.keep')))
+  beforeEach(() => useProjectStore.setState({ projectPath: '/p' }))
+  afterEach(() => useProjectStore.setState({ projectPath: null }))
+
+  it('says that the project closes them, and changes that only after a click', async () => {
+    getDeviceSettings.mockResolvedValue(closes)
+    await show()
+    expect(screen.getByText('phoneRecorder.messages.closes')).toBeInTheDocument()
+    expect(saveDeviceSettings).not.toHaveBeenCalled()
+    await keep()
+    expect(saveDeviceSettings).toHaveBeenCalledWith('/p', { keepsMessages: true })
+    expect(screen.getByText('phoneRecorder.messages.kept')).toBeInTheDocument()
+    expect(screen.queryByText('phoneRecorder.messages.keep')).toBeNull()
+  })
+
+  it('can be tried again when that failed', async () => {
+    getDeviceSettings.mockResolvedValue(closes)
+    saveDeviceSettings.mockResolvedValueOnce({ error: 'x' })
+    await show()
+    await keep()
+    expect(screen.getByText('phoneRecorder.messages.failed')).toBeInTheDocument()
+    await keep()
+    expect(screen.getByText('phoneRecorder.messages.kept')).toBeInTheDocument()
+  })
+
+  it('says nothing for a project that leaves them open, or on Android', async () => {
+    await show()
+    expect(screen.queryByText('phoneRecorder.messages.closes')).toBeNull()
+    cleanup()
+    getDeviceSettings.mockResolvedValue(closes)
+    await show({ ...phone, os: 'android' })
+    expect(screen.queryByText('phoneRecorder.messages.closes')).toBeNull()
+  })
 })
 
 describe('PhoneRecorder', () => {
@@ -110,6 +160,7 @@ describe('PhoneRecorder', () => {
     vi.useFakeTimers()
     render(<PhoneRecorder {...props} />)
     const shown = picture()
+    fireEvent.pointerMove(shown, { clientX: 110, clientY: 220 })
     for (let i = 0; i < 3; i++) fireEvent.wheel(shown, { clientX: 110, clientY: 220, deltaY: 30 })
     await act(async () => vi.advanceTimersByTime(200))
     expect(actOnPhone).toHaveBeenCalledTimes(1)
@@ -117,6 +168,121 @@ describe('PhoneRecorder', () => {
       3,
       expect.objectContaining({ kind: 'swipe', fromY: 400, toY: 310 })
     )
+  })
+
+  describe('the wheel in a small window, where the page scrolls too', () => {
+    const wait = (ms: number): Promise<void> =>
+      act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    const at = (clientY: number): object => ({ clientX: 110, clientY })
+    const move = (clientY: number): boolean => fireEvent.pointerMove(document.body, at(clientY))
+    const turn = (clientY: number, on = picture(311)): boolean =>
+      fireEvent.wheel(on, { ...at(clientY), deltaY: 120 })
+    const picture311 = (): DOMRect =>
+      ({ left: 10, top: 311, right: 210, bottom: 711, width: 200, height: 400 }) as DOMRect
+    const swipes = (): number => actOnPhone.mock.calls.length
+    beforeEach(() => {
+      vi.useFakeTimers()
+      render(<PhoneRecorder {...props} />)
+      picture(430)
+    })
+
+    it('stays with the page when the picture has slid under the pointer already', async () => {
+      move(400)
+      // Chromium scrolls first, then says so, and says that the pointer moved though it didn't
+      turn(400)
+      move(400)
+      for (const pause of [16, 200, 900]) {
+        await wait(pause)
+        turn(400)
+      }
+      await wait(200)
+      expect(swipes()).toBe(0)
+      // After a rest it is about the picture
+      await wait(1000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('is about the picture as soon as the pointer moves there', async () => {
+      move(400)
+      turn(400)
+      await wait(16)
+      move(410)
+      turn(410)
+      await wait(300)
+      // Still the same turn of a trackpad
+      expect(swipes()).toBe(0)
+      move(420)
+      turn(420)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('does nothing when the picture came to a resting pointer, until that moves or clicks', async () => {
+      move(400)
+      await wait(5000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(0)
+      fireEvent.pointerDown(picture(311), { ...at(400), button: 1 })
+      await wait(1000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('is about the picture once the pointer went there and rests, a little after scrolling', async () => {
+      move(200)
+      turn(200, document.body)
+      await wait(400)
+      picture(311)
+      move(400)
+      await wait(1000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('stays with the page once the pointer left the picture and rests, a little after scrolling', async () => {
+      picture(311)
+      move(400)
+      turn(400)
+      await wait(400)
+      expect(swipes()).toBe(1)
+      move(300)
+      await wait(1000)
+      // The page went on, and the picture is under it by now
+      turn(300, picture(200))
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('is about a picture that appears under a resting pointer', async () => {
+      act(() => useMobileStore.setState({ screen: null, preparing: null }))
+      move(400)
+      const box = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(picture311())
+      act(() => useRecorderStore.setState({ isRecording: false }))
+      act(() => useMobileStore.setState({ screen: phone }))
+      box.mockRestore()
+      for (let notch = 0; notch < 2; notch++) {
+        turn(400)
+        await wait(800)
+      }
+      expect(swipes()).toBe(2)
+    })
+
+    it('stays with the page when the pointer left the picture', async () => {
+      picture(311)
+      move(400)
+      move(200)
+      picture(100)
+      turn(200, picture(100))
+      await wait(200)
+      expect(swipes()).toBe(0)
+    })
   })
 
   it('takes nothing while the phone is working, and says so', async () => {

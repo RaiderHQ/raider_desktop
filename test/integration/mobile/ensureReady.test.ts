@@ -8,6 +8,7 @@ vi.mock('electron', () => ({ app: { getPath: (): string => '/data' } }))
 import type { MobileFindings } from '../../../src/main/handlers/mobile/checkMobileReady'
 import {
   cancelPrepare,
+  checkFirst,
   ensureReady,
   type PrepareDeps
 } from '../../../src/main/handlers/mobile/ensureReady'
@@ -321,5 +322,25 @@ describe('ensureReady', () => {
     })
     await expect(ensureReady('/p', {}, deps)).rejects.toThrow('EACCES')
     expect(events.at(-1)).toEqual({ type: 'prepared' })
+  })
+})
+
+describe('checkFirst', () => {
+  const send = (event: MobileEvent): void => void events.push(event)
+
+  it('shows as the first step, and gives the answer', async () => {
+    expect(await checkFirst(async () => 3, send)).toBe(3)
+    expect(events).toEqual([
+      { type: 'prepare', step: 'checking', device: '' },
+      { type: 'prepared' }
+    ])
+  })
+
+  it('ends without an answer when cancelled, and passes on a failure', async () => {
+    const hanging = checkFirst(() => new Promise(() => {}), send)
+    cancelPrepare()
+    expect(await hanging).toBeNull()
+    expect(events.at(-1)).toEqual({ type: 'prepared' })
+    await expect(checkFirst(() => Promise.reject(new Error('Oh')), send)).rejects.toThrow('Oh')
   })
 })

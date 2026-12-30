@@ -56,8 +56,9 @@ import type {
   TraceOpenResult,
   ResultTraceSource
 } from '@shared/types/raiderTrace'
+import type { PackagesPlace } from '@shared/types/packages'
 
-/** Live-run methods (startRun, cancelRun, getActiveRun, getRunDefaults, onRunEvent) come from RunApi. */
+/** Live-run methods (startRun, installRunPackages, cancelRun, getActiveRun, getRunDefaults, onRunEvent) come from RunApi. */
 export interface WindowApi extends RunApi {
   // --- Project Management ---
   runRubyRaider: (
@@ -143,6 +144,11 @@ export interface WindowApi extends RunApi {
     output?: string
     error?: string
   }>
+  /**
+   * Where packages go: the open project's, or without `forProject` the ones Raider itself
+   * needs (`rubyCommand` can then be the prefix the Ruby check answers). Null when unknown.
+   */
+  getPackagesPlace: (rubyCommand: string, forProject: boolean) => Promise<PackagesPlace | null>
   installGems: (rubyCommand: string, gems: string[]) => Promise<CommandType>
 
   // --- Browser Configuration ---
@@ -241,7 +247,7 @@ export interface WindowApi extends RunApi {
 
   // --- Test schedules (active project, raider schedule, ruby_raider 4.2+) ---
   /** Read from files only: whether the project's gem can schedule, and the platform */
-  schedulesStatus: () => Promise<SchedulesStatus | GemCliError>
+  schedulesStatus: (rubyCommand: string | null) => Promise<SchedulesStatus | GemCliError>
   /** The project's schedules, each with its last run (the run log's, busy included) */
   listSchedules: (rubyCommand: string) => Promise<SchedulesList | GemCliError>
   /** Adds the schedule, or replaces the one with its name */

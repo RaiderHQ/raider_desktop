@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import Button from '@components/Button'
-import ConfirmationModal from '@components/ConfirmationModal'
+import InstallPackagesDialog from '@components/InstallPackagesDialog'
+import { usePackagesPlace } from '../../hooks/usePackagesPlace'
 import useProjectStore from '@foundation/Stores/projectStore'
 import useRubyStore from '@foundation/Stores/rubyStore'
 import { showErrorToast } from '@foundation/errorToast'
@@ -22,6 +23,7 @@ const ProjectNeedsUpdate: React.FC = () => {
   const version = useProjectStore((s) => s.layout?.rubyRaiderVersion)
   const rubyCommand = useRubyStore((s) => s.rubyCommand)
   const [confirming, setConfirming] = useState(false)
+  const place = usePackagesPlace(rubyCommand, true, confirming)
   const updating = useUpdating((s) => s.project !== null && s.project === projectPath)
 
   const update = async (): Promise<void> => {
@@ -72,13 +74,17 @@ const ProjectNeedsUpdate: React.FC = () => {
         </Button>
       </div>
       {confirming && (
-        <ConfirmationModal
+        <InstallPackagesDialog
           title={t('projectUpdate.confirmTitle')}
-          message={t('projectUpdate.confirmMessage', { project: folder })}
-          confirmLabel={t('projectUpdate.button')}
-          onConfirm={() => void update()}
+          place={place}
+          withRaider
+          after={t('projectUpdate.confirmTests')}
+          installLabel={t('projectUpdate.button')}
+          onInstall={() => void update()}
           onCancel={() => setConfirming(false)}
-        />
+        >
+          <p className="break-words">{t('projectUpdate.confirmMessage', { project: folder })}</p>
+        </InstallPackagesDialog>
       )}
     </div>
   )

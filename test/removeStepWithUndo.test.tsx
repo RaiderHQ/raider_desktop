@@ -3,6 +3,7 @@ import toast, { Toaster } from 'react-hot-toast'
 import '@testing-library/jest-dom'
 import '@foundation/Translation/Backend'
 import { removeStepWithUndo } from '@foundation/removeStepWithUndo'
+import { handleSaveResult } from '@foundation/saveResult'
 import type { Test } from '@foundation/Types/test'
 import type { Step } from '@shared/types/step'
 
@@ -61,6 +62,54 @@ describe('removeStepWithUndo', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     })
     expect(s.test?.steps.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  describe('when the file was changed outside', () => {
+    const refused = { success: false, error: 'codeOwned' }
+    const NOT_REMOVED = /^Nothing was removed/
+    const save = (result: { success: boolean; error?: string }, testId = 't'): Promise<void> =>
+      act(async () => void handleSaveResult(result, testId, (key) => key))
+
+    it('says that nothing was removed, without Undo', async () => {
+      render(<Toaster />)
+      const s = store()
+      await act(async () => removeStepWithUndo(s.update, 1))
+      await save(refused)
+      expect(screen.getByText(NOT_REMOVED)).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByText('Step removed')).toBeNull(), { timeout: 3000 })
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    })
+
+    it('does not say so about a step whose removal was saved', async () => {
+      render(<Toaster />)
+      const s = store()
+      await act(async () => removeStepWithUndo(s.update, 1))
+      await save({ success: true })
+      await save(refused)
+      expect(screen.queryByText(NOT_REMOVED)).toBeNull()
+      expect(screen.getByText('Step removed')).toBeInTheDocument()
+      // Another test's save says nothing of this one
+      await act(async () => removeStepWithUndo(s.update, 1))
+      await save({ success: true }, 'other')
+      await save(refused)
+      expect(screen.getByText(NOT_REMOVED)).toBeInTheDocument()
+    })
+
+    it('says so only about this test, and about a step that was just removed', async () => {
+      render(<Toaster />)
+      await save(refused)
+      const s = store()
+      await act(async () => removeStepWithUndo(s.update, 1))
+      await save(refused, 'other')
+      expect(screen.queryByText(NOT_REMOVED)).toBeNull()
+      // An edit long after the step went
+      const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000)
+      await act(async () => removeStepWithUndo(s.update, 1))
+      now.mockReturnValue(Date.now() + 7000)
+      await save(refused)
+      now.mockRestore()
+      expect(screen.queryByText(NOT_REMOVED)).toBeNull()
+    })
   })
 
   it('does nothing without a test', () => {

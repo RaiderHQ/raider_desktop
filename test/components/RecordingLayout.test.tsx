@@ -30,6 +30,42 @@ describe('RecordingLayout', () => {
     expect(webview.getAttribute('preload')).toBe('file:///app/out/preload/recorderPreload.js')
   })
 
+  describe('a website that can not be opened', () => {
+    const URL = 'http://localhost:9/shop?a=1'
+    const open = (): { webview: HTMLElement; loadURL: ReturnType<typeof vi.fn> } => {
+      const recording = { ...actions, recordingUrl: URL, preloadPath: '/p.js' }
+      const { container } = render(layout({ recording }))
+      const webview = container.querySelector('webview') as HTMLElement
+      const loadURL = vi.fn().mockRejectedValue(new Error('ERR_CONNECTION_REFUSED'))
+      return { webview: Object.assign(webview, { loadURL }), loadURL }
+    }
+    const fail = (webview: HTMLElement, over = {}): void => {
+      const details = { errorCode: -102, isMainFrame: true, validatedURL: URL, ...over }
+      act(() => void webview.dispatchEvent(Object.assign(new Event('did-fail-load'), details)))
+    }
+
+    it('says so, and tries again', async () => {
+      const { webview, loadURL } = open()
+      expect(screen.queryByRole('alert')).toBeNull()
+      fail(webview)
+      expect(screen.getByRole('alert')).toHaveTextContent('recorder.notOpened.message')
+      await act(async () => void fireEvent.click(screen.getByText('recorder.notOpened.tryAgain')))
+      expect(loadURL).toHaveBeenCalledWith(URL)
+      expect(screen.queryByRole('alert')).toBeNull()
+      fail(webview)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      act(() => void webview.dispatchEvent(new Event('did-navigate')))
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it('is not about a part of the page, or a page that another one replaced', () => {
+      const { webview } = open()
+      fail(webview, { isMainFrame: false })
+      fail(webview, { errorCode: -3 })
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+  })
+
   it('ends getting a phone ready again by saving, as nothing is saved yet', () => {
     act(() => useRecorderStore.getState().setIsReplayingToBreakpoint(true))
     const onStop = vi.fn()

@@ -7,6 +7,7 @@ import type {
   RunPhase,
   RunRequest
 } from '@shared/types/runEvents'
+import type { PackagesQuestion } from '@shared/types/packages'
 
 /** Retained run:output is capped at this many chars (counted on chunk length). */
 const OUTPUT_CAP = 2 * 1024 * 1024
@@ -120,10 +121,12 @@ export class RunSession {
     this.cancelled = true
   }
 
+  /** Nothing ran: packages are missing, and installing them needs a yes to `packages` first. */
+  finishNeedingPackages(packages: PackagesQuestion): void {
+    this.end(null, 'needsPackages', this.counts(), packages)
+  }
+
   finish(exitCode: number | null, fallbackCounts?: RunCounts): void {
-    if (this.finished) return
-    this.drainOutput()
-    this.finished = true
     const counts = this.latest.size === 0 && fallbackCounts ? fallbackCounts : this.counts()
     const status = finishStatus({
       cancelled: this.cancelled,
@@ -131,6 +134,18 @@ export class RunSession {
       counts,
       quarantinedFails: this.opts.request.quarantinedFails === true
     })
+    this.end(exitCode, status, counts)
+  }
+
+  private end(
+    exitCode: number | null,
+    status: RunFinishedStatus,
+    counts: RunCounts,
+    packages?: PackagesQuestion
+  ): void {
+    if (this.finished) return
+    this.drainOutput()
+    this.finished = true
     this.push({
       type: 'run:finished',
       runId: this.opts.runId,
@@ -138,7 +153,8 @@ export class RunSession {
       exitCode,
       status,
       counts,
-      ...(this.trimmed ? { truncated: true } : {})
+      ...(this.trimmed ? { truncated: true } : {}),
+      ...(packages ? { packages } : {})
     })
   }
 

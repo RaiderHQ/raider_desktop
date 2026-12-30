@@ -6,13 +6,15 @@ import type { AddressInfo } from 'net'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { test, expect } from './electronApp'
 import { goToNewProject } from './helpers/navigation'
+import { runInstallingWhenAsked } from './helpers/real-install'
 
 // Rows and list items on the real gem: a project made by `raider new`, a recording against a
 // local page, a run of it, then the page's rows the other way around: the same test passes
 // again, and "Record from here" acts on the same rows.
 //
 // Opt-in: it needs Ruby with ruby_raider >= 4.3 installed, Chrome, and the network for the
-// first bundle install.
+// first bundle install. When packages are missing it installs only with GEM_HOME set to a
+// throwaway folder, never into your own Ruby.
 //   RAIDER_REAL_GEM=1 npx playwright test e2e/real-gem-rows.spec.ts
 
 const REAL = process.env.RAIDER_REAL_GEM === '1'
@@ -95,7 +97,7 @@ test.describe('Real gem: rows', () => {
     }, text.split(''))
 
   async function runPasses(page: Page): Promise<void> {
-    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    await runInstallingWhenAsked(page)
     await expect(page.getByTestId('run-phase')).not.toHaveText('Passed')
     await expect(page.getByTestId('run-phase')).toHaveText('Passed', { timeout: 10 * 60_000 })
   }

@@ -59,7 +59,8 @@ describe('get-device-settings', () => {
         deviceName: 'iPhone 15',
         platformVersion: '17.0',
         app: 'RaiderTestApp.app'
-      }
+      },
+      closesMessages: true
     })
   })
 
@@ -111,6 +112,46 @@ describe('get-device-settings', () => {
   it('returns an error when no project is open', async () => {
     await setActiveProject(null)
     expect(await getDeviceSettingsHandler(project)).toHaveProperty('error')
+  })
+})
+
+describe("an iPhone's messages", () => {
+  const keep = (): Promise<object> => saveDeviceSettingsHandler(project, { keepsMessages: true })
+
+  it.each(['ios-3.11', 'ios-3.12', 'ios-4.3', 'cross_platform-4.3'])(
+    'stay open once asked for in %s, and nothing else changes',
+    async (name) => {
+      const caps = fixture(`${name}.capabilities.yml`)
+      await openProject(caps)
+      expect(await getDeviceSettingsHandler(project)).toMatchObject({ closesMessages: true })
+      expect(await keep()).toEqual({ ok: true })
+      expect(await readFile(capsPath(), 'utf-8')).toBe(
+        caps.replace('autoDismissAlerts: true', 'autoDismissAlerts: false')
+      )
+      expect(await getDeviceSettingsHandler(project)).not.toHaveProperty('closesMessages')
+    }
+  )
+
+  it('keeps a comment and Windows line ends', async () => {
+    const line = 'platformName: iOS\r\nappium:options:\r\n  autoDismissAlerts: true  # why\r\n'
+    await openProject(line)
+    expect(await keep()).toEqual({ ok: true })
+    expect(await readFile(capsPath(), 'utf-8')).toBe(line.replace('true', 'false'))
+  })
+
+  it('are no matter on Android, or without the setting, or for another value', async () => {
+    const android = fixture('android-4.3.capabilities.yml')
+    const without = fixture('ios-4.3.capabilities.yml').replace(/.*autoDismiss.*\n/, '')
+    for (const caps of [android, without]) {
+      await openProject(caps)
+      expect(await getDeviceSettingsHandler(project)).not.toHaveProperty('closesMessages')
+      expect(await keep()).toHaveProperty('error')
+      expect(await readFile(capsPath(), 'utf-8')).toBe(caps)
+    }
+    await openProject(fixture('ios-4.3.capabilities.yml'))
+    expect(await saveDeviceSettingsHandler(project, { keepsMessages: 'no' })).toHaveProperty(
+      'error'
+    )
   })
 })
 

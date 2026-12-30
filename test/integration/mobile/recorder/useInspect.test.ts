@@ -303,6 +303,48 @@ describe('tapping it', () => {
   })
 })
 
+describe('a button on a message of the app', () => {
+  it.each([
+    ['id', 'android:id/button1'],
+    ['text', 'OK']
+  ] as const)(
+    'is waited for before going back, found by the chosen option: %s',
+    async (way, is) => {
+      await start('android', 'and-alert')
+      const ok = inspect({ x: 900, y: 1370 })
+      fake.answer = ({ path }): unknown => {
+        if (!path.endsWith('/click')) return undefined
+        fake.show(fixture('and-detail'))
+        return null
+      }
+      expect(await use(ok, 'tap', optionOf(ok, way, is))).toEqual({})
+      // Looking at something is no step
+      inspect({ element: 0 })
+      await actOnPhone(screen().revision, { kind: 'back' })
+      const [tapped, waited, back] = steps()
+      expect(tapped).toMatchObject({ kind: 'click' })
+      expect(waited).toMatchObject({ kind: 'wait', until: 'hidden' })
+      expect(back).toMatchObject({ kind: 'back' })
+      const { element } = tapped as Extract<Step, { kind: 'click' }>
+      expect(Object.values(element.locator!)).toContain(is)
+      expect((waited as { element?: unknown }).element).toEqual(element)
+    }
+  )
+
+  it('is not for its place, as for a click on the picture', async () => {
+    await start('android', 'and-alert')
+    const ok = inspect({ x: 900, y: 1370 })
+    fake.answer = ({ path }): unknown => {
+      if (!path.endsWith('/click')) return undefined
+      fake.show(fixture('and-detail'))
+      return null
+    }
+    await use(ok, 'tap', optionOf(ok, 'place'))
+    await actOnPhone(screen().revision, { kind: 'back' })
+    expect(steps().map(({ kind }) => kind)).toEqual(['click', 'back'])
+  })
+})
+
 describe('while the phone is still busy', () => {
   /** Does something the first time that the phone is asked for this */
   const during = (end: string, change: () => unknown): void => {

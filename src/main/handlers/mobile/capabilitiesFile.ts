@@ -165,7 +165,7 @@ function assertOnlyChanged(before: string, after: string, apply: (root: YamlMap)
   throw new DeviceFileError('changed')
 }
 
-type YamlMap = { [key: string]: YamlMap | string }
+type YamlMap = { [key: string]: YamlMap | string | boolean }
 
 /**
  * Sets the given keys in a block's appium:options, as `key: 'value'`. Every other line stays
@@ -211,6 +211,26 @@ export function writeDeviceFields(capsText: string, block: DeviceBlock, edit: De
     const parent = block === 'top' ? root : (root[block] as YamlMap)
     const options = (parent['appium:options'] ??= {}) as YamlMap
     for (const [key, value] of entries) options[key] = value
+  })
+  return text
+}
+
+/** Turns off the iPhone setting that closes the app's own messages; the rest stays as it is */
+export function writeKeepMessages(capsText: string, block: 'top' | 'ios'): string {
+  const all = capsText.split('\n')
+  const at = findOptionsLine(all, block)
+  if (at === -1) throw new DeviceFileError('block')
+  const key = 'autoDismissAlerts'
+  const matches = childLines(all, at).own.filter((i) => readScalar(all[i], key) !== null)
+  if (matches.length !== 1) throw new DeviceFileError('duplicate')
+  const [target] = matches
+  const line = splitScalar(all[target], key) as Scalar
+  assertOneLine(all, target)
+  all[target] = `${line.head} false${line.tail}`
+  const text = all.join('\n')
+  assertOnlyChanged(capsText, text, (root) => {
+    const parent = block === 'top' ? root : (root[block] as YamlMap)
+    ;(parent['appium:options'] as YamlMap)[key] = false
   })
   return text
 }

@@ -4,6 +4,7 @@ import { Notification } from 'electron'
 import yaml from 'js-yaml'
 import { appState } from '../appState'
 import { assertRealInside, resolveInside } from '../tests/sidecar'
+import { lacksPackages } from '../gem/gemJson'
 import { readRunLog } from './runLog'
 import { isPlainObject, isScheduleName } from '../../../shared/schedules'
 
@@ -20,6 +21,8 @@ export const SCHEDULE_FAILED_TITLE = 'Scheduled run failed'
 const testsFailed = (name: string, failed: number, total: number): string =>
   `${name}: ${failed} of ${total} ${total === 1 ? 'test' : 'tests'} failed`
 const couldNotStart = (name: string): string => `${name} could not start`
+const packagesMissing = (name: string): string =>
+  `${name} could not start: packages are missing. Run a test, and Raider asks to install them.`
 const failedPlain = (name: string): string => `${name} failed`
 
 const DEBOUNCE_MS = 300
@@ -80,6 +83,7 @@ const isCount = (value: unknown): value is number =>
 
 /** The banner text for a run line of the schedule `name` (a valid schedule name). */
 export function scheduleFailedBody(name: string, line: Record<string, unknown>): string {
+  if (lacksPackages(line)) return packagesMissing(name)
   if (line.status === 'setup_error') return couldNotStart(name)
   const counts = isPlainObject(line.counts) ? line.counts : {}
   const { failed, total } = counts

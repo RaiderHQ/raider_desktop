@@ -21,6 +21,25 @@ const StepRemovedToast: React.FC<{ onUndo: () => void }> = ({ onUndo }) => (
   </span>
 )
 
+// What the toasts say that can still be open
+const recent = new Map<string, { testId: string; until: number }>()
+
+/** The test was saved without them: a change that is refused later isn't about them */
+export function stepsWereRemoved(testId: string): void {
+  recent.forEach((about, id) => about.testId === testId && recent.delete(id))
+}
+
+/** The file refused the change, as it was edited outside the app: the step is still in the test */
+export function stepsNotRemoved(testId: string): void {
+  const ids = [...recent].flatMap(([id, about]) =>
+    about.testId === testId && about.until > Date.now() ? [id] : []
+  )
+  recent.clear()
+  if (ids.length === 0) return
+  ids.forEach((id) => toast.dismiss(id))
+  toast(i18n.t('steps.notRemoved'), { duration: UNDO_WINDOW_MS, id: 'steps-not-removed' })
+}
+
 /**
  * Removes a step from the active test at once and offers Undo for a few seconds,
  * since the × on a step has no confirmation. Undo puts the step back in front of
@@ -46,10 +65,13 @@ export function removeStepWithUndo(updateActiveTest: UpdateTest, index: number):
       const at = after >= 0 ? after : Math.min(index, prev.steps.length)
       return { ...prev, steps: [...prev.steps.slice(0, at), step, ...prev.steps.slice(at)] }
     })
+    recent.delete(toastId)
     toast.dismiss(toastId)
   }
+  const id = `step-removed-${step.id}`
+  recent.set(id, { testId, until: Date.now() + UNDO_WINDOW_MS })
   toast((instance) => <StepRemovedToast onUndo={() => undo(instance.id)} />, {
     duration: UNDO_WINDOW_MS,
-    id: `step-removed-${step.id}`
+    id
   })
 }
