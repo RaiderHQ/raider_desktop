@@ -33,10 +33,10 @@ const saveDeviceSettings = vi.fn()
 const props = { onCancel: vi.fn(), onStop: vi.fn(), onRecordAgain: vi.fn() }
 
 /** The picture is shown at half its size */
-const picture = (): HTMLElement => {
+const picture = (top = 20): HTMLElement => {
   const shown = screen.getByTestId('phone-screen')
   shown.getBoundingClientRect = (): DOMRect =>
-    ({ left: 10, top: 20, width: 200, height: 400 }) as DOMRect
+    ({ left: 10, top, right: 210, bottom: top + 400, width: 200, height: 400 }) as DOMRect
   return shown
 }
 const press = async (from: [number, number], to = from): Promise<void> => {
@@ -160,6 +160,7 @@ describe('PhoneRecorder', () => {
     vi.useFakeTimers()
     render(<PhoneRecorder {...props} />)
     const shown = picture()
+    fireEvent.pointerMove(shown, { clientX: 110, clientY: 220 })
     for (let i = 0; i < 3; i++) fireEvent.wheel(shown, { clientX: 110, clientY: 220, deltaY: 30 })
     await act(async () => vi.advanceTimersByTime(200))
     expect(actOnPhone).toHaveBeenCalledTimes(1)
@@ -169,33 +170,75 @@ describe('PhoneRecorder', () => {
     )
   })
 
-  it('leaves the wheel to the page when it began to turn outside the picture', async () => {
-    vi.useFakeTimers()
-    render(<PhoneRecorder {...props} />)
+  describe('the wheel in a small window, where the page scrolls too', () => {
     const wait = (ms: number): Promise<void> =>
       act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
-    const turn = (on: HTMLElement, clientY = 220): boolean =>
-      fireEvent.wheel(on, { clientX: 110, clientY, deltaY: 30 })
-    turn(screen.getByRole('status'))
-    // The picture slid under the pointer
-    for (const pause of [16, 16, 400]) {
-      await wait(pause)
-      turn(picture())
-    }
-    // Still turning while the pointer moves
-    await wait(16)
-    turn(picture(), 240)
-    await wait(300)
-    expect(actOnPhone).not.toHaveBeenCalled()
-    // The pointer went elsewhere after a rest, or stayed for longer
-    turn(picture(), 260)
-    await wait(1200)
-    expect(actOnPhone).toHaveBeenCalledTimes(1)
-    turn(screen.getByRole('status'), 260)
-    await wait(1200)
-    turn(picture(), 260)
-    await wait(200)
-    expect(actOnPhone).toHaveBeenCalledTimes(2)
+    const at = (clientY: number): object => ({ clientX: 110, clientY })
+    const move = (clientY: number): boolean => fireEvent.pointerMove(document.body, at(clientY))
+    const turn = (clientY: number, on = picture(311)): boolean =>
+      fireEvent.wheel(on, { ...at(clientY), deltaY: 120 })
+    const swipes = (): number => actOnPhone.mock.calls.length
+    beforeEach(() => {
+      vi.useFakeTimers()
+      render(<PhoneRecorder {...props} />)
+      picture(430)
+    })
+
+    it('stays with the page when the picture has slid under the pointer already', async () => {
+      move(400)
+      // Chromium scrolls first, then says so, and says that the pointer moved though it didn't
+      turn(400)
+      move(400)
+      for (const pause of [16, 200, 900]) {
+        await wait(pause)
+        turn(400)
+      }
+      await wait(200)
+      expect(swipes()).toBe(0)
+      // After a rest it is about the picture
+      await wait(1000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('is about the picture as soon as the pointer moves there', async () => {
+      move(400)
+      turn(400)
+      await wait(16)
+      move(410)
+      turn(410)
+      await wait(300)
+      // Still the same turn of a trackpad
+      expect(swipes()).toBe(0)
+      move(420)
+      turn(420)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('does nothing when the picture came to a resting pointer, until that moves or clicks', async () => {
+      move(400)
+      await wait(5000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(0)
+      fireEvent.pointerDown(picture(311), { ...at(400), button: 1 })
+      await wait(1000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('stays with the page when the pointer left the picture', async () => {
+      picture(311)
+      move(400)
+      move(200)
+      picture(100)
+      turn(200, picture(100))
+      await wait(200)
+      expect(swipes()).toBe(0)
+    })
   })
 
   it('takes nothing while the phone is working, and says so', async () => {
