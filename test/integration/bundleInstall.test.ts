@@ -145,8 +145,8 @@ describe('stopping an install', () => {
 
   // What Bundler 2.4.19, 2.6.9 and 4.0.20 print about a package file that was cut off
   it('explains a damaged download', async () => {
-    const cache = path.join(project, 'vendor', 'my gems', 'ruby', '3.2.0', 'cache')
-    fs.mkdirSync(path.join(cache, '..', 'specifications'), { recursive: true })
+    place.folder = path.join(project, 'vendor', 'my gems', 'ruby', '3.2.0')
+    const cache = path.join(place.folder, 'cache')
     const says = (cache: string): string[] => [
       `Exception while verifying ${cache}/chunky_png-1.4.0.gem\n--- ERROR REPORT TEMPLATE ---\n\nNoMethodError: undefined method \`size' for nil:NilClass\n`,
       `--- ERROR REPORT TEMPLATE ---\n\n\`\`\`\nGem::Package::FormatError: package metadata is missing in ${cache}/chunky_png-1.4.0.gem\n`

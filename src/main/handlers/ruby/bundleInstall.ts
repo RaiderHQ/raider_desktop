@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import path from 'path'
 import { ensureUtf8Locale } from '../../utils/locale'
 import { interruptTree, killTree } from '../run/stopChild'
 import { notWritable } from './notWritable'
+import { packagesPlace } from './packagesPlace'
 import { CommandType } from '@foundation/Types/commandType'
 
 /** How a run keeps hold of an install, so that it can stop it */
@@ -24,11 +24,16 @@ const GRACE_MS = 10_000
 const DAMAGED =
   /(?:Exception while verifying|package metadata is missing in) (.+[\\/]cache)[\\/][^\\/\n]+\.gem/
 
-function damagedDownload(printed: string): string | null {
+async function damagedDownload(
+  printed: string,
+  projectPath: string,
+  rubyCommand: string
+): Promise<string | null> {
   const cache = DAMAGED.exec(printed)?.[1]
-  // Only downloads may be deleted. A project can keep its packages in its own vendor/cache, and
-  // that one has no specifications beside it
-  if (!cache || !existsSync(path.join(path.dirname(cache), 'specifications'))) return null
+  if (!cache) return null
+  // Only downloads may be deleted: a project can keep its own copies, in vendor/cache
+  const place = (await packagesPlace(rubyCommand, projectPath))?.folder
+  if (!place || path.resolve(cache) !== path.resolve(place, 'cache')) return null
   return `a downloaded file seems to be damaged. That can happen when an installation is stopped. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
 }
 
@@ -116,7 +121,7 @@ const handler = async (
     const printed = `${result.stderr}\n${result.stdout}`
     const error =
       (await notWritable(printed, normalizedPath, rubyCommand)) ||
-      damagedDownload(printed) ||
+      (await damagedDownload(printed, normalizedPath, rubyCommand)) ||
       result.stderr.trim() ||
       stdout ||
       `Bundle install failed (exit code ${result.exitCode}). Try running "bundle install" manually in the project directory.`
