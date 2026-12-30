@@ -16,6 +16,8 @@ export interface ReplayOptions {
   timeoutMs: number
   signal: AbortSignal
   onProgress: (done: number, skipped: boolean) => void
+  /** Before a tap, when what it is on is there */
+  beforeTap?: (step: Step) => Promise<void> | undefined
 }
 
 export interface ReplayResult {
@@ -31,7 +33,7 @@ class StepFailed extends Error {}
 export async function replayOnPhone(
   phone: Phone,
   recorded: Step[],
-  { timeoutMs, signal, onProgress }: ReplayOptions
+  { timeoutMs, signal, onProgress, beforeTap }: ReplayOptions
 ): Promise<ReplayResult> {
   /** Waits until `done` says yes; an element that isn't there answers with null */
   const until = async <T>(
@@ -95,9 +97,17 @@ export async function replayOnPhone(
       case 'openApp':
         // It has just been opened
         return true
-      case 'click':
-        await phone.tap(await ready(step.element))
+      case 'click': {
+        let id = await ready(step.element)
+        const looking = beforeTap?.(step)
+        if (looking) {
+          await looking
+          // The app went on meanwhile
+          id = await ready(step.element)
+        }
+        await phone.tap(id)
         return true
+      }
       case 'type': {
         const name = secretNameOf(step)
         if (step.secret && !isValidSecretName(name)) {

@@ -1109,6 +1109,63 @@ describe('on Android', () => {
       expect(await replayStepsOnPhone(steps().slice(1))).toMatchObject({ success: true })
     })
 
+    describe('when the recording goes on after it', () => {
+      const ok = {
+        id: 'ok',
+        kind: 'click',
+        element: { ...button, strategy: 'xpath', value: '', os: 'android' }
+      }
+      const check = { id: 'check', kind: 'assert', check: 'displayed' }
+      const goOnAfter = async (screenBefore: string, replayed: object[]): Promise<Step[]> => {
+        await open('android', screenBefore)
+        await startPhoneRecording(project)
+        fake.answer = ({ path }): unknown => {
+          if (!path.endsWith('/click')) return undefined
+          fake.show(fixture('and-detail'))
+          return null
+        }
+        expect(await replayStepsOnPhone(replayed)).toMatchObject({ success: true })
+        await act({ kind: 'back' })
+        return steps()
+      }
+      const waits = [{ kind: 'wait', until: 'hidden', element: button }, { kind: 'back' }]
+
+      it('waits as well', async () => {
+        expect(await goOnAfter('and-alert', [ok])).toMatchObject(waits)
+      })
+
+      it('still taps when there was no picture to look at', async () => {
+        await open('android', 'and-alert')
+        await startPhoneRecording(project)
+        let pictures = 0
+        fake.answer = ({ path }): unknown => {
+          if (path === '/screenshot' && pictures++ === 0) throw new Error('No picture')
+          return undefined
+        }
+        expect(await replayStepsOnPhone([ok])).toMatchObject({ success: true })
+        expect(fake.received.filter(({ path }) => path.endsWith('/click'))).toHaveLength(1)
+      })
+
+      it('waits also when a check came after the message', async () => {
+        const locator = { by: 'resourceId', value: 'add-to-cart-button' }
+        const there = { ...check, element: { ...ok.element, locator } }
+        expect(await goOnAfter('and-alert', [ok, there])).toMatchObject(waits)
+      })
+
+      it('does not wait again, or after a tap that was on no message', async () => {
+        const gone = { id: 'gone', kind: 'wait', until: 'hidden', element: ok.element }
+        expect((await goOnAfter('and-alert', [ok, gone])).map(({ kind }) => kind)).toEqual(['back'])
+        mocks.send.mockClear()
+        await stopPhoneRecording()
+        await fake.close()
+        const locator = { by: 'resourceId', value: 'product-item-1' }
+        const product = { ...ok, element: { ...ok.element, locator } }
+        expect((await goOnAfter('and-catalog', [product])).map(({ kind }) => kind)).toEqual([
+          'back'
+        ])
+      })
+    })
+
     it('does not wait after another step', async () => {
       await onMessage('and-detail')
       const { rect } = screen().elements.find(({ tappable, visible }) => tappable && visible)!
