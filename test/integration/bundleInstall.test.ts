@@ -50,12 +50,16 @@ describe('bundleInstall handler', () => {
   })
 
   it('returns timeout error when exitCode is null', async () => {
-    mockSafeExec.mockResolvedValue({ stdout: '', stderr: '', exitCode: null })
+    mockSafeExec.mockResolvedValue({
+      stdout: 'Fetching rspec',
+      stderr: 'Command timed out after 120000ms',
+      exitCode: null
+    })
 
     const result = await handler('/project', 'ruby')
 
     expect(result.success).toBe(false)
-    expect(result.error).toContain('timed out')
+    expect(result.error).toBe('it took longer than 2 minutes. Run the tests again to go on.')
   })
 
   it('returns permission denied error', async () => {

@@ -5,8 +5,12 @@ import type { PackagesPlace } from '../../../shared/types/packages'
 
 const MARK = 'raider-place:'
 // No $, backtick or double quote: it stands in double quotes, for sh and for cmd
-const script = (folder: string): string =>
-  `puts '${MARK}' + JSON.generate([RUBY_VERSION, ${folder}, Gem.dir])`
+const script = (folder: string, shared: string): string =>
+  `puts '${MARK}' + JSON.generate([RUBY_VERSION, ${folder}, ${shared}])`
+// `gem install` turns to the user's own folder when Ruby's can't be written. `bundle install`
+// doesn't: it stops with an error then.
+const GEM_INSTALL_DIR =
+  '(Gem.respond_to?(:default_user_install) && Gem.default_user_install) ? Gem.user_dir : Gem.dir'
 
 /**
  * Where packages go: with a project, where Bundler puts that project's (its own settings can
@@ -18,10 +22,10 @@ export async function packagesPlace(
   projectPath?: string
 ): Promise<PackagesPlace | null> {
   if (!isValidRubyCommand(rubyCommand)) return null
-  const [load, folder] = projectPath
-    ? ['-rbundler -rjson', 'Bundler.bundle_path.to_s']
-    : ['-rjson', 'Gem.dir']
-  const result = await safeExec(`${rubyCommand} ${load} -e "${script(folder)}"`, {
+  const [load, ask] = projectPath
+    ? ['-rbundler -rjson', script('Bundler.bundle_path.to_s', 'Gem.dir')]
+    : ['-rjson', script(GEM_INSTALL_DIR, GEM_INSTALL_DIR)]
+  const result = await safeExec(`${rubyCommand} ${load} -e "${ask}"`, {
     ...(projectPath ? { cwd: projectPath } : {}),
     timeout: 20_000
   })

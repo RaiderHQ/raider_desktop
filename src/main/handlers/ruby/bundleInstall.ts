@@ -19,6 +19,13 @@ const handler = async (projectPath: string, rubyCommand: string): Promise<Comman
 
     const result = await safeExec(command, { cwd: normalizedPath, timeout: 120_000 })
 
+    if (result.exitCode === null) {
+      return {
+        success: false,
+        output: result.stdout.trim(),
+        error: 'it took longer than 2 minutes. Run the tests again to go on.'
+      }
+    }
     if (result.exitCode !== 0) {
       if (result.stderr.includes('permission denied')) {
         return {
@@ -34,8 +41,6 @@ const handler = async (projectPath: string, rubyCommand: string): Promise<Comman
 
       if (stderr || stdout) {
         errorMessage = stderr || stdout
-      } else if (result.exitCode === null) {
-        errorMessage = 'Bundle install timed out. Try running "bundle install" manually in the project directory.'
       } else {
         errorMessage = `Bundle install failed (exit code ${result.exitCode}). Try running "bundle install" manually in the project directory.`
       }

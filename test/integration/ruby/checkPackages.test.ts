@@ -50,7 +50,7 @@ beforeEach(() => {
 afterEach(() => {
   fs.rmSync(project, { recursive: true, force: true })
   // Whatever it finds, a check never installs
-  for (const [command] of exec.mock.calls) expect(command).not.toMatch(/install|update/)
+  for (const [command] of exec.mock.calls) expect(command).not.toMatch(/\b(install|update)\b/)
 })
 
 describe('checkPackages', () => {
@@ -83,11 +83,19 @@ describe('checkPackages', () => {
   it.each([
     ['no Gemfile', 'Could not locate Gemfile', 10],
     ['another Ruby', 'Your Ruby version is 3.4.12, but your Gemfile specified 2.7.0', 18],
-    ['a broken Gemfile', '[!] There was an error parsing `Gemfile`', 4],
-    ['a timeout', 'Command timed out after 120000ms', null]
+    ['a broken Gemfile', '[!] There was an error parsing `Gemfile`', 4]
   ])('%s is an error to show, not a question', async (_what, stderr, exitCode) => {
     bundle = { stderr, exitCode }
     expect(await checkPackages(project, 'ruby')).toEqual({ state: 'failed', error: stderr })
+  })
+
+  it('gives a slow check two minutes, and then says so in plain words', async () => {
+    bundle = { stderr: 'Command timed out after 120000ms', exitCode: null }
+    expect(await checkPackages(project, 'ruby')).toEqual({
+      state: 'failed',
+      error: 'it took longer than 2 minutes. Run the tests again.'
+    })
+    expect(exec.mock.calls[0][1]).toMatchObject({ timeout: 120_000 })
   })
 
   it('still asks when Ruby does not say where packages go', async () => {
@@ -127,6 +135,21 @@ describe('packagesPlace', () => {
   it('without a project it asks where gem install puts packages', async () => {
     expect(await packagesPlace('ruby')).toMatchObject({ folder: RUBY_DIR, shared: true })
     expect(exec.mock.calls[0][0]).not.toContain('Bundler')
+  })
+
+  // `gem install` turns to the user's own folder then; `bundle install` never does
+  it("without a project it names the user's own folder when Ruby's can't be written", async () => {
+    await packagesPlace('ruby')
+    await packagesPlace('ruby', project)
+    const [gem, bundler] = exec.mock.calls.map(([command]) => command as string)
+    expect(gem).toContain('Gem.default_user_install')
+    expect(bundler).not.toContain('user_install')
+
+    place = placeIs('/home/me/.gem/ruby/3.4.0', '/home/me/.gem/ruby/3.4.0')
+    expect(await packagesPlace('ruby')).toMatchObject({
+      folder: '/home/me/.gem/ruby/3.4.0',
+      shared: true
+    })
   })
 
   it('runs nothing for a command that is not a Ruby', async () => {

@@ -19,6 +19,13 @@ const handler = async (projectPath: string, rubyCommand: string): Promise<Comman
 
     const result = await safeExec(command, { cwd: normalizedPath, timeout: 120_000 })
 
+    if (result.exitCode === null) {
+      return {
+        success: false,
+        output: '',
+        error: 'it took longer than 2 minutes. Run the tests again.'
+      }
+    }
     if (result.exitCode !== 0) {
       // 'bundle check' returns a non-zero exit code if gems are missing.
       // This is an expected failure, not a critical error.
