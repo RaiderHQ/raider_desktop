@@ -237,6 +237,17 @@ describe('runner', () => {
     expect(vi.mocked(pushToLongship).mock.calls[0][0]).toBe(true)
   })
 
+  it('hides a password of the environment in the output, also without a line end', async () => {
+    const HIDDEN = '(hidden, because it could be a password)'
+    vi.stubEnv('RAIDER_SECRET_1', 'From-env-1')
+    script = { steps: [{ stdout: 'I type From-env-1\nand From-env-1' }], exitCode: 0 }
+    const runId = await run()
+    await finishedEvent(runId)
+    vi.unstubAllEnvs()
+    const output = ofRun(runId).map((e) => (e.type === 'run:output' ? e.chunk : ''))
+    expect(output.join('')).toBe(`I type ${HIDDEN}\nand ${HIDDEN}`)
+  })
+
   it('a parallel run splits output by worker prefix and tags events with the worker', async () => {
     script = {
       steps: [
