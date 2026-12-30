@@ -6,6 +6,7 @@ import type {
   TraceOpenError,
   TraceOpenResult
 } from '../../../shared/types/raiderTrace'
+import { hideInTrace } from '../results/readResults'
 import {
   readZipDirectory,
   readZipEntry,
@@ -126,7 +127,7 @@ async function openOne(realPath: string): Promise<TraceOpenResult> {
       if (step.snapshot !== null) referenced.add(step.snapshot)
     }
     const traceId = remember({ realPath, buf, entries, referenced })
-    return { ok: true, traceId, index: parsed.index }
+    return { ok: true, traceId, index: await hideInTrace(parsed.index) }
   } catch (error) {
     return fail(error instanceof ZipRefused ? error.reason : 'damaged')
   }

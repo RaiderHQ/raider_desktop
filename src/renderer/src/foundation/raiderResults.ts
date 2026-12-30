@@ -15,7 +15,7 @@ interface DirNode {
 
 export interface RaiderResultsApi {
   readDirectory: (folderPath: string) => Promise<DirNode[]>
-  readFile: (
+  readResults: (
     filePath: string
   ) => Promise<{ success: boolean; data?: string; error?: string; notAllowed?: boolean }>
 }
@@ -259,7 +259,7 @@ export const loadRaiderResults = async (
 
   const parsed: Candidate[] = []
   for (const node of files) {
-    const res = await api.readFile(node.path as string)
+    const res = await api.readResults(node.path as string)
     if (!res.success || !res.data) {
       onError?.(node.name, res.error ?? 'could not read file', !!res.notAllowed)
       continue

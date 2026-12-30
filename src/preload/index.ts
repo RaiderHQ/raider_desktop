@@ -107,6 +107,8 @@ const api = {
     error?: string
     notAllowed?: true
   }> => ipcRenderer.invoke('read-file', filePath),
+  readResults: (filePath: string): Promise<{ success: boolean; data?: string; error?: string; notAllowed?: true }> =>
+    ipcRenderer.invoke('read-results', filePath),
   readImage: async (
     filePath: string
   ): Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }> =>

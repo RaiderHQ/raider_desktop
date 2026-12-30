@@ -35,6 +35,7 @@ import { reporterVersion, supportsLiveEvents } from './reporterVersion'
 import { EventTail } from './eventTail'
 import { Translator } from './translate'
 import { RunSession } from './runSession'
+import { outputMask } from './outputMask'
 import { OutputPrefixParser } from './outputPrefix'
 import { interruptTree, killTree } from './stopChild'
 import { acquireRunning, releaseRunning, type RunningLock } from '../schedules/runningFile'
@@ -566,10 +567,11 @@ async function launch(
     const parsers = parallel
       ? { stdout: new OutputPrefixParser(), stderr: new OutputPrefixParser() }
       : null
+    const mask = outputMask((...printed) => session.output(...printed))
     const onOutput = (stream: 'stdout' | 'stderr', chunk: string): void => {
-      if (!parsers) return session.output(stream, chunk)
+      if (!parsers) return mask.push(stream, chunk)
       for (const { worker, text } of parsers[stream].push(chunk))
-        session.output(stream, text, worker)
+        mask.push(stream, text, worker)
     }
     child.stdout?.setEncoding('utf8')
     child.stderr?.setEncoding('utf8')
@@ -594,9 +596,10 @@ async function launch(
         if (parsers) {
           for (const stream of ['stdout', 'stderr'] as const) {
             for (const { worker, text } of parsers[stream].flush())
-              session.output(stream, text, worker)
+              mask.push(stream, text, worker)
           }
         }
+        mask.flush()
         // Degraded mode, or live mode that never saw a plan (formatter not loaded): count
         // from run.json. Its finished_at may have only second precision, so compare from
         // the start's second
