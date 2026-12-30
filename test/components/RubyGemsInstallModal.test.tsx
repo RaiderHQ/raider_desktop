@@ -61,13 +61,13 @@ describe('RubyGemsInstallModal', () => {
   it('calls onInstall when the Install button is clicked', async () => {
     render(<RubyGemsInstallModal {...defaultProps} />)
     await screen.findByText('/gems')
-    fireEvent.click(screen.getByText('recorder.rubyGemsInstallModal.yes'))
+    fireEvent.click(screen.getByText('packages.install'))
     expect(defaultProps.onInstall).toHaveBeenCalledTimes(1)
   })
 
   it('calls onClose when the No button is clicked', () => {
     render(<RubyGemsInstallModal {...defaultProps} />)
-    fireEvent.click(screen.getByText('recorder.rubyGemsInstallModal.no'))
+    fireEvent.click(screen.getByText('packages.notNow'))
     expect(defaultProps.onClose).toHaveBeenCalledTimes(1)
   })
 })

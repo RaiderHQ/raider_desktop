@@ -490,7 +490,7 @@ describe('MainTemplate tests updates', () => {
           missingGems: ['rspec']
         })
         renderAt('/overview')
-        const button = await screen.findByText('recorder.rubyGemsInstallModal.yes')
+        const button = await screen.findByText('packages.install')
         await waitFor(() => expect(button).toBeEnabled())
         await act(async () => {
           fireEvent.click(button)
@@ -506,7 +506,7 @@ describe('MainTemplate tests updates', () => {
           missingGems: ['rspec']
         })
         renderAt('/overview')
-        const button = await screen.findByText('recorder.rubyGemsInstallModal.no')
+        const button = await screen.findByText('packages.notNow')
         await act(async () => {
           fireEvent.click(button)
         })
@@ -521,7 +521,7 @@ describe('MainTemplate tests updates', () => {
           missingGems: ['rspec']
         })
         renderAt('/overview')
-        expect(await screen.findByText('recorder.rubyGemsInstallModal.yes')).toBeInTheDocument()
+        expect(await screen.findByText('packages.install')).toBeInTheDocument()
         expect(screen.queryByText('recorder.rubyInstallModal.continue')).not.toBeInTheDocument()
       })
 

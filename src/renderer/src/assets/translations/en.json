@@ -34,7 +34,7 @@
       "checking": "Checking Ruby and Ruby Raider…",
       "ready": "Ruby {{ruby}} · Ruby Raider {{raider}} ✓",
       "noRuby": "Ruby isn't installed, or Raider can't find it.",
-      "missingGems": "Gems Raider needs are missing: {{gems}}.",
+      "missingGems": "Packages Raider needs are missing: {{gems}}.",
       "noRaider": "Raider can't find Ruby Raider.",
       "tooOld": "Ruby Raider {{version}} is installed; Raider needs 4.0.",
       "checkFailed": "Raider couldn't check Ruby.",
@@ -571,7 +571,7 @@
       "loading": "Loading schedules…",
       "needsUpdate": "Scheduling needs ruby_raider 4.2 or later.",
       "updateHint": "Update ruby_raider in this project to 4.2 to schedule tests.",
-      "needsInstall": "Install this project's gems (bundle install) to schedule tests.",
+      "needsInstall": "This project's packages have to be installed before it can have schedules. Run a test, and Raider asks to install them.",
       "oldSchedules": "This project has schedules from ruby_raider 4.1. Update to 4.2 to replace them.",
       "dismiss": "Dismiss"
     },
@@ -731,9 +731,7 @@
     },
     "rubyGemsInstallModal": {
       "title": "Install the packages Raider needs?",
-      "message": "Raider needs packages that aren't on this computer yet: {{missingGems}}.",
-      "yes": "Install",
-      "no": "Not now"
+      "message": "Raider needs packages that aren't on this computer yet: {{missingGems}}."
     },
     "mainRecorderPanel": {
       "newTest": "New Test",
@@ -1699,11 +1697,11 @@
     "andMore_other": "{{names}} and {{count}} more",
     "finding": "Finding out where they go…",
     "shared": "They go into the Ruby on this computer (version {{version}}), in this folder:",
-    "othersUseIt": "Other projects on this computer use this Ruby too.",
+    "othersUseIt": "Other projects on this computer can use this Ruby too.",
     "raiderChanges": "The version of Ruby Raider that you use outside this app can change.",
     "ownFolder": "They go into the folder that is set for this project's packages:",
     "rubyStays": "The packages in the Ruby on this computer stay as they are.",
-    "placeUnknown": "Raider couldn't find out which folder they go into. It is most likely the Ruby on this computer, which other projects use too.",
+    "placeUnknown": "Raider couldn't find out which folder they go into. It is most likely the Ruby on this computer, which other projects can use too.",
     "after": "Once they are installed, the tests run. If you choose Not now, nothing is installed, and you can still record and edit tests.",
     "install": "Install",
     "notNow": "Not now",
@@ -1717,8 +1715,8 @@
   "versionUnknown": "Ruby Raider Version: not found",
   "projectUpdate": {
     "title": "This project needs ruby_raider 4.0",
-    "message": "It uses ruby_raider {{version}}. Raider records and runs tests only with 4.0 or later: change the Gemfile pin to ~> 4.0 and run bundle update ruby_raider, or let Raider do it.",
-    "messageUnknown": "It pins ruby_raider below 4.0. Raider records and runs tests only with 4.0 or later: change the Gemfile pin to ~> 4.0 and run bundle update ruby_raider, or let Raider do it.",
+    "message": "It uses ruby_raider {{version}}. Raider records and runs tests only with 4.0 or later. Raider can update the project for you.",
+    "messageUnknown": "It is set to use a ruby_raider version below 4.0. Raider records and runs tests only with 4.0 or later. Raider can update the project for you.",
     "button": "Update ruby_raider",
     "confirmTitle": "Update ruby_raider to 4.0?",
     "confirmMessage": "Raider will set {{project}} to use Ruby Raider 4.0, and install that version and the packages it needs.",
@@ -1726,7 +1724,7 @@
     "updating": "Updating ruby_raider…",
     "done": "ruby_raider is on 4.0. The project reloaded.",
     "failed": "Raider couldn't update ruby_raider.",
-    "failedRepinned": "Raider couldn't finish the update. The Gemfile already pins ruby_raider ~> 4.0: run bundle update ruby_raider in the project to finish."
+    "failedRepinned": "Raider couldn't finish the update. The project is already set to use ruby_raider 4.0. Try the update again. If Raider no longer offers it, run a test, and Raider asks to install what is missing."
   },
   "device": {
     "title": "Device settings",

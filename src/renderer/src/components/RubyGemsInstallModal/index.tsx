@@ -29,8 +29,6 @@ const RubyGemsInstallModal: React.FC<RubyGemsInstallModalProps> = ({
       title={t('recorder.rubyGemsInstallModal.title')}
       place={place}
       withRaider={missingGems.includes('ruby_raider')}
-      installLabel={t('recorder.rubyGemsInstallModal.yes')}
-      notNowLabel={t('recorder.rubyGemsInstallModal.no')}
       footerStart={
         <DocsLink id="docs.install" topic={t('docs.topics.install')} className="mr-auto" />
       }

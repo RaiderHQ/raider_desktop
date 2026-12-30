@@ -416,6 +416,13 @@ describe('packages that are missing', () => {
     expect(api.installRunPackages).not.toHaveBeenCalled()
   })
 
+  it('a run that starts closes the question, which would hold off the menu for good', () => {
+    begin('r1')
+    needsPackages('r1')
+    begin('r2')
+    expect(store().askingPackages).toBe(false)
+  })
+
   it('does not ask over another project', () => {
     begin('r1')
     project.state = { projectPath: '/other', layout: null }

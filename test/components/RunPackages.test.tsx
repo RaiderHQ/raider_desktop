@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RunPackagesDialog } from '@components/RunPackages'
+import InstallPackagesDialog from '@components/InstallPackagesDialog'
+import useProjectStore from '@foundation/Stores/projectStore'
 import { useRunStore } from '@foundation/Stores/runStore'
 import type { RunView } from '@foundation/run/runModel'
-import type { PackagesQuestion } from '@shared/types/packages'
+import type { PackagesPlace, PackagesQuestion } from '@shared/types/packages'
 import en from '@assets/translations/en.json'
 
 // The real words: they are what this dialog is for
@@ -97,6 +99,56 @@ describe('RunPackagesDialog', () => {
     expect(notNow).toHaveFocus()
     act(() => void fireEvent.keyDown(dialog, { key: 'Escape' }))
     expect(run).toHaveFocus()
+  })
+
+  // A click on something that takes no focus gives it to the nearest parent that does, or to the page
+  const focusByClick = (element: HTMLElement): HTMLElement => {
+    const target = element.closest<HTMLElement>('button, a[href], [tabindex]') ?? document.body
+    if (target === document.body) (document.activeElement as HTMLElement | null)?.blur()
+    else target.focus()
+    return target
+  }
+
+  it('Escape still means no after a click on the text or the folder', () => {
+    ask()
+    const at = focusByClick(screen.getByText('/rubies/3.4.12/gems'))
+    act(() => void fireEvent.keyDown(at, { key: 'Escape' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps Tab inside after such a click', () => {
+    const at = focusByClick(ask())
+    fireEvent.keyDown(at, { key: 'Tab', shiftKey: true })
+    expect(screen.getByRole('button', { name: 'Install' })).toHaveFocus()
+  })
+
+  it('closes when another project is opened', () => {
+    ask()
+    act(() => useProjectStore.setState({ projectPath: '/work/other' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useRunStore.getState().askingPackages).toBe(false)
+    expect(installPackages).not.toHaveBeenCalled()
+  })
+
+  it('tells a screen reader the folder in the place where it said it was looking', () => {
+    const dialog = (place?: PackagesPlace): JSX.Element => (
+      <InstallPackagesDialog
+        title="t"
+        place={place}
+        withRaider
+        onInstall={vi.fn()}
+        onCancel={vi.fn()}
+      >
+        <p>why</p>
+      </InstallPackagesDialog>
+    )
+    const { rerender } = render(dialog())
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent(en.packages.finding)
+    rerender(dialog(QUESTION.place!))
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent('/rubies/3.4.12/gems')
+    expect(status).not.toHaveTextContent(en.packages.finding)
   })
 
   it('says Raider can change only when it is among the packages', () => {

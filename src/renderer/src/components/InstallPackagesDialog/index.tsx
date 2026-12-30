@@ -15,7 +15,6 @@ interface InstallPackagesDialogProps {
   /** What happens after either answer */
   after?: string
   installLabel?: string
-  notNowLabel?: string
   /** Beside the buttons, on the left */
   footerStart?: React.ReactNode
   onInstall: () => void
@@ -31,7 +30,6 @@ const InstallPackagesDialog: React.FC<InstallPackagesDialogProps> = ({
   withRaider,
   after,
   installLabel,
-  notNowLabel,
   footerStart,
   onInstall,
   onCancel
@@ -61,7 +59,10 @@ const InstallPackagesDialog: React.FC<InstallPackagesDialogProps> = ({
     )
     const first = all[0]
     const last = all[all.length - 1]
-    const outside = !dialogRef.current?.contains(document.activeElement)
+    // On the panel itself after a click on the text
+    const outside =
+      document.activeElement === dialogRef.current ||
+      !dialogRef.current?.contains(document.activeElement)
     if (e.shiftKey && (outside || document.activeElement === first)) {
       e.preventDefault()
       last?.focus()
@@ -92,7 +93,9 @@ const InstallPackagesDialog: React.FC<InstallPackagesDialogProps> = ({
         aria-labelledby={titleId}
         aria-describedby={bodyId}
         data-testid="install-packages"
-        className="bg-white rounded-xl shadow-elevated w-full max-w-lg max-h-[90vh] flex flex-col"
+        // Takes the focus of a click on the text, so that Escape still reaches this dialog
+        tabIndex={-1}
+        className="bg-white rounded-xl shadow-elevated w-full max-w-lg max-h-[90vh] flex flex-col focus:outline-none"
       >
         <div className="px-6 py-4 border-b border-neutral-bdr">
           <h2 id={titleId} className="text-lg font-semibold text-neutral-dark break-words">
@@ -101,32 +104,34 @@ const InstallPackagesDialog: React.FC<InstallPackagesDialogProps> = ({
         </div>
         <div id={bodyId} className="px-6 py-4 space-y-3 overflow-y-auto text-sm text-neutral-dk">
           {children}
-          {place === undefined && <p role="status">{t('packages.finding')}</p>}
-          {place === null && <p>{t('packages.placeUnknown')}</p>}
-          {place && !place.shared && (
-            <>
-              <p>{t('packages.ownFolder')}</p>
-              {folder}
-              <p>{t('packages.rubyStays')}</p>
-            </>
-          )}
-          {place?.shared && (
-            <>
-              <p>{t('packages.shared', { version: place.rubyVersion })}</p>
-              {folder}
-              <p>{t('packages.othersUseIt')}</p>
-            </>
-          )}
-          {withRaider && place !== undefined && place?.shared !== false && (
-            <p>{t('packages.raiderChanges')}</p>
-          )}
+          <div role="status" className="space-y-3">
+            {place === undefined && <p>{t('packages.finding')}</p>}
+            {place === null && <p>{t('packages.placeUnknown')}</p>}
+            {place && !place.shared && (
+              <>
+                <p>{t('packages.ownFolder')}</p>
+                {folder}
+                <p>{t('packages.rubyStays')}</p>
+              </>
+            )}
+            {place?.shared && (
+              <>
+                <p>{t('packages.shared', { version: place.rubyVersion })}</p>
+                {folder}
+                <p>{t('packages.othersUseIt')}</p>
+              </>
+            )}
+            {withRaider && place !== undefined && place?.shared !== false && (
+              <p>{t('packages.raiderChanges')}</p>
+            )}
+          </div>
           {after && <p>{after}</p>}
         </div>
         <div className="border-t border-neutral-bdr px-6 py-4 flex items-center justify-end gap-2">
           {footerStart}
           <span data-not-now>
             <Button onClick={onCancel} type="secondary">
-              {notNowLabel ?? t('packages.notNow')}
+              {t('packages.notNow')}
             </Button>
           </span>
           <Button onClick={onInstall} disabled={place === undefined}>

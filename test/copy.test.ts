@@ -280,23 +280,30 @@ describe('copy', () => {
       ...Object.values(en.packages),
       ...Object.values(en.recorder.rubyGemsInstallModal),
       ...Object.values(en.gems.toast),
-      en.projectUpdate.confirmMessage,
-      en.projectUpdate.confirmTests,
+      ...Object.values(en.projectUpdate),
+      en.landing.setup.missingGems,
+      en.schedules.panel.needsInstall,
       en.run.installingHint,
       en.run.phase.installing,
       en.run.result.needsPackages,
       en.schedules.errors.packagesMissing
     ]
     for (const text of texts) {
+      expect(text).not.toMatch(/~>/)
       expect(text.replace(/\{\{\w+\}\}/g, '')).not.toMatch(
         /\bgems?\b|bundle|Gemfile|terminal|\bpin\b/i
       )
     }
   })
 
-  it('asks for bundle install, not an update, when a project has no Gemfile.lock', () => {
+  it('says only what it knows about other projects', () => {
+    expect(en.packages.othersUseIt).toBe('Other projects on this computer can use this Ruby too.')
+    expect(en.packages.placeUnknown).toContain('which other projects can use too')
+  })
+
+  it('asks to install packages, not for an update, when a project has no Gemfile.lock', () => {
     expect(en.schedules.panel.needsInstall).toBe(
-      "Install this project's gems (bundle install) to schedule tests."
+      "This project's packages have to be installed before it can have schedules. Run a test, and Raider asks to install them."
     )
     expect(en.schedules.panel.needsInstall).not.toMatch(/4\.2/)
   })
