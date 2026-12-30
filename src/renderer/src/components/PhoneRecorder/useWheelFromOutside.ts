@@ -12,29 +12,35 @@ const NOTCHES_MS = 1000
  */
 export function useWheelFromOutside(picture: RefObject<HTMLElement>): RefObject<boolean> {
   const fromOutside = useRef(true)
+  const lookAgain = useRef<() => void>()
   useEffect(() => {
     let last = { time: -Infinity, x: 0, y: 0 }
     let pointer = { x: NaN, y: NaN }
+    // Of the pointer or the wheel: the pointer can have gone on since the last turn
+    let newest = pointer
     let wasOver = false
     let rest = 0
-    const look = ({ x, y }: { x: number; y: number }): void => {
+    const look = (): void => {
+      const { x, y } = newest
       const box = picture.current?.getBoundingClientRect()
       wasOver = !!box && x >= box.left && x < box.right && y >= box.top && y < box.bottom
     }
     const onPointer = ({ type, clientX: x, clientY: y }: PointerEvent): void => {
       // The browser also says that it moved when the page did
       if (type === 'pointermove' && x === pointer.x && y === pointer.y) return
-      pointer = { x, y }
-      look(pointer)
+      pointer = newest = { x, y }
+      look()
     }
     const onWheel = ({ clientX: x, clientY: y }: WheelEvent): void => {
       const time = Date.now()
       const moved = x !== last.x || y !== last.y
       if (time - last.time > (moved ? TURN_MS : NOTCHES_MS)) fromOutside.current = !wasOver
       last = { time, x, y }
+      newest = { x, y }
       window.clearTimeout(rest)
-      rest = window.setTimeout(() => look(last), NOTCHES_MS)
+      rest = window.setTimeout(look, NOTCHES_MS)
     }
+    lookAgain.current = look
     // Before the picture's own handlers
     const options = { capture: true, passive: true }
     const pointerEvents = ['pointermove', 'pointerdown', 'pointerup'] as const
@@ -46,5 +52,13 @@ export function useWheelFromOutside(picture: RefObject<HTMLElement>): RefObject<
       window.removeEventListener('wheel', onWheel, options)
     }
   }, [])
+
+  // No scrolling brought a picture that has just appeared under the pointer
+  const wasShown = useRef(false)
+  useEffect(() => {
+    const isShown = picture.current !== null
+    if (isShown && !wasShown.current) lookAgain.current?.()
+    wasShown.current = isShown
+  })
   return fromOutside
 }

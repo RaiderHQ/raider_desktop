@@ -177,6 +177,8 @@ describe('PhoneRecorder', () => {
     const move = (clientY: number): boolean => fireEvent.pointerMove(document.body, at(clientY))
     const turn = (clientY: number, on = picture(311)): boolean =>
       fireEvent.wheel(on, { ...at(clientY), deltaY: 120 })
+    const picture311 = (): DOMRect =>
+      ({ left: 10, top: 311, right: 210, bottom: 711, width: 200, height: 400 }) as DOMRect
     const swipes = (): number => actOnPhone.mock.calls.length
     beforeEach(() => {
       vi.useFakeTimers()
@@ -228,6 +230,48 @@ describe('PhoneRecorder', () => {
       turn(400)
       await wait(200)
       expect(swipes()).toBe(1)
+    })
+
+    it('is about the picture once the pointer went there and rests, a little after scrolling', async () => {
+      move(200)
+      turn(200, document.body)
+      await wait(400)
+      picture(311)
+      move(400)
+      await wait(1000)
+      turn(400)
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('stays with the page once the pointer left the picture and rests, a little after scrolling', async () => {
+      picture(311)
+      move(400)
+      turn(400)
+      await wait(400)
+      expect(swipes()).toBe(1)
+      move(300)
+      await wait(1000)
+      // The page went on, and the picture is under it by now
+      turn(300, picture(200))
+      await wait(200)
+      expect(swipes()).toBe(1)
+    })
+
+    it('is about a picture that appears under a resting pointer', async () => {
+      act(() => useMobileStore.setState({ screen: null, preparing: null }))
+      move(400)
+      const box = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockReturnValue(picture311())
+      act(() => useRecorderStore.setState({ isRecording: false }))
+      act(() => useMobileStore.setState({ screen: phone }))
+      box.mockRestore()
+      for (let notch = 0; notch < 2; notch++) {
+        turn(400)
+        await wait(800)
+      }
+      expect(swipes()).toBe(2)
     })
 
     it('stays with the page when the pointer left the picture', async () => {
