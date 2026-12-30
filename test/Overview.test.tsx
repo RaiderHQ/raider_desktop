@@ -133,6 +133,7 @@ const mockApi = {
   updateTimeout: vi.fn().mockResolvedValue({ success: true }),
   updateViewport: vi.fn().mockResolvedValue({ success: true }),
   readFile: vi.fn().mockResolvedValue({ success: true, data: '' }),
+  readResults: vi.fn().mockResolvedValue({ success: true, data: '' }),
   editFile: vi.fn().mockResolvedValue({ success: true }),
   trashProjectEntry: vi.fn().mockResolvedValue({ success: true }),
   renameProjectEntry: vi.fn().mockResolvedValue({ success: true, path: '' }),
@@ -1179,7 +1180,7 @@ describe('Overview live runs', (): void => {
         ? [{ name: 'run.json', type: 'file', path: '/fake/project/raider-results/run.json' }]
         : []
     )
-    mockApi.readFile.mockImplementation(async (path: string) =>
+    mockApi.readResults.mockImplementation(async (path: string) =>
       path === '/fake/project/raider-results/run.json'
         ? {
             success: true,

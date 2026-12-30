@@ -19,6 +19,7 @@ import {
   saveQuickProjectTo
 } from './handlers/project/quickProject'
 import readFile from './handlers/io/readFile'
+import { readResultsHandler } from './handlers/results/readResults'
 import readImage from './handlers/io/readImage'
 import { openReport, reportExists } from './handlers/openReport'
 import { registerMediaScheme, registerMediaHandler } from './handlers/media/mediaProtocol'
@@ -307,6 +308,7 @@ app.whenReady().then(() => {
   ipcMain.handle('open-report', (_event, projectPath: string) => openReport(projectPath))
   ipcMain.handle('report-exists', (_event, projectPath: string) => reportExists(projectPath))
   ipcMain.handle('read-file', readFile)
+  ipcMain.handle('read-results', readResultsHandler)
   ipcMain.handle('read-image', readImage)
   ipcMain.handle('edit-file', editFile)
   // The Files tab's context menu: project-relative paths only, confined to the active project

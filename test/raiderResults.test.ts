@@ -26,7 +26,7 @@ const makeApi = (files: Files, dirNames?: string[]): RaiderResultsApi => {
           : { name, isDirectory: false, type: 'file', path: `${root}/${name}` }
       )
     }),
-    readFile: vi.fn(async (p: string) => {
+    readResults: vi.fn(async (p: string) => {
       const name = p.replace(`${root}/`, '')
       return name in files
         ? { success: true, data: files[name] }
@@ -765,11 +765,11 @@ describe('flow-results (removed with flows)', () => {
         if (dir !== '/proj/flow-results/hello/20261110T110856Z') throw new Error('ENOENT')
         return [{ name: 'run.json', isDirectory: false, type: 'file', path: `${dir}/run.json` }]
       }),
-      readFile: vi.fn(async (p: string) =>
+      readResults: vi.fn(async (p: string) =>
         p in files ? { success: true, data: files[p] } : { success: false, error: 'missing' }
       )
     }
     expect(await loadRaiderResults('/proj', api)).toBeNull()
-    expect(api.readFile).not.toHaveBeenCalled()
+    expect(api.readResults).not.toHaveBeenCalled()
   })
 })

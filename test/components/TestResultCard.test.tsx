@@ -210,7 +210,7 @@ describe('TestResultCard with a result that has no browser', () => {
       readDirectory: async () => [
         { name: 'run.json', type: 'file', path: '/proj/raider-results/run.json' }
       ],
-      readFile: async () => ({ success: true, data: run })
+      readResults: async () => ({ success: true, data: run })
     })
     const row = rows!.find((r) => r.status === 'failed')!
     render(
@@ -306,4 +306,15 @@ describe('TestResultCard screenshot comparisons', () => {
     fireEvent.click(screen.getByText('cmp'))
     expect(screen.queryByText('screenshotComparison.title')).not.toBeInTheDocument()
   })
+})
+
+it('shortens a long name, which can still be read', () => {
+  const name = 'x'.repeat(200)
+  render(<TestResultCard name={name} status="passed" />)
+  const shown = screen.getByText(name)
+  expect(shown).toHaveClass('truncate')
+  expect(shown).toHaveAttribute('title', name)
+  fireEvent.click(shown)
+  expect(screen.getByText(name)).not.toHaveClass('truncate')
+  expect(screen.getByText(name)).toHaveClass('break-words')
 })

@@ -76,14 +76,14 @@ const makeRun = (over: Partial<RunView> = {}, file = 'spec/a_spec.rb'): RunView 
 const setRun = (run: RunView): void =>
   useRunStore.setState({ run, origin: { route: '/tests', label: 'Tests' }, isActive: false })
 
-const api = { readDirectory: vi.fn(), readFile: vi.fn(), mapFailedStep: vi.fn() }
+const api = { readDirectory: vi.fn(), readResults: vi.fn(), mapFailedStep: vi.fn() }
 const ui = (
   <MemoryRouter>
     <RunPanel routeKey="/tests" />
   </MemoryRouter>
 )
 const load = (data: string): void => {
-  api.readFile.mockResolvedValue({ success: true, data })
+  api.readResults.mockResolvedValue({ success: true, data })
 }
 
 beforeEach(() => {
@@ -122,7 +122,7 @@ describe('RunPanel failed recorded tests', () => {
   })
 
   it('says why there is no reason when Raider may not read the results', async () => {
-    api.readFile.mockResolvedValue({ success: false, error: 'Access denied', notAllowed: true })
+    api.readResults.mockResolvedValue({ success: false, error: 'Access denied', notAllowed: true })
     setRun(makeRun())
     render(ui)
     expect(await screen.findByText(en.testResults.notAllowed)).toBeInTheDocument()
@@ -154,7 +154,7 @@ describe('RunPanel failed recorded tests', () => {
     load(resultsJson('2026-10-31T10:00:05.000Z').replace('NoSuchElementError', 'WebDriverError'))
     setRun(makeRun())
     render(ui)
-    await waitFor(() => expect(api.readFile).toHaveBeenCalled())
+    await waitFor(() => expect(api.readResults).toHaveBeenCalled())
     await Promise.resolve()
     expect(await screen.findByTestId('run-failed-step-line')).toHaveTextContent('"#btn-x"')
   })
@@ -204,7 +204,7 @@ describe('RunPanel failed recorded tests', () => {
     load(resultsJson('2026-10-31T10:00:05.000Z', 'spec/other_spec.rb[1:1]'))
     setRun(makeRun())
     render(ui)
-    await waitFor(() => expect(api.readFile).toHaveBeenCalled())
+    await waitFor(() => expect(api.readResults).toHaveBeenCalled())
     await Promise.resolve()
     expect(screen.queryByTestId('run-failed-step-line')).toBeNull()
     expect(api.mapFailedStep).not.toHaveBeenCalled()
@@ -223,7 +223,7 @@ describe('RunPanel failed recorded tests', () => {
       })
     )
     render(ui)
-    await waitFor(() => expect(api.readFile).toHaveBeenCalled())
+    await waitFor(() => expect(api.readResults).toHaveBeenCalled())
     await Promise.resolve()
     expect(screen.queryByTestId('run-failed-step-line')).toBeNull()
   })
@@ -232,7 +232,7 @@ describe('RunPanel failed recorded tests', () => {
     setRun(makeRun())
     render(ui)
     await screen.findByTestId('run-failed-step-line')
-    api.readFile.mockReturnValue(new Promise(() => {}))
+    api.readResults.mockReturnValue(new Promise(() => {}))
     setRun(
       makeRun({
         runId: 'r2',

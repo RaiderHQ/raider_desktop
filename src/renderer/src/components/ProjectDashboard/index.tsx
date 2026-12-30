@@ -277,7 +277,7 @@ const Index: React.FC = (): JSX.Element => {
               quarantined={quarantinedCount}
             />
 
-            <div className="flex-1 border border-neutral-bdr rounded-lg bg-white p-4 flex flex-col gap-4">
+            <div className="flex-1 min-w-0 border border-neutral-bdr rounded-lg bg-white p-4 flex flex-col gap-4">
               <ResultSection
                 titleKey="dashboard.passed"
                 results={passedTests}
