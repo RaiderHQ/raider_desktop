@@ -10,6 +10,7 @@ interface InspectAdvancedProps {
   screen: MobileScreen
   /** The number of the element that is selected */
   selected: number | undefined
+  busy: boolean
   onSelect: (element: number) => void
   onCopy: (text: string, said: string) => void
 }
@@ -20,6 +21,7 @@ const NO_ROWS: TreeRow[] = []
 const InspectAdvanced: React.FC<InspectAdvancedProps> = ({
   screen,
   selected,
+  busy,
   onSelect,
   onCopy
 }) => {
@@ -80,6 +82,7 @@ const InspectAdvanced: React.FC<InspectAdvancedProps> = ({
             rows={rows}
             visible={(element) => elements[element]?.visible ?? false}
             selected={selected}
+            busy={busy}
             onSelect={onSelect}
           />
           {attributes ? (

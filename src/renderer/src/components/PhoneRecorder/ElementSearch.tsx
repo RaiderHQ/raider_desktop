@@ -10,18 +10,19 @@ interface ElementSearchProps {
   search: Search
   /** The number of the element that is selected */
   selected: number | undefined
+  busy: boolean
   onSelect: (element: number) => void
 }
 
 /** Finds elements by what they say. The arrows go through those that are on the screen. */
-const ElementSearch: React.FC<ElementSearchProps> = ({ search, selected, onSelect }) => {
+const ElementSearch: React.FC<ElementSearchProps> = ({ search, selected, busy, onSelect }) => {
   const { t } = useTranslation()
   const id = useId()
   const { text, setText, found, onScreen } = search
   const at = selected === undefined ? -1 : onScreen.indexOf(selected)
   const go = (by: 1 | -1): void => {
     const { length } = onScreen
-    if (length === 0) return
+    if (length === 0 || busy) return
     const from = at === -1 && by === -1 ? 0 : at
     onSelect(onScreen[(from + by + length) % length])
   }
@@ -51,7 +52,7 @@ const ElementSearch: React.FC<ElementSearchProps> = ({ search, selected, onSelec
           type="button"
           className={arrowClass}
           aria-label={t(`phoneRecorder.inspect.${which}`)}
-          disabled={onScreen.length === 0}
+          disabled={busy || onScreen.length === 0}
           onClick={() => go(which === 'next' ? 1 : -1)}
         >
           <Icon

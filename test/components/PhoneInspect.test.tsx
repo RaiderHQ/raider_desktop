@@ -121,6 +121,7 @@ beforeEach(() => {
     isReplayingToBreakpoint: false,
     assertPicking: false,
     recordingTarget: { kind: 'draft' },
+    pickingStep: null,
     activeTest: null
   })
 })
@@ -288,6 +289,96 @@ describe('the selected element', () => {
     expect(options()[0]).toHaveTextContent('finds.only')
   })
 
+  it('drops an answer to an earlier click', async () => {
+    let answer: (value: object) => void = () => undefined
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    api.inspectPhoneElement.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    await press([20, 60])
+    api.inspectPhoneElement.mockResolvedValue({ ...login, element: 2, name: shown('Other') })
+    await press([20, 110])
+    await doing(() => answer(login))
+    expect(screen.getByRole('heading')).toHaveTextContent('Other')
+  })
+
+  it('takes one that comes before the chosen one too, before it says that none is left', async () => {
+    await open({ ...login, chosen: 3 })
+    expect(chosen()).toBe(3)
+    api.provePhoneOption.mockImplementation(async (_revision, _element, option) =>
+      option === 0 ? { what: 'only', count: 1 } : { what: 'none', count: 0 }
+    )
+    await press([20, 110])
+    expect(chosen()).toBe(0)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('asks the phone about what the tree says no to, before it says that none is left', async () => {
+    api.provePhoneOption.mockImplementation(async (_revision, _element, option) =>
+      option === 2 ? { what: 'only', count: 1 } : { what: 'none', count: 0 }
+    )
+    await open()
+    expect(chosen()).toBe(2)
+    expect(api.provePhoneOption.mock.calls.map(([, , option]) => option)).toEqual([0, 1, 3, 2])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    [true, 1],
+    [undefined, 0]
+  ])('keeps what the user chose on the next screen when main did: %s', async (kept, stays) => {
+    await open()
+    await act(async () => fireEvent.click(within(options()[1]).getByRole('radio')))
+    api.provePhoneOption.mockImplementation(async (_revision, _element, option) =>
+      option === 1 ? { what: 'others', count: 4 } : { what: 'only', count: 1 }
+    )
+    api.inspectPhoneElement.mockResolvedValue({ ...login, revision: 4, chosen: 1, kept })
+    await doing(() => useMobileStore.setState({ screen: { ...phone, revision: 4 } }))
+    expect(chosen()).toBe(stays)
+  })
+
+  it('stays the same while the phone is busy with it, wherever else one could be selected', async () => {
+    vi.useFakeTimers()
+    api.getPhoneTree.mockResolvedValue(
+      Array.from({ length: 4 }, (_, i) => ({ depth: 0, type: 'View', name: `Row ${i}`, id: '' }))
+    )
+    await open()
+    await clickOn('advanced')
+    api.searchPhoneElements.mockResolvedValue([0, 2])
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'row' } })
+    await act(async () => vi.advanceTimersByTime(300))
+    let finish: (value: object) => void = () => undefined
+    api.actOnPhone.mockReturnValue(new Promise((resolve) => (finish = resolve)))
+    await clickOn('tap')
+    api.inspectPhoneElement.mockClear()
+    fireEvent.click(screen.getAllByRole('treeitem')[2])
+    fireEvent.keyDown(screen.getByRole('tree'), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'next' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'around' })).toBeDisabled()
+    await press([20, 110])
+    expect(api.inspectPhoneElement).not.toHaveBeenCalled()
+    await doing(() => finish({}))
+    await doing(() => fireEvent.click(screen.getAllByRole('treeitem')[2]))
+    expect(api.inspectPhoneElement).toHaveBeenCalledWith(3, { element: 2 })
+  })
+
+  it('has nothing said of the last action once another one is selected', async () => {
+    api.getPhoneTree.mockResolvedValue([{ depth: 0, type: 'View', name: 'Row', id: '' }])
+    await open()
+    await clickOn('advanced')
+    api.actOnPhone.mockResolvedValue({ hint: 'buttonInMiddle' })
+    const ways = [
+      (): unknown => fireEvent.click(screen.getByRole('treeitem')),
+      (): unknown => fireEvent.click(screen.getByRole('button', { name: 'around' }))
+    ]
+    for (const select of ways) {
+      await clickOn('tap')
+      expect(screen.getByText('phoneRecorder.hint.buttonInMiddle')).toBeInTheDocument()
+      await doing(select)
+      expect(screen.queryByText('phoneRecorder.hint.buttonInMiddle')).toBeNull()
+    }
+  })
+
   it('says what helps when only fragile ways find it', async () => {
     await open({ ...login, options: [option('place', 'fragile')] })
     expect(screen.getByText('onlyFragile')).toBeInTheDocument()
@@ -349,7 +440,45 @@ describe('the selected element', () => {
   })
 })
 
+describe('where it is shown', () => {
+  const at = async (width: number): Promise<void> => {
+    vi.stubGlobal('innerWidth', width)
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    await press([20, 60])
+  }
+  const isBelow = (): boolean =>
+    screen.getByTestId('phone-body').contains(screen.getByRole('search'))
+
+  it('is beside the picture in a wide window, and below it in a narrow one', async () => {
+    await at(1200)
+    expect(isBelow()).toBe(false)
+    expect(screen.queryByTitle('showSelected')).toBeNull()
+    act(() => {
+      vi.stubGlobal('innerWidth', 900)
+      fireEvent(window, new Event('resize'))
+    })
+    expect(isBelow()).toBe(true)
+    const goThere = vi.fn()
+    Element.prototype.scrollIntoView = goThere
+    fireEvent.click(screen.getByTitle('showSelected'))
+    expect(goThere).toHaveBeenCalled()
+  })
+})
+
 describe('for a step that gets another element', () => {
+  it('forgets what was selected before picking begins, and when it ends', async () => {
+    render(<PhoneRecorder {...props} />)
+    await turnOn()
+    for (const step of [2, null]) {
+      await press([20, 60])
+      expect(screen.getByTestId('inspect-outline')).toBeInTheDocument()
+      act(() => useRecorderStore.setState({ pickingStep: step }))
+      expect(screen.queryByTestId('inspect-outline')).toBeNull()
+      expect(screen.getByRole('radio', { name: 'on' })).toBeChecked()
+    }
+  })
+
   const pickFor = async (step: object, answer: InspectedElement = login): Promise<void> => {
     useRecorderStore.setState({
       isRecording: false,

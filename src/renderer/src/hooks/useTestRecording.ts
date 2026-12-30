@@ -248,7 +248,10 @@ async function openAndPick(
     (step.kind === 'assert' && step.check === 'enabled') ||
     (step.kind === 'wait' && step.until === 'enabled')
   const on = await (isMobileProject() && (step.kind === 'assert' || step.kind === 'wait')
-    ? window.api.setPickMode(true, checksEnabled ? 'repickEnabled' : 'repickCheck')
+    ? window.api.setPickMode(
+        true,
+        checksEnabled ? 'repickEnabled' : isContentCheck(step) ? 'repickText' : 'repickCheck'
+      )
     : window.api.setPickMode(true))
   if (!on.success && !leftDuringStart(target)) return { kind: 'notStarted' }
   if (!leftDuringStart(target)) store().setPickingStep(index + 1)

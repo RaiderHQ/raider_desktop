@@ -1,11 +1,9 @@
 import React, { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { canUse, type InspectOption } from '@shared/types/inspect'
+import { canUse, type InspectOption, type InspectWhich } from '@shared/types/inspect'
 import type { MobileScreen, UsePurpose } from '@shared/types/mobileScreen'
 import type { Inspector } from './useInspector'
-
-export const buttonClass =
-  'text-xs px-2.5 py-1 rounded border border-neutral-bdr text-neutral-dk bg-white hover:bg-neutral-50 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed'
+import { buttonClass } from './buttonClass'
 
 const RATING_CLASS = {
   reliable: 'bg-status-ok-bg text-status-ok',
@@ -20,6 +18,7 @@ interface InspectPanelProps {
   busy: boolean
   /** A step waits for another element; `text` when it compares what that says */
   forStep: 'any' | 'text' | null
+  onSelect: (which: InspectWhich) => void
   onUse: (purpose: UsePurpose) => void
   children?: React.ReactNode
 }
@@ -30,6 +29,7 @@ const InspectPanel: React.FC<InspectPanelProps> = ({
   inspector,
   busy,
   forStep,
+  onSelect,
   onUse,
   children
 }) => {
@@ -76,7 +76,7 @@ const InspectPanel: React.FC<InspectPanelProps> = ({
           type="button"
           className={buttonClass}
           disabled={busy || !selected.hasAround}
-          onClick={() => inspector.select({ around: selected.element })}
+          onClick={() => onSelect({ around: selected.element })}
         >
           {say('around')}
         </button>

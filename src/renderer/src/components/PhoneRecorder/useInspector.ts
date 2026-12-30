@@ -67,10 +67,11 @@ export function useInspector(screen: MobileScreen | null, on: boolean, busy: boo
       }
       if (token !== latest.current) return
       const element = 'hint' in answer ? null : answer
+      const isKept = 'again' in which && element?.kept === true
       setSelected(element)
       setChosen(element?.chosen ?? -1)
       setAsked({})
-      setChoseIt(false)
+      setChoseIt((chose) => chose && isKept)
       setHint('hint' in answer ? answer.hint : null)
     },
     [revision]
@@ -134,11 +135,12 @@ export function useInspector(screen: MobileScreen | null, on: boolean, busy: boo
     return isAnswer(state) ? state : treeFinds(option)
   }
 
-  // As the recorder does: the next one, when the phone says that this one is no good
+  // As the recorder does: the next best one, when the phone says that this one is no good. The
+  // phone has the last word on those too that can't be used by the tree
   const isWrong = isShown && chosen >= 0 && isAnswer(asked[chosen]) && !canUse(findsOf(chosen))
-  const next = isWrong
-    ? (selected?.options.findIndex((_option, i) => i > chosen && canUse(findsOf(i))) ?? -1)
-    : -1
+  const all = isShown ? [...selected.options.keys()] : []
+  const best = all.find((option) => canUse(findsOf(option)))
+  const next = isWrong ? (best ?? all.find((option) => !isAnswer(asked[option])) ?? -1) : -1
   useEffect(() => {
     if (!choseIt && next !== -1) setChosen(next)
   }, [choseIt, next])
@@ -149,7 +151,7 @@ export function useInspector(screen: MobileScreen | null, on: boolean, busy: boo
     findsOf,
     stateOf: (option) =>
       asked[option] === 'asking' ? 'asking' : isAnswer(asked[option]) ? 'asked' : 'notAsked',
-    noneLeft: isWrong && !choseIt && next === -1,
+    noneLeft: isWrong && next === -1,
     hint,
     select: (which) => void select(which),
     choose: (option): void => {

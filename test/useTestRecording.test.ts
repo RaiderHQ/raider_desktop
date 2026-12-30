@@ -1390,8 +1390,8 @@ describe('recording on a phone', () => {
     })
     await act(() => vi.waitFor(() => expect(picked).toBeTruthy(), 3000))
     expect(api.startRecordingMain).toHaveBeenLastCalledWith('ios')
-    // Main needs to know it is for a check: that may be on any text, not only what can be tapped
-    expect(api.setPickMode.mock.lastCall).toEqual([true, 'repickCheck'])
+    // Main needs to know it is for a check: one that compares what it says
+    expect(api.setPickMode.mock.lastCall).toEqual([true, 'repickText'])
     await act(async () => {
       picked?.({ element: at('Done') })
       await outcome

@@ -17,18 +17,24 @@ import {
 import SegmentedControl from '@components/SegmentedControl'
 import { cancelAssertPick } from '@components/TestPage/AssertPick'
 import { isContentCheck } from '@shared/fieldSecrecy'
+import Icon from '@components/Icon'
+import type { InspectWhich } from '@shared/types/inspect'
+import { buttonClass } from './buttonClass'
 import ElementSearch from './ElementSearch'
 import InspectAdvanced from './InspectAdvanced'
-import InspectPanel, { buttonClass } from './InspectPanel'
+import InspectPanel from './InspectPanel'
 import TypingBar from './TypingBar'
 import { MAX_OUTLINED, useElementSearch } from './useElementSearch'
 import { useInspector } from './useInspector'
+import { useWindowAtLeast } from './useWindowWidth'
 
 // Less than this, in the window's pixels, is a click with an unsteady hand
 const DRAG_PX = 10
 // One turn of a wheel or trackpad is many events: one swipe once they stop
 const WHEEL_PAUSE_MS = 150
 const WHEEL_MIN_PX = 20
+// Below this there is no room for the wide column of Inspect beside the picture
+const BESIDE_PX = 1150
 
 const percent = (part: number, whole: number): string => `${(part / whole) * 100}%`
 
@@ -84,7 +90,10 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const [inspecting, setInspecting] = useState(false)
   const inspector = useInspector(screen, inspecting, busy)
   const search = useElementSearch(screen, inspecting)
-  const { selected } = inspector
+  const { selected, clear: clearSelection } = inspector
+  const below = useRef<HTMLDivElement>(null)
+  const hasRoomBeside = useWindowAtLeast(BESIDE_PX)
+  const pickingStep = useRecorderStore((s) => s.pickingStep)
   // Where the last click selected something: another one there goes further inside
   const clicked = useRef<Point | null>(null)
 
@@ -107,6 +116,8 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   useEffect(() => {
     clicked.current = null
   }, [screen?.revision])
+  // Main forgets the selection when picking begins or ends: what is done with it now is another
+  useEffect(() => clearSelection(), [pickingStep, assertPicking, clearSelection])
   // The next click on the picture is for the check
   useEffect(() => {
     if (assertPicking) setInspecting(false)
@@ -170,6 +181,13 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
     }
   }
 
+  const selectElement = (which: InspectWhich): void => {
+    // The action that is going on is about the one that is selected now
+    if (busy) return
+    setHint(null)
+    inspector.select(which)
+  }
+
   /** Where the pointer is, in the screen's own units */
   const pointOf = (e: { currentTarget: Element; clientX: number; clientY: number }): Point => {
     const box = e.currentTarget.getBoundingClientRect()
@@ -197,8 +215,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
       if (moved >= DRAG_PX) return
       const isSameSpot = clicked.current !== null && distance(clicked.current, from) < DRAG_PX
       if (!isSameSpot) clicked.current = from
-      setHint(null)
-      inspector.select({ ...from, ...(isSameSpot && selected && { after: selected.element }) })
+      selectElement({ ...from, ...(isSameSpot && selected && { after: selected.element }) })
       return
     }
     if (moved >= DRAG_PX) swipe(from, to)
@@ -237,6 +254,28 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
       : isPicking
         ? 'pick'
         : 'none')
+
+  const isBeside = !isWide && hasRoomBeside
+  const status = (
+    <p
+      role="status"
+      // Below the picture nobody would see it
+      className={`text-xs text-neutral-dk empty:hidden ${
+        inspecting && !isBeside ? 'sticky bottom-0 z-10 order-last bg-white border-t py-1' : ''
+      }`}
+    >
+      {busy ? t('phoneRecorder.busy') : said && t(`phoneRecorder.hint.${said}`)}
+    </p>
+  )
+  const searchBar = inspecting && (
+    <ElementSearch
+      search={search}
+      selected={selected?.element}
+      busy={busy}
+      onSelect={(element) => selectElement({ element })}
+    />
+  )
+  const ratio = screen.width / screen.height
 
   return (
     <div data-testid="phone-recorder" className="h-full flex flex-col gap-3 p-3">
@@ -279,44 +318,37 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
         >
           {t('phoneRecorder.refresh')}
         </button>
-        {inspecting && (
-          <ElementSearch
-            search={search}
-            selected={selected?.element}
-            onSelect={(element) => inspector.select({ element })}
-          />
-        )}
+        {isBeside && searchBar}
       </div>
       {/* Beside the picture, so that it keeps its size when there is a field to type into. In a
-          narrow window that would leave the picture no room; what Inspect shows is wider, so it
-          goes below the picture sooner */}
+          narrow window that would leave the picture no room. What Inspect shows is wider: there it
+          goes below the picture sooner, with all but the picture to scroll to */}
       <div
-        className={`flex-1 min-h-0 flex flex-col gap-3 ${
+        data-testid="phone-body"
+        className={`flex-1 min-h-0 flex gap-3 ${
           !inspecting
-            ? 'min-[700px]:flex-row'
-            : isWide
-              ? 'overflow-y-auto'
-              : 'overflow-y-auto min-[1150px]:flex-row min-[1150px]:overflow-hidden'
+            ? 'flex-col min-[700px]:flex-row'
+            : isBeside
+              ? 'flex-row'
+              : 'flex-col overflow-y-auto'
         }`}
       >
+        {inspecting && !isBeside && status}
         <div
+          ref={below}
           className={`shrink-0 flex flex-col gap-2 ${
-            !inspecting
-              ? 'min-[700px]:w-44'
-              : isWide
-                ? ''
-                : 'min-[1150px]:w-80 min-[1150px]:overflow-y-auto min-[1150px]:pr-1'
+            !inspecting ? 'min-[700px]:w-44' : isBeside ? 'w-80 overflow-y-auto pr-1' : ''
           }`}
         >
-          <p role="status" className="text-xs text-neutral-dk empty:hidden">
-            {busy ? t('phoneRecorder.busy') : said && t(`phoneRecorder.hint.${said}`)}
-          </p>
+          {(!inspecting || isBeside) && status}
+          {!isBeside && searchBar}
           {inspecting ? (
             <InspectPanel
               screen={screen}
               inspector={inspector}
               busy={busy}
               forStep={!forStep ? null : isContentCheck(forStep) ? 'text' : 'any'}
+              onSelect={selectElement}
               onUse={(what) =>
                 selected &&
                 void act({
@@ -338,24 +370,36 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
             <InspectAdvanced
               screen={screen}
               selected={selected?.element}
-              onSelect={(element) => inspector.select({ element })}
+              busy={busy}
+              onSelect={(element) => selectElement({ element })}
               onCopy={copy}
             />
           )}
         </div>
         <div
-          className={`min-w-0 flex justify-center items-start ${
-            !inspecting
-              ? 'flex-1 min-h-0'
-              : // The start of what is below it stays in view
-                `order-first shrink-0 h-[calc(100%-3.5rem)] ${
-                  isWide
-                    ? ''
-                    : 'min-[1150px]:order-last min-[1150px]:flex-1 min-[1150px]:shrink min-[1150px]:h-auto min-[1150px]:min-h-0'
-                }`
+          className={`relative min-w-0 flex justify-center items-start ${
+            !inspecting || isBeside ? 'flex-1 min-h-0' : 'order-first shrink-0 max-h-full'
           }`}
-          style={{ containerType: 'size' }}
+          style={{
+            containerType: 'size',
+            // As high as the picture at most, so that the rest starts right below it
+            ...(inspecting && !isBeside && { aspectRatio: ratio })
+          }}
         >
+          {inspecting && !isBeside && selected && (
+            // What was selected is out of view. As wide as the room beside the picture allows
+            <button
+              type="button"
+              aria-hidden
+              tabIndex={-1}
+              title={t('phoneRecorder.inspect.showSelected')}
+              onClick={() => below.current?.scrollIntoView({ block: 'start' })}
+              style={{ width: `clamp(0px, 50cqw - ${ratio * 50}cqh - 8px, 28px)` }}
+              className="absolute right-0 bottom-0 h-7 flex items-center justify-center rounded bg-blue-700 overflow-hidden"
+            >
+              <Icon name="chevron-down" size={16} color="white" />
+            </button>
+          )}
           <div
             data-testid="phone-screen"
             aria-busy={busy}
@@ -365,7 +409,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
             // As large as fits both ways: a phone on its side is as wide as there is room
             style={{
               aspectRatio: `${screen.width} / ${screen.height}`,
-              width: `min(100cqw, ${(screen.width / screen.height) * 100}cqh)`
+              width: `min(100cqw, ${ratio * 100}cqh)`
             }}
             onPointerDown={(e) => {
               if (e.button !== 0 || busy) return
@@ -391,7 +435,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
                   className="px-1 pb-0.5 bg-blue-700 text-white font-medium text-center whitespace-nowrap"
                   // On one line, however small the picture is: more would cover the app's own title
                   style={{
-                    fontSize: `min(0.75rem, 4.5cqw, ${(screen.width / screen.height) * 4.5}cqh)`
+                    fontSize: `min(0.75rem, 4.5cqw, ${ratio * 4.5}cqh)`
                   }}
                 >
                   {t('phoneRecorder.inspect.frame')}

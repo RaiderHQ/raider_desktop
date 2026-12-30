@@ -40,11 +40,12 @@ interface ElementTreeProps {
   rows: TreeRow[]
   visible: (element: number) => boolean
   selected: number | undefined
+  busy: boolean
   onSelect: (element: number) => void
 }
 
 /** All elements of the screen as a tree. Only the rows in view are drawn: there can be thousands. */
-const ElementTree: React.FC<ElementTreeProps> = ({ rows, visible, selected, onSelect }) => {
+const ElementTree: React.FC<ElementTreeProps> = ({ rows, visible, selected, busy, onSelect }) => {
   const { t } = useTranslation()
   const id = useId()
   const box = useRef<HTMLDivElement>(null)
@@ -143,6 +144,7 @@ const ElementTree: React.FC<ElementTreeProps> = ({ rows, visible, selected, onSe
       role="tree"
       tabIndex={0}
       aria-label={t('phoneRecorder.inspect.tree')}
+      aria-busy={busy}
       aria-activedescendant={activeAt === -1 ? undefined : rowId(active)}
       onKeyDown={onKeyDown}
       onScroll={(e) => setTop(e.currentTarget.scrollTop)}
@@ -174,7 +176,9 @@ const ElementTree: React.FC<ElementTreeProps> = ({ rows, visible, selected, onSe
                 height: ROW_PX,
                 paddingLeft: 4 + Math.min(depth, MAX_INDENT) * INDENT_PX
               }}
-              className={`absolute inset-x-0 flex items-center gap-1 pr-2 whitespace-nowrap cursor-pointer ${
+              className={`absolute inset-x-0 flex items-center gap-1 pr-2 whitespace-nowrap ${
+                busy ? 'cursor-progress' : 'cursor-pointer'
+              } ${
                 isSelected ? 'bg-blue-100' : 'hover:bg-neutral-50'
               } ${element === active ? 'group-focus:outline group-focus:outline-2 group-focus:-outline-offset-2 group-focus:outline-blue-700' : ''} ${
                 visible(element) ? 'text-neutral-dark' : 'text-neutral-md italic'

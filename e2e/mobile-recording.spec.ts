@@ -308,8 +308,10 @@ test('Inspect gives a failed step another element, found by the chosen option', 
     .getByTestId('failed-step-panel')
     .getByRole('button', { name: 'Re-pick element' })
     .click()
-  await expect(page.getByTestId('phone-screen')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByTestId('phone-screen')).toHaveAttribute('aria-busy', 'false')
+  // What is selected before picking begins is forgotten
+  await expect(page.getByText(/^Click the element step \d+ should use/)).toBeVisible({
+    timeout: 15_000
+  })
   await turnOnInspect(page)
   await tap(page, 200, 280)
   const panel = inspectPanel(page)
