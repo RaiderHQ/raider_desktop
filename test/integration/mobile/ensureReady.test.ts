@@ -330,7 +330,10 @@ describe('checkFirst', () => {
 
   it('shows as the first step, and gives the answer', async () => {
     expect(await checkFirst(async () => 3, send)).toBe(3)
-    expect(events).toEqual([{ type: 'prepare', step: 'checking', device: '' }, { type: 'prepared' }])
+    expect(events).toEqual([
+      { type: 'prepare', step: 'checking', device: '' },
+      { type: 'prepared' }
+    ])
   })
 
   it('ends without an answer when cancelled, and passes on a failure', async () => {

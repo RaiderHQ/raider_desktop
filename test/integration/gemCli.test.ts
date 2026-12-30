@@ -559,11 +559,22 @@ if (sub === 'exec') console.log('[]')
     fs.writeFileSync(path.join(dir, '.bundle', 'config'), `---\n${text}\n`)
   }
   const list = (): ReturnType<typeof runGemCli> =>
-    runGemCli(shop, 'ruby', ['schedule', 'list', '--json'], { json: true }, {
-      execFile: (file, args, options, callback) =>
-        nodeExecFile(process.execPath, [file, ...args], { ...options, encoding: 'utf8' }, callback),
-      resolveRuby: async () => ruby
-    })
+    runGemCli(
+      shop,
+      'ruby',
+      ['schedule', 'list', '--json'],
+      { json: true },
+      {
+        execFile: (file, args, options, callback) =>
+          nodeExecFile(
+            process.execPath,
+            [file, ...args],
+            { ...options, encoding: 'utf8' },
+            callback
+          ),
+        resolveRuby: async () => ruby
+      }
+    )
   const log = (): string[] => fs.readFileSync(path.join(root, 'log'), 'utf8').trim().split('\n')
 
   beforeEach(() => {

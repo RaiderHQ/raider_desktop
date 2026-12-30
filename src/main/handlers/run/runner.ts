@@ -15,7 +15,12 @@ import { appState } from '../appState'
 import { activationSettled } from '../project/setActiveProject'
 import { NOT_CHECKED } from '../mobile/checkMobileReady'
 import { endRunAppium } from '../mobile/appiumServer'
-import { checkFirst, ensureReady, type PrepareOptions, type PrepareResult } from '../mobile/ensureReady'
+import {
+  checkFirst,
+  ensureReady,
+  type PrepareOptions,
+  type PrepareResult
+} from '../mobile/ensureReady'
 import { isPhoneRecording } from '../mobile/recorder/active'
 import { checkPackages, type PackagesCheck } from '../ruby/checkPackages'
 import bundleInstall from '../ruby/bundleInstall'
