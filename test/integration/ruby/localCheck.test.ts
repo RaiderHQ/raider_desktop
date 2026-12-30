@@ -41,6 +41,20 @@ const gemfile = (text: string): void =>
 const LOCK =
   'GEM\n  remote: https://rubygems.org/\n  specs:\n    aa (1.0.0)\n      bb\n    bb (1.0.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  aa\n'
 
+/** A Gemfile with a git gem, in a real repository, that LOCK lacks */
+const gemAheadInGit = (): void => {
+  write('gg/gg.gemspec', spec('gg', '1.0.0'))
+  const git = (...args: string[]): Buffer =>
+    execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', ...args], {
+      cwd: path.join(root, 'gg'),
+      stdio: 'pipe'
+    })
+  git('init', '-q')
+  git('add', '.')
+  git('commit', '-qm', 'x')
+  gemfile(`gem 'aa'\ngem 'gg', git: 'file://${path.join(root, 'gg')}'`)
+}
+
 /** Every file and folder there is, with what is in it */
 const everything = (): Record<string, string> =>
   Object.fromEntries(
@@ -122,22 +136,49 @@ describe.skipIf(!ruby)('the check of the packages, with the real Bundler', () =>
 
   // `bundle check` clones it, rewrites Gemfile.lock and finds everything there
   it('asks about a git gem that the Gemfile.lock lacks, and clones nothing', async () => {
-    write('gg/gg.gemspec', spec('gg', '1.0.0'))
-    const git = (...args: string[]): Buffer =>
-      execFileSync('git', ['-c', 'user.name=x', '-c', 'user.email=x@x', ...args], {
-        cwd: path.join(root, 'gg'),
-        stdio: 'pipe'
-      })
-    git('init', '-q')
-    git('add', '.')
-    git('commit', '-qm', 'x')
-    gemfile(`gem 'aa'\ngem 'gg', git: 'file://${path.join(root, 'gg')}'`)
+    gemAheadInGit()
     write('shop/Gemfile.lock', LOCK)
     installed('aa', '1.0.0', 'bb')
     installed('bb', '1.0.0')
     expect(await check()).toMatchObject({
       state: 'missing',
       missing: { names: ['aa', 'gg'], exact: false }
+    })
+  })
+
+  // Only the lock counts then, so an install can't help
+  it('shows an error for such a git gem in a frozen project, and clones nothing', async () => {
+    gemAheadInGit()
+    write('shop/Gemfile.lock', LOCK)
+    write('shop/.bundle/config', '---\nBUNDLE_FROZEN: "true"\n')
+    installed('aa', '1.0.0', 'bb')
+    installed('bb', '1.0.0')
+    expect(await check()).toEqual({ state: 'failed', error: expect.stringContaining('gg') })
+  })
+
+  it.each([
+    ['ready', ['aa', 'bb']],
+    ['missing', ['aa']]
+  ])('a frozen project whose lock fits is %s as any other', async (state, there) => {
+    gemfile("gem 'aa'")
+    write('shop/Gemfile.lock', LOCK)
+    write('shop/.bundle/config', '---\nBUNDLE_FROZEN: "true"\n')
+    for (const name of there) installed(name, '1.0.0', name === 'aa' ? 'bb' : undefined)
+    expect(await check()).toMatchObject({ state })
+  })
+
+  it('names what is missing from every source', async () => {
+    gemfile("gem 'aa'\nsource 'https://gems.example.com' do\n  gem 'cc'\nend")
+    write(
+      'shop/Gemfile.lock',
+      LOCK.replace(
+        '\nPLATFORMS',
+        '\nGEM\n  remote: https://gems.example.com/\n  specs:\n    cc (1.0.0)\n\nPLATFORMS'
+      ).replace('  aa\n', '  aa\n  cc!\n')
+    )
+    expect(await check()).toMatchObject({
+      state: 'missing',
+      missing: { names: ['aa', 'cc', 'bb'], exact: true }
     })
   })
 

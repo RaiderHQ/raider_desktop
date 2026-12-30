@@ -80,7 +80,21 @@ describe('checkPackages', () => {
     })
   })
 
+  it('names what is missing from several sources', async () => {
+    bundle = {
+      stderr:
+        'Could not find rspec-3.13.2, diff-lcs-1.6.2 in locally installed gems nor ruby_raider-4.3.0 in https://example.com/a.git (at main@1234567)',
+      exitCode: 7
+    }
+    expect(missing(await checkPackages(project, 'ruby'))).toMatchObject({
+      names: ['rspec', 'ruby_raider', 'diff-lcs'],
+      exact: true
+    })
+  })
+
   it.each([
+    'Could not find rspec-3.13.2 in locally installed gems nor something else',
+    'Could not find rspec-3.13.2, something else in locally installed gems',
     "Could not find gem 'rspec (~> 3.13)' in locally installed gems.",
     'The git source https://example.com/a.git is not yet checked out.',
     'Could not find compatible versions'

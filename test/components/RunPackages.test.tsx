@@ -157,7 +157,9 @@ describe('RunPackagesDialog', () => {
 
   it("lists the project's own packages when the missing ones aren't known", () => {
     const dialog = ask({ names: ['watir'], exact: false })
-    expect(dialog).toHaveTextContent('It uses watir, and what those need.')
+    expect(dialog).toHaveTextContent(
+      "The tests can't run yet. This project uses watir, and the packages those need. Some or all of them aren't installed."
+    )
     expect(dialog).toHaveTextContent(en.packages.raiderChanges)
   })
 

@@ -1693,7 +1693,7 @@
     "title": "Install the packages this project needs?",
     "missing": "The tests didn't run, because packages this project needs aren't installed.",
     "missingNames": "The tests can't run yet, because packages this project needs aren't installed: {{names}}.",
-    "usesNames": "The tests can't run yet, because packages this project needs aren't installed. It uses {{names}}, and what those need.",
+    "usesNames": "The tests can't run yet. This project uses {{names}}, and the packages those need. Some or all of them aren't installed.",
     "andMore_one": "{{names}} and {{count}} more",
     "andMore_other": "{{names}} and {{count}} more",
     "finding": "Finding out where they go…",

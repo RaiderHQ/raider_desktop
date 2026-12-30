@@ -14,14 +14,19 @@ export type PackagesCheck =
   /** The check itself failed (no Gemfile, another Ruby version…), so there is nothing to ask */
   | { state: 'failed'; error: string }
 
-// Bundler lists all that is missing only when Gemfile.lock names it, each as name-version
-const LISTED = /Could not find (.+) in (?:locally installed gems|any of the sources)/
+// Bundler lists all that is missing only when Gemfile.lock names it: 'aa-1.0, bb-2.0 in <source>
+// nor cc-1.0 in <source>'
+const LISTED = /Could not find (.+)/
 const LISTED_GEM = /^([\w.-]+?)-(\d+(?:\.\w+)*(?:-.+)?)$/
 const GEMFILE_GEM = /^[ \t]*gem[ \t(]+(['"])([\w.-]+)\1/gm
 
-/** The missing packages with their versions; empty when Bundler doesn't list them */
+/** The missing packages with their versions; empty when Bundler doesn't list them all */
 function listedGems(printed: string): { name: string; version: string }[] {
-  const gems = (LISTED.exec(printed)?.[1] ?? '').split(', ').map((gem) => LISTED_GEM.exec(gem))
+  const gems = (LISTED.exec(printed)?.[1] ?? '')
+    .split(' nor ')
+    .flatMap((part) => part.replace(/ in .*$/, '').split(', '))
+    .map((gem) => LISTED_GEM.exec(gem))
+  if (gems.includes(null)) return []
   return gems.flatMap((gem) => (gem ? [{ name: gem[1], version: gem[2] }] : []))
 }
 
