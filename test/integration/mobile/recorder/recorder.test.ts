@@ -1077,6 +1077,173 @@ describe('on Android', () => {
     expect(steps()).toEqual([])
   })
 
+  describe('going back after a message', () => {
+    const onMessage = async (
+      after: string,
+      change = (xml: string): string => xml
+    ): Promise<void> => {
+      await open('android', 'and-alert')
+      await startPhoneRecording(project)
+      fake.show(change(fixture('and-alert')))
+      await act({ kind: 'refresh' })
+      fake.answer = ({ path }): unknown => {
+        if (!path.endsWith('/click')) return undefined
+        fake.show(fixture(after))
+        return null
+      }
+      expect(await tapAt(900, 1370)).toEqual({})
+    }
+    const button = { locator: { by: 'resourceId', value: 'android:id/button1' } }
+
+    it('waits until the message is gone, which a test would be too fast for', async () => {
+      await onMessage('and-detail')
+      await act({ kind: 'back' })
+      expect(steps()).toMatchObject([
+        { kind: 'click', element: button },
+        { kind: 'wait', until: 'hidden', element: button },
+        { kind: 'back' }
+      ])
+      // Said with the action, so stopping right then keeps both
+      expect(await finishPhoneAction()).toHaveLength(2)
+      fake.show(fixture('and-detail'))
+      expect(await replayStepsOnPhone(steps().slice(1))).toMatchObject({ success: true })
+    })
+
+    describe('when the recording goes on after it', () => {
+      const ok = {
+        id: 'ok',
+        kind: 'click',
+        element: { ...button, strategy: 'xpath', value: '', os: 'android' }
+      }
+      const check = { id: 'check', kind: 'assert', check: 'displayed' }
+      const goOnAfter = async (screenBefore: string, replayed: object[]): Promise<Step[]> => {
+        await open('android', screenBefore)
+        await startPhoneRecording(project)
+        fake.answer = ({ path }): unknown => {
+          if (!path.endsWith('/click')) return undefined
+          fake.show(fixture('and-detail'))
+          return null
+        }
+        expect(await replayStepsOnPhone(replayed)).toMatchObject({ success: true })
+        await act({ kind: 'back' })
+        return steps()
+      }
+      const waits = [{ kind: 'wait', until: 'hidden', element: button }, { kind: 'back' }]
+
+      it('waits as well', async () => {
+        expect(await goOnAfter('and-alert', [ok])).toMatchObject(waits)
+      })
+
+      it('still taps when there was no picture to look at', async () => {
+        await open('android', 'and-alert')
+        await startPhoneRecording(project)
+        let pictures = 0
+        fake.answer = ({ path }): unknown => {
+          if (path === '/screenshot' && pictures++ === 0) throw new Error('No picture')
+          return undefined
+        }
+        expect(await replayStepsOnPhone([ok])).toMatchObject({ success: true })
+        expect(fake.received.filter(({ path }) => path.endsWith('/click'))).toHaveLength(1)
+      })
+
+      it('taps a button that goes away soon, on a screen that always moves', async () => {
+        await open('android', 'and-alert')
+        await startPhoneRecording(project)
+        const sources = (): number => fake.received.filter(({ path }) => path === '/source').length
+        const before = sources()
+        let atTap = 0
+        fake.answer = ({ path }): unknown => {
+          if (path.endsWith('/click')) {
+            atTap = sources()
+            fake.show(fixture('and-detail'))
+            return null
+          }
+          if (path !== '/source' || atTap) return undefined
+          // Another screen each time, and the button is gone after the third
+          const read = sources() - before
+          fake.show(
+            read > 3
+              ? fixture('and-detail')
+              : fixture('and-alert').replace('text="OK"', `text="OK ${read}"`)
+          )
+          return undefined
+        }
+        expect(await replayStepsOnPhone([ok])).toMatchObject({ success: true })
+        expect(atTap - before).toBe(1)
+        await act({ kind: 'back' })
+        expect(steps()).toMatchObject(waits)
+      })
+
+      it('waits also when a check came after the message', async () => {
+        const locator = { by: 'resourceId', value: 'add-to-cart-button' }
+        const there = { ...check, element: { ...ok.element, locator } }
+        expect(await goOnAfter('and-alert', [ok, there])).toMatchObject(waits)
+      })
+
+      it('does not wait again, or after a tap that was on no message', async () => {
+        const gone = { id: 'gone', kind: 'wait', until: 'hidden', element: ok.element }
+        expect((await goOnAfter('and-alert', [ok, gone])).map(({ kind }) => kind)).toEqual(['back'])
+        mocks.send.mockClear()
+        await stopPhoneRecording()
+        await fake.close()
+        const locator = { by: 'resourceId', value: 'product-item-1' }
+        const product = { ...ok, element: { ...ok.element, locator } }
+        expect((await goOnAfter('and-catalog', [product])).map(({ kind }) => kind)).toEqual([
+          'back'
+        ])
+      })
+    })
+
+    it('does not wait after another step', async () => {
+      await onMessage('and-detail')
+      const { rect } = screen().elements.find(({ tappable, visible }) => tappable && visible)!
+      await tapAt(rect.x + 5, rect.y + 5)
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'click', 'back'])
+    })
+
+    it('does not say that it is gone when the screen could not be read', async () => {
+      await onMessage('and-alert')
+      const { answer } = fake
+      fake.answer = (request): unknown => {
+        if (request.path === '/source') throw new Error('Too much on it')
+        return answer(request)
+      }
+      expect(await act({ kind: 'refresh' })).toEqual({ hint: 'unreadable' })
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'back'])
+    })
+
+    it('does not wait for one that is still there', async () => {
+      await onMessage('and-alert')
+      await act({ kind: 'back' })
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'back', 'back'])
+    })
+
+    it('does not wait for one that is known by its place only', async () => {
+      await onMessage('and-detail', (xml) =>
+        xml.replace('android:id/button1', '').replace(/"OK"/g, '""')
+      )
+      await act({ kind: 'back' })
+      expect(steps()).toMatchObject([
+        { kind: 'click', element: { locator: { by: 'xpath' } } },
+        { kind: 'back' }
+      ])
+    })
+
+    it('does not wait for a button of the app itself', async () => {
+      await open('android', 'and-detail')
+      await startPhoneRecording(project)
+      const { rect } = screen().elements.find(({ tappable, visible }) => tappable && visible)!
+      await tapAt(rect.x + 5, rect.y + 5)
+      fake.show(fixture('and-catalog'))
+      await act({ kind: 'refresh' })
+      await act({ kind: 'back' })
+      expect(steps().map(({ kind }) => kind)).toEqual(['click', 'back'])
+    })
+  })
+
   it('goes back, which an iPhone can not', async () => {
     await open('android', 'and-catalog')
     await startPhoneRecording(project)

@@ -87,33 +87,77 @@ const RecordingLayout: React.FC<RecordingLayoutProps> = ({
   )
 }
 
+// Chromium's word for a page that another one replaced before it was there
+const ABORTED = -3
+
+/** Without the path, which can hold what nobody should read over a shoulder */
+const siteOf = (address: string): string => {
+  try {
+    return new URL(address).host
+  } catch {
+    return address
+  }
+}
+
 /** The embedded website being recorded; registers itself with main once loaded. */
 const RecordingBrowser: React.FC<{
   url: string | null
   preloadPath: string | null
   focus: boolean
 }> = ({ url, preloadPath, focus }) => {
+  const { t } = useTranslation()
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
+  // The address that couldn't be opened, until another one was
+  const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
     if (focus) webviewRef.current?.focus()
   }, [focus])
   if (!url || !preloadPath) return null
+  const tryAgain = (): void => {
+    if (!failed) return
+    setFailed(null)
+    // Failing again is said by its event
+    webviewRef.current?.loadURL(failed).catch(() => {})
+  }
   return (
-    <webview
-      ref={(el: HTMLElement | null) => {
-        const wv = el as unknown as Electron.WebviewTag | null
-        if (wv && wv !== webviewRef.current) {
-          webviewRef.current = wv
-          wv.addEventListener('dom-ready', () => {
-            window.api.registerRecorderWebContents(wv.getWebContentsId())
-          })
-        }
-      }}
-      src={url}
-      partition={RECORDER_PARTITION}
-      preload={`file://${preloadPath}`}
-      style={{ width: '100%', height: '100%' }}
-    />
+    <>
+      <webview
+        ref={(el: HTMLElement | null) => {
+          const wv = el as unknown as Electron.WebviewTag | null
+          if (wv && wv !== webviewRef.current) {
+            webviewRef.current = wv
+            wv.addEventListener('dom-ready', () => {
+              window.api.registerRecorderWebContents(wv.getWebContentsId())
+            })
+            wv.addEventListener('did-fail-load', (e) => {
+              if (e.isMainFrame && e.errorCode !== ABORTED) setFailed(e.validatedURL)
+            })
+            wv.addEventListener('did-navigate', () => setFailed(null))
+          }
+        }}
+        src={url}
+        partition={RECORDER_PARTITION}
+        preload={`file://${preloadPath}`}
+        style={{ width: '100%', height: '100%' }}
+      />
+      {failed !== null && (
+        <div
+          role="alert"
+          className="absolute inset-0 bg-white flex flex-col items-center justify-center gap-3 p-6 text-sm text-neutral-dark"
+        >
+          <p className="max-w-md text-center break-words">
+            {t('recorder.notOpened.message', { site: siteOf(failed) })}
+          </p>
+          <button
+            type="button"
+            onClick={tryAgain}
+            className="px-4 py-1.5 rounded border border-neutral-bdr bg-white hover:bg-neutral-50 font-medium"
+          >
+            {t('recorder.notOpened.tryAgain')}
+          </button>
+        </div>
+      )}
+    </>
   )
 }
 

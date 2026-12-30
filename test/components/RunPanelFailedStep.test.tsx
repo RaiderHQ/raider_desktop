@@ -149,14 +149,55 @@ describe('RunPanel failed recorded tests', () => {
     expect(screen.queryByText('Fix in test')).toBeNull()
   })
 
-  it('gives no reason for a failed code test when the message has none', async () => {
+  it('gives the message of a failed code test when Raider has no words for it', async () => {
     useTestsListStore.setState({ tests: [] })
     load(resultsJson('2026-10-31T10:00:05.000Z').replace('NoSuchElementError', 'WebDriverError'))
     setRun(makeRun())
     render(ui)
     await waitFor(() => expect(api.readResults).toHaveBeenCalled())
     await Promise.resolve()
-    expect(screen.queryByTestId('run-failed-step-line')).toBeNull()
+    expect(await screen.findByTestId('run-failed-step-line')).toHaveTextContent('"#btn-x"')
+  })
+
+  describe('a test written in code', () => {
+    const NOT_MET = 'RSpec::Expectations::ExpectationNotMetError'
+    const showFailure = async (message: string, exceptionClass: string): Promise<string | null> => {
+      const results = JSON.parse(resultsJson('2026-10-31T10:00:05.000Z'))
+      Object.assign(results.results[0].failure, { message, exception_class: exceptionClass })
+      load(JSON.stringify(results))
+      setRun(makeRun())
+      render(ui)
+      return (await screen.findByTestId('run-failed-step-line')).textContent
+    }
+    const EQ = '\nexpected: 3\n     got: \u001b[31m2\u001b[0m\n\n(compared using ==)\n'
+
+    it.each([
+      ['a check', EQ, NOT_MET, 'expected: 3 got: 2 (compared using ==)'],
+      ['its own error', 'The shop is closed', 'RuntimeError', 'The shop is closed'],
+      ['a long one', 'a'.repeat(500), 'RuntimeError', `${'a'.repeat(199)}…`]
+    ])('says why, for %s', async (_what, message, exceptionClass, line) => {
+      useTestsListStore.setState({ tests: [] })
+      expect(await showFailure(message, exceptionClass)).toBe(line)
+    })
+
+    it('hides what could be a password, as the Dashboard does', async () => {
+      const password = { strategy: 'css', value: '#password' }
+      const steps = [{ id: 'a', kind: 'type', element: password, text: '', secret: true }]
+      const test = { ...recordedTest('x'), ownership: 'code', steps }
+      useTestsListStore.setState({ tests: [test] as never })
+      const message = '\nexpected: 3\n     got: "hunter2"\n'
+      expect(await showFailure(message, NOT_MET)).toBe(en.failedStep.messageHidden)
+    })
+
+    it('says that the phone could not be reached, when Appium is missing', async () => {
+      useTestsListStore.setState({ tests: [] })
+      useProjectStore.setState({ layout: { automation: 'appium' } as never })
+      const why = 'Failed to open TCP connection to localhost:4723'
+      expect(await showFailure(why, 'Errno::ECONNREFUSED')).toBe(
+        en.failedStep.reason.openUnreachable
+      )
+      useProjectStore.setState({ layout: null })
+    })
   })
 
   it('ignores a result with another identifier', async () => {

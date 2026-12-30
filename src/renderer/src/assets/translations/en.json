@@ -745,6 +745,10 @@
       "importError": "Import failed: {{error}}",
       "replaying": "Replaying to breakpoint..."
     },
+    "notOpened": {
+      "message": "Raider couldn't open {{site}}. Check that the address is right and that the website is running, then try again.",
+      "tryAgain": "Try again"
+    },
     "breakpoint": {
       "recordFromHere": "Record from here",
       "replayFailed": "Replay failed",
@@ -1565,6 +1569,7 @@
   },
   "steps": {
     "removed": "Step removed",
+    "notRemoved": "Nothing was removed, because this test's file was changed outside Raider.",
     "undo": "Undo"
   },
   "files": {
@@ -1774,6 +1779,12 @@
     "ended": "The phone was closed, or the app on it stopped, so the recording ended. Your steps are still here.",
     "endedNext": "Stop & save keeps them. Record again opens the app, runs these steps and lets you go on.",
     "recordAgain": "Record again",
+    "messages": {
+      "closes": "This project closes the app's messages before you can see them. Let them stay open to record what they say. Tests that ran past a message then need a step that closes it.",
+      "keep": "Let messages stay open",
+      "kept": "Messages stay open from the next recording and the next run on.",
+      "failed": "Raider couldn't change the device settings. Try again."
+    },
     "notReady": "The phone isn't ready to record on yet",
     "readyNow": "Everything is ready. Press Record to start.",
     "hint": {

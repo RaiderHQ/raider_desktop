@@ -174,6 +174,9 @@ function createWindow(): void {
   const newMainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    // Any smaller, and the pages have no room for what is on them
+    minWidth: 640,
+    minHeight: 480,
     show: false,
     autoHideMenuBar: true,
     icon: iconPath,
