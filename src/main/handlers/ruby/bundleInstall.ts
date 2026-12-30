@@ -13,7 +13,9 @@ export interface InstallWatch {
   started(child: ChildProcess): void
 }
 
-const TIMEOUT_MS = 120_000
+// Long: a slow connection or compiler may need it, and Cancel stops the install at any time
+const TIMEOUT_MINUTES = 20
+const TIMEOUT_MS = TIMEOUT_MINUTES * 60_000
 const GRACE_MS = 10_000
 
 interface Ended {
@@ -94,7 +96,7 @@ const handler = async (
       return {
         success: false,
         output: stdout,
-        error: 'it took longer than 2 minutes. Run the tests again to go on.'
+        error: `it took longer than ${TIMEOUT_MINUTES} minutes. Run the tests again to go on.`
       }
     }
     const blocked = await notWritable(

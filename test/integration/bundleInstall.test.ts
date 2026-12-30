@@ -143,7 +143,7 @@ describe('stopping an install', () => {
   it('does not go on behind the message that it took too long', async () => {
     const { result } = await started(endless(false), 1500)
     expect((await result).error).toBe(
-      'it took longer than 2 minutes. Run the tests again to go on.'
+      'it took longer than 20 minutes. Run the tests again to go on.'
     )
     expect(pids().some(alive)).toBe(false)
   })
