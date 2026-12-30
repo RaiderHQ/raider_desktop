@@ -1,6 +1,7 @@
 // Decides which texts of a screen may leave the main process for Inspect: all of them go through
 // here, whether they are shown, searched, copied or used to find an element.
 
+import type { MobileOs } from '@shared/types/mobile'
 import {
   notTyped,
   saysExpected,
@@ -48,6 +49,8 @@ const DOTS = /^[•●∙·*]+$/
 /** A password field that was seen while it hid what is in it */
 export interface SeenField {
   placeholder: string
+  /** The app's own id for it, or '' */
+  id: string
   /** Its ids and label: a field with others is the next one of a form, in the same place */
   names: string
   rect: Rect
@@ -64,11 +67,20 @@ interface Seen {
   typesSecret?: boolean
 }
 
+/** Android's content description is no id: it is a label, which can change as the password is shown */
+function givenId(os: MobileOs, node: TreeNode): string {
+  const { accessibilityId = '', resourceId = '' } = namesOf(node)
+  const id = os === 'android' ? resourceId : accessibilityId
+  return id === placeholderOf(node) ? '' : id
+}
+
 /** The password fields to know by their placeholder and place, when nothing else names them */
-export const seenFields = ({ nodes }: ScreenTree): SeenField[] =>
+export const seenFields = ({ os, nodes }: ScreenTree): SeenField[] =>
   nodes.flatMap((node) => {
     const placeholder = node.secret && placeholderOf(node)
-    return placeholder ? [{ placeholder, names: givenNames(node), rect: node.rect }] : []
+    return placeholder
+      ? [{ placeholder, id: givenId(os, node), names: givenNames(node), rect: node.rect }]
+      : []
   })
 
 /** What can be read in a password field, or its dots; null when that is only its placeholder */
@@ -92,10 +104,10 @@ export function secrecyOf(
     known.isSecret(node.text) ||
     known.isField([signs.get(node) ?? {}]) ||
     seen.some(
-      ({ placeholder, names, rect }) =>
+      ({ placeholder, id, names, rect }) =>
         placeholder === placeholderOf(node) &&
         sameRect(rect, node.rect) &&
-        names === givenNames(node)
+        ((id !== '' && id === givenId(tree.os, node)) || names === givenNames(node))
     ) ||
     (known.hasFields &&
       candidatesFor(tree, node)

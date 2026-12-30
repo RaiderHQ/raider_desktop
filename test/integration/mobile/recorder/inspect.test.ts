@@ -463,6 +463,28 @@ describe('a password', () => {
       expect(describeElement(tree, tree.nodes[0], secrecy).element.text).toBe('Paris')
     })
 
+    it.each(['ios', 'android'] as const)(
+      'is hidden when only the label changes along with that: %s',
+      (os) => {
+        const at = (secret: boolean): ScreenTree => {
+          const label = secret ? 'Password hidden' : 'Password shown'
+          if (os === 'android') {
+            const text = secret ? '••••' : 'k9z'
+            return android(
+              field(`resource-id="pw" content-desc="${label}" password="${secret}" text="${text}"`)
+            )
+          }
+          const tag = `XCUIElementType${secret ? 'SecureTextField' : 'TextField'}`
+          return readTree(
+            `<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="400" height="800"><${tag} placeholderValue="Secret word" name="pw" label="${label}" value="${secret ? '•••' : 'k9z'}" visible="true" x="0" y="0" width="99" height="30"/></XCUIElementTypeApplication></AppiumAUT>`,
+            'ios'
+          )
+        }
+        const was = { fields: seenFields(at(true)) }
+        expect(everything(at(false), new KnownSecrets(), was)).not.toContain('k9z')
+      }
+    )
+
     it('is hidden on an iPhone too, which can give the placeholder or the content as an id', () => {
       const at = (tag: string, attributes: string): ScreenTree =>
         readTree(
