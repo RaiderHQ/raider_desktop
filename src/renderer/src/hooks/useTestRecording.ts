@@ -217,7 +217,8 @@ type PickedElement = Extract<PickResult, { element: unknown }>
 
 /**
  * Opens the recorder on the test, replays the steps before `index`, and waits for the
- * user to pick that step's element. Returns the pick, or how it ended without one.
+ * user to pick that step's element. Returns the pick, or how it ended without one. A password
+ * field isn't one for a check of what is in it: picking goes on.
  * The caller closes the recorder, however this ends.
  */
 async function openAndPick(
@@ -241,25 +242,37 @@ async function openAndPick(
     }
   }
 
-  const pick = waitForPick()
   // Main starts picking once the page has settled: a step that navigates lands first
   const step = test.steps[index]
   const checksEnabled =
     (step.kind === 'assert' && step.check === 'enabled') ||
     (step.kind === 'wait' && step.until === 'enabled')
-  const on = await (isMobileProject() && (step.kind === 'assert' || step.kind === 'wait')
-    ? window.api.setPickMode(
-        true,
-        checksEnabled ? 'repickEnabled' : isContentCheck(step) ? 'repickText' : 'repickCheck'
-      )
-    : window.api.setPickMode(true))
-  if (!on.success && !leftDuringStart(target)) return { kind: 'notStarted' }
-  if (!leftDuringStart(target)) store().setPickingStep(index + 1)
-  const result = await pick
-  if ('element' in result) return result
-  // Main ends picking when the page changes: never silently, the user tries again
-  if (result.reason === 'navigated') toast.error(t('failedStep.pageChangedWhilePicking'))
-  return { kind: 'cancelled' }
+  for (;;) {
+    const pick = waitForPick()
+    const on = await (isMobileProject() && (step.kind === 'assert' || step.kind === 'wait')
+      ? window.api.setPickMode(
+          true,
+          checksEnabled ? 'repickEnabled' : isContentCheck(step) ? 'repickText' : 'repickCheck'
+        )
+      : window.api.setPickMode(true))
+    if (!on.success && !leftDuringStart(target)) return { kind: 'notStarted' }
+    if (!leftDuringStart(target)) store().setPickingStep(index + 1)
+    const result = await pick
+    if (!('element' in result)) {
+      // Main ends picking when the page changes: never silently, the user tries again
+      if (result.reason === 'navigated') toast.error(t('failedStep.pageChangedWhilePicking'))
+      return { kind: 'cancelled' }
+    }
+    // The page may show the password now, or the test type it only after this step
+    const secret =
+      result.secret || isAboutSecret({ ...step, element: result.element } as Step, test.steps)
+        ? true
+        : result.secret
+    if (!secret || !isContentCheck(step)) return { ...result, secret }
+    toast.error(t('failedStep.pickedPassword'), { id: 'picked-password' })
+    // This pick is over: what was selected for it is no longer
+    store().setPickingStep(null)
+  }
 }
 
 /** The test as a fix (a picked element, an edited value) saved it; the autosave leaves it alone */
@@ -799,16 +812,7 @@ export function useTestRecording(): TestRecording {
         closePick(target)
       }
       if ('kind' in picked) return picked
-      const { element, plain } = picked
-      // The page may show the password now, or the test type it only after this step
-      const secret =
-        picked.secret || isAboutSecret({ ...step, element } as Step, test.steps)
-          ? true
-          : picked.secret
-      if (secret && isContentCheck(step)) {
-        toast.error(t('failedStep.pickedPassword'))
-        return { kind: 'cancelled' }
-      }
+      const { element, plain, secret } = picked
       const withPick = (s: Step): Step => {
         const next = { ...(corrected ?? s), element } as Step
         if (next.kind === 'assert') {

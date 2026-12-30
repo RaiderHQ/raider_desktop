@@ -1031,10 +1031,52 @@ describe('useTestRecording', () => {
       const { outcome } = await pickUpTo(rec, 2)
       await act(async () => {
         picked?.({ element: E, secret: true })
+        await vi.waitFor(() => expect(picked).toBeTruthy())
+      })
+      // Picking goes on, in the same recorder
+      expect(mockToast.error).toHaveBeenCalledWith('failedStep.pickedPassword', expect.anything())
+      expect(api.setPickMode.mock.calls).toEqual([[true], [true]])
+      expect(api.stopRecordingMain).not.toHaveBeenCalled()
+      expect(useRecorderStore.getState().pickingStep).toBe(3)
+      expect(api.saveRecording).not.toHaveBeenCalled()
+      expect(useRecorderStore.getState().activeTest?.steps).toEqual(steps)
+
+      const other = { strategy: 'css', value: '#other' } as ElementTarget
+      await act(async () => {
+        picked?.({ element: other, secret: false })
+        await outcome
+      })
+      await expect(outcome).resolves.toEqual({ kind: 'picked' })
+      expect(useRecorderStore.getState().activeTest?.steps[2]).toMatchObject({ element: other })
+    })
+
+    it('asks a phone again for the element of a check, until the user cancels', async () => {
+      useProjectStore.setState({ layout: { automation: 'appium' } as ProjectLayout })
+      const check = { ...picks.steps[2], kind: 'assert', check: 'textEquals', expected: 'x' }
+      const steps = [...picks.steps.slice(0, 2), check] as Test['steps']
+      useRecorderStore.setState({ activeTest: { ...picks, steps } })
+      const rec = await mount()
+      const { outcome } = await pickUpTo(rec, 2)
+      const seen: (number | null)[] = []
+      const unsubscribe = useRecorderStore.subscribe(({ pickingStep }) => {
+        if (seen.at(-1) !== pickingStep) seen.push(pickingStep)
+      })
+      await act(async () => {
+        picked?.({ element: E, secret: true })
+        await vi.waitFor(() => expect(picked).toBeTruthy())
+      })
+      unsubscribe()
+      // By this Inspect forgets the element it has selected, as main does
+      expect(seen).toEqual([null, 3])
+      expect(api.setPickMode.mock.calls).toEqual([
+        [true, 'repickText'],
+        [true, 'repickText']
+      ])
+      await act(async () => {
+        picked?.({ cancelled: true })
         await outcome
       })
       await expect(outcome).resolves.toEqual({ kind: 'cancelled' })
-      expect(api.saveRecording).not.toHaveBeenCalled()
       expect(useRecorderStore.getState().activeTest?.steps).toEqual(steps)
     })
 
@@ -1047,6 +1089,10 @@ describe('useTestRecording', () => {
       const { outcome } = await pickUpTo(rec, 2)
       await act(async () => {
         picked?.({ element: E, secret: false })
+        await vi.waitFor(() => expect(picked).toBeTruthy())
+      })
+      await act(async () => {
+        picked?.({ cancelled: true })
         await outcome
       })
       await expect(outcome).resolves.toEqual({ kind: 'cancelled' })

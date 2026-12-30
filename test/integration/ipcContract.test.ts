@@ -56,6 +56,7 @@ describe('IPC Contract', () => {
     'selectFolder',
     'readDirectory',
     'readFile',
+    'readResults',
     'readImage',
     'editFile',
     'createProjectEntry',

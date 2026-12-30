@@ -161,6 +161,18 @@ describe('openTrace', () => {
     expect(await openTrace({ kind: 'result', path: zip })).toMatchObject({ ok: true })
   })
 
+  it('hides what a check of a password field found', async () => {
+    fs.mkdirSync(path.join(root, 'spec'), { recursive: true })
+    const spec = path.join(root, 'spec', 'trace_replay_spec.rb')
+    const opened = async (given: string): Promise<string> => {
+      fs.writeFileSync(spec, `expect(${given}).to eq('deliberate trace failure')`)
+      return JSON.stringify(await openTrace({ kind: 'result', path: zip }))
+    }
+    expect(await opened("field.attribute('value')")).toContain('(hidden')
+    expect(await opened('driver.title')).not.toContain('(hidden')
+    fs.rmSync(path.dirname(spec), { recursive: true })
+  })
+
   it('never returns a path to the renderer', async () => {
     const result = await openTrace({ kind: 'file', path: path.join(root, 'outside.zip') })
     expect(JSON.stringify(result)).not.toContain(root)

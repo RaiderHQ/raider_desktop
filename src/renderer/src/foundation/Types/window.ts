@@ -87,6 +87,8 @@ export interface WindowApi extends RunApi {
   readFile: (
     filePath: string
   ) => Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }>
+  /** A results file of a run, without the passwords in its failures */
+  readResults: WindowApi['readFile']
   readImage: (
     filePath: string
   ) => Promise<{ success: boolean; data?: string; fileExt?: string; error?: string }>

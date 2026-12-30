@@ -236,7 +236,7 @@ test.describe('Live runner', () => {
         const api = (window as any).api
         api.readDirectory = async (path: string) =>
           path === dir ? [{ name: 'run.json', type: 'file', path: `${dir}/run.json` }] : []
-        api.readFile = async (path: string) =>
+        api.readResults = async (path: string) =>
           path === `${dir}/run.json`
             ? { success: true, data }
             : { success: false, error: 'missing' }
