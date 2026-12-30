@@ -106,7 +106,7 @@ const api = {
   flushRecordingDone: vi.fn(),
   setActiveProject: vi.fn().mockResolvedValue({ success: true }),
   readDirectory: vi.fn().mockResolvedValue([]),
-  readFile: vi.fn().mockResolvedValue({ success: false }),
+  readResults: vi.fn().mockResolvedValue({ success: false }),
   readImage: vi.fn().mockResolvedValue({ success: false }),
   mapFailedStep: vi.fn().mockResolvedValue({ none: 'noMap' }),
   loadTrace: vi.fn().mockResolvedValue({ success: true, trace: [] }),
@@ -154,7 +154,7 @@ beforeEach(() => {
   api.renderStep.mockImplementation(async (s: { url?: string }) => `goto ${s.url ?? ''}`)
   api.saveTrace.mockResolvedValue({ success: true })
   api.readDirectory.mockResolvedValue([])
-  api.readFile.mockResolvedValue({ success: false })
+  api.readResults.mockResolvedValue({ success: false })
   api.readImage.mockResolvedValue({ success: false })
   api.mapFailedStep.mockResolvedValue({ none: 'noMap' })
   api.loadTrace.mockResolvedValue({ success: true, trace: [] })
@@ -869,7 +869,7 @@ describe('TestPage after a failed run', () => {
         ? [{ name: 'run.json', type: 'file', path: '/p/raider-results/run.json' }]
         : []
     )
-    api.readFile.mockImplementation(async (path: string) =>
+    api.readResults.mockImplementation(async (path: string) =>
       path === '/p/raider-results/run.json'
         ? { success: true, data: runJson(status) }
         : { success: false }
@@ -1005,7 +1005,7 @@ describe('TestPage after a failed run', () => {
     status = 'passed'
     renderPage(withFile)
     await opened()
-    await waitFor(() => expect(api.readFile).toHaveBeenCalled())
+    await waitFor(() => expect(api.readResults).toHaveBeenCalled())
     expect(screen.queryByTestId('failed-step-panel')).not.toBeInTheDocument()
     expect(api.mapFailedStep).not.toHaveBeenCalled()
   })
@@ -1065,7 +1065,7 @@ describe('TestPage fixing a failed value', () => {
         ? [{ name: 'run.json', type: 'file', path: '/p/raider-results/run.json' }]
         : []
     )
-    api.readFile.mockImplementation(async (path: string) =>
+    api.readResults.mockImplementation(async (path: string) =>
       path === '/p/raider-results/run.json' ? { success: true, data: runJson } : { success: false }
     )
     api.mapFailedStep.mockResolvedValue({ stepId: 'b', index: 1 })
@@ -1215,7 +1215,7 @@ describe('TestPage re-record from the failed step', () => {
         ? [{ name: 'run.json', type: 'file', path: '/p/raider-results/run.json' }]
         : []
     )
-    api.readFile.mockImplementation(async (path: string) =>
+    api.readResults.mockImplementation(async (path: string) =>
       path === '/p/raider-results/run.json' ? { success: true, data: runJson } : { success: false }
     )
     api.mapFailedStep.mockResolvedValue({ stepId: 'c', index: 2 })
@@ -1309,7 +1309,7 @@ describe('TestPage re-picking the failed element', () => {
         ? [{ name: 'run.json', type: 'file', path: '/p/raider-results/run.json' }]
         : []
     )
-    api.readFile.mockImplementation(async (path: string) =>
+    api.readResults.mockImplementation(async (path: string) =>
       path === '/p/raider-results/run.json' ? { success: true, data: runJson } : { success: false }
     )
     api.mapFailedStep.mockResolvedValue({ stepId: 'c', index: 2 })

@@ -71,7 +71,7 @@ describe('ProjectDashboard with raider-results', () => {
     window.api = {
       setActiveProject: vi.fn().mockResolvedValue({ success: true }),
       readDirectory,
-      readFile: vi.fn(async () => ({ success: true, data: run }))
+      readResults: vi.fn(async () => ({ success: true, data: run }))
     } as unknown as typeof window.api
 
     render(<ProjectDashboard />)
@@ -107,7 +107,7 @@ describe('ProjectDashboard video threading', () => {
           ]
         throw new Error('ENOENT')
       }),
-      readFile: vi.fn(async () => ({ success: true, data: run })),
+      readResults: vi.fn(async () => ({ success: true, data: run })),
       reportExists: vi.fn(async () => false)
     } as unknown as typeof window.api
 
@@ -127,7 +127,7 @@ describe('ProjectDashboard Open report button', () => {
       readDirectory: vi.fn(async () => {
         throw new Error('ENOENT')
       }),
-      readFile: vi.fn(),
+      readResults: vi.fn(),
       reportExists: vi.fn(async () => exists),
       openReport
     } as unknown as typeof window.api
@@ -220,7 +220,7 @@ describe('ProjectDashboard with quarantined results', () => {
           ]
         throw new Error('ENOENT')
       }),
-      readFile: vi.fn(async () => ({ success: true, data: run })),
+      readResults: vi.fn(async () => ({ success: true, data: run })),
       reportExists: vi.fn(async () => false)
     } as unknown as typeof window.api
 
@@ -340,7 +340,7 @@ it('says why a project outside the folders Raider reads has no results', async (
     setActiveProject: vi.fn().mockResolvedValue({ success: true }),
     reportExists: vi.fn().mockResolvedValue(false),
     readDirectory: vi.fn(async () => [{ name: 'run.json', type: 'file', path: '/x/run.json' }]),
-    readFile: vi.fn(async () => ({ success: false, error: 'Access denied', notAllowed: true }))
+    readResults: vi.fn(async () => ({ success: false, error: 'Access denied', notAllowed: true }))
   } as unknown as typeof window.api
 
   render(<ProjectDashboard />)
@@ -348,4 +348,20 @@ it('says why a project outside the folders Raider reads has no results', async (
   expect(await screen.findByText('testResults.notAllowed')).toBeInTheDocument()
   expect(screen.queryByText('dashboard.noResults.title')).not.toBeInTheDocument()
   expect(toast.error).not.toHaveBeenCalledWith(expect.stringContaining('dashboard.error'))
+})
+
+describe('ProjectDashboard with a long test name', () => {
+  it('lets the column of results be narrower than the name', async () => {
+    useProjectStore.setState({ projectPath: '/proj' })
+    const results = [{ full_name: 'x'.repeat(200), status: 'passed', attachments: [] }]
+    window.api = {
+      setActiveProject: vi.fn().mockResolvedValue({ success: true }),
+      readDirectory: vi.fn(async () => [{ name: 'run.json', type: 'file', path: '/x/run.json' }]),
+      readResults: vi.fn(async () => ({ success: true, data: JSON.stringify({ results }) })),
+      reportExists: vi.fn(async () => false)
+    } as unknown as typeof window.api
+    render(<ProjectDashboard />)
+    const column = (await screen.findByTestId('row')).closest('.flex-1')
+    expect(column).toHaveClass('min-w-0')
+  })
 })

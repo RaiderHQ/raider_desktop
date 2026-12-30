@@ -193,7 +193,7 @@ describe('useFailedStep', () => {
       ? [{ name: 'run.json', type: 'file', path: `${project}/raider-results/run.json` }]
       : []
   })
-  const readFile = vi.fn(async (path: string) => {
+  const readResults = vi.fn(async (path: string) => {
     const project = path.replace(/\/raider-results\/run\.json$/, '')
     return project in runs ? { success: true, data: runs[project] } : { success: false }
   })
@@ -201,9 +201,9 @@ describe('useFailedStep', () => {
   beforeEach(() => {
     runs = { '/p': runJson('spec/checkout_spec.rb') }
     readDirectory.mockClear()
-    readFile.mockClear()
+    readResults.mockClear()
     mapFailedStep.mockResolvedValue({ stepId: 'c', index: 2 })
-    window.api = { mapFailedStep, readDirectory, readFile } as unknown as typeof window.api
+    window.api = { mapFailedStep, readDirectory, readResults } as unknown as typeof window.api
     useRunStore.setState({ run: null })
     useRecorderStore.setState({ recordingTarget: null })
   })
