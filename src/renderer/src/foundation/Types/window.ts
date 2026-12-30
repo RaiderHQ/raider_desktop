@@ -238,7 +238,7 @@ export interface WindowApi extends RunApi {
 
   // --- Test schedules (active project, raider schedule, ruby_raider 4.2+) ---
   /** Read from files only: whether the project's gem can schedule, and the platform */
-  schedulesStatus: () => Promise<SchedulesStatus | GemCliError>
+  schedulesStatus: (rubyCommand: string | null) => Promise<SchedulesStatus | GemCliError>
   /** The project's schedules, each with its last run (the run log's, busy included) */
   listSchedules: (rubyCommand: string) => Promise<SchedulesList | GemCliError>
   /** Adds the schedule, or replaces the one with its name */

@@ -57,8 +57,8 @@ const isError = (value: unknown): value is GemCliError =>
 
 type Load =
   | { state: 'loading' }
-  // needsInstall: a Gemfile never bundled, so the version is unknown until bundle install
-  | { state: 'unsupported'; oldSchedules: boolean; needsInstall: boolean }
+  // first: what has to happen before the version is known; without it, that one is too old
+  | { state: 'unsupported'; oldSchedules: boolean; first: 'needsInstall' | 'needsRun' | null }
   | { state: 'error'; message: string }
   | { state: 'ready'; schedules: GemSchedule[] }
 
@@ -122,7 +122,9 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
     const t = tRef.current
     const current = (): boolean => mine === generation.current
     try {
-      const status = (await window.api.schedulesStatus()) as SchedulesStatus | GemCliError
+      const status = (await window.api.schedulesStatus(rubyCommand)) as
+        | SchedulesStatus
+        | GemCliError
       if (!current()) return
       if (isError(status)) {
         setLoad({ state: 'error', message: scheduleErrorText(t, status) })
@@ -130,11 +132,12 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
       }
       setPlatform(status.platform)
       supportedChanged.current?.(status.supported)
-      if (!status.supported) {
+      // A run can't come first without Ruby
+      if (!status.supported && (rubyCommand || !status.needsRun)) {
         setLoad({
           state: 'unsupported',
           oldSchedules: status.oldSchedules,
-          needsInstall: status.needsInstall
+          first: status.needsInstall ? 'needsInstall' : status.needsRun ? 'needsRun' : null
         })
         return
       }
@@ -229,8 +232,8 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
       toast.error(
         load.state === 'error'
           ? load.message
-          : load.state === 'unsupported' && load.needsInstall
-            ? t('schedules.panel.needsInstall')
+          : load.state === 'unsupported' && load.first
+            ? t(`schedules.panel.${load.first}`)
             : t('schedules.errors.needs42')
       )
       return
@@ -380,8 +383,8 @@ const SchedulesPanel: React.FC<SchedulesPanelProps> = ({
           )}
           {load.state === 'unsupported' && (
             <div className="text-sm text-neutral-dk space-y-1">
-              {load.needsInstall ? (
-                <p>{t('schedules.panel.needsInstall')}</p>
+              {load.first ? (
+                <p>{t(`schedules.panel.${load.first}`)}</p>
               ) : (
                 <>
                   <p>{t('schedules.panel.needsUpdate')}</p>

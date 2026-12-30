@@ -62,6 +62,7 @@ const status = (patch: Partial<SchedulesStatus> = {}): SchedulesStatus => ({
   supported: true,
   version: '4.2.0',
   needsInstall: false,
+  needsRun: false,
   oldSchedules: false,
   platform: 'darwin',
   ...patch
@@ -149,6 +150,29 @@ describe('SchedulesPanel', () => {
     expect(screen.queryByRole('button', { name: en.schedules.panel.schedule })).toBeNull()
     expect(api.listSchedules).not.toHaveBeenCalled()
     expect(onSupportedChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('without a Gemfile.lock but with all packages there, only asks for a run', async () => {
+    api.schedulesStatus.mockResolvedValue(
+      status({ supported: false, version: null, needsRun: true })
+    )
+    await renderPanel()
+    expect(api.schedulesStatus).toHaveBeenCalledWith('ruby')
+    expect(screen.getByText(en.schedules.panel.needsRun)).toBeInTheDocument()
+    expect(screen.queryByText(en.schedules.panel.needsInstall)).toBeNull()
+    expect(screen.queryByText(en.schedules.panel.needsUpdate)).toBeNull()
+  })
+
+  it('without Ruby says that, rather than asking for a run', async () => {
+    useRubyStore.setState({ rubyCommand: null })
+    api.schedulesStatus.mockResolvedValue(
+      status({ supported: false, version: null, needsRun: true })
+    )
+    await renderPanel()
+    fireEvent.click(toggle())
+    fireEvent.click(toggle())
+    expect(screen.getByText(en.schedules.noRuby)).toBeInTheDocument()
+    expect(screen.queryByText(en.schedules.panel.needsRun)).toBeNull()
   })
 
   it('without a Gemfile.lock answers ticked files with bundle install', async () => {

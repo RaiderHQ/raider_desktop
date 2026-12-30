@@ -283,6 +283,7 @@ describe('copy', () => {
       ...Object.values(en.projectUpdate),
       en.landing.setup.missingGems,
       en.schedules.panel.needsInstall,
+      en.schedules.panel.needsRun,
       en.run.installingHint,
       en.run.installStopped,
       en.run.phase.installing,

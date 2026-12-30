@@ -113,6 +113,7 @@ const api = {
     supported: false,
     version: null,
     needsInstall: false,
+    needsRun: false,
     oldSchedules: false,
     platform: 'darwin'
   }),

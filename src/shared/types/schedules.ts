@@ -79,17 +79,22 @@ export interface SchedulesList {
   schedules: GemSchedule[]
 }
 
-/** `schedules-status`: read from files only, never runs the gem. */
+/** `schedules-status`: from the project's files, and without a Gemfile.lock from the packages check. */
 export interface SchedulesStatus {
   /** ruby_raider ≥ 4.2 in the project's Gemfile.lock (an unknown version is false) */
   supported: boolean
   /** The locked ruby_raider version, or null */
   version: string | null
   /**
-   * A Gemfile but no Gemfile.lock (gems never installed), and the Gemfile does not pin
-   * ruby_raider below 4.2: bundle install comes before scheduling
+   * No Gemfile.lock, a Gemfile that does not pin ruby_raider below 4.2, and packages that
+   * aren't installed: they come before scheduling
    */
   needsInstall: boolean
+  /**
+   * The same without missing packages: the next run writes the Gemfile.lock, which says
+   * whether the project can have schedules
+   */
+  needsRun: boolean
   /** A 4.1 .raider/flows/schedules.yml is there (the gem removes those on its next call) */
   oldSchedules: boolean
   // process.platform in main ("darwin", "win32", "linux", …)

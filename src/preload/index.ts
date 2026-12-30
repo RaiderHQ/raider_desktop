@@ -421,8 +421,8 @@ const api = {
   forgetSavedLogin: async (name: string): Promise<{ ok: true } | { error: string }> =>
     ipcRenderer.invoke('forget-saved-login', name),
   // --- Test schedules (active project, raider schedule) ---
-  schedulesStatus: async (): Promise<SchedulesStatus | GemCliError> =>
-    ipcRenderer.invoke('schedules-status'),
+  schedulesStatus: async (rubyCommand: string | null): Promise<SchedulesStatus | GemCliError> =>
+    ipcRenderer.invoke('schedules-status', rubyCommand),
   listSchedules: async (rubyCommand: string): Promise<SchedulesList | GemCliError> =>
     ipcRenderer.invoke('list-schedules', rubyCommand),
   addSchedule: async (

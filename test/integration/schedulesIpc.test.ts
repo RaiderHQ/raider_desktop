@@ -16,10 +16,15 @@ import {
   registerSchedulesIpc,
   type SchedulesIpcDeps
 } from '../../src/main/handlers/schedules/schedulesIpc'
+import type { PackagesCheck } from '../../src/main/handlers/ruby/checkPackages'
 import { listedFiles } from '../../src/main/handlers/tests/projectTestIpc'
 import type { ProjectLayout } from '../../src/shared/types/projectLayout'
 
 const MAIN_ID = 7
+const MISSING: PackagesCheck = {
+  state: 'missing',
+  missing: { names: ['ruby_raider'], exact: false, place: null, key: 'k' }
+}
 const RUBY = 'ruby'
 const LAYOUT: ProjectLayout = {
   framework: 'rspec',
@@ -98,6 +103,7 @@ beforeEach(async () => {
   appState.projectPath = project
   appState.layout = { ...LAYOUT }
   deps = {
+    checkPackages: vi.fn(async () => MISSING),
     runGemCli: vi.fn(async () => ({ ok: true, stdout: '', stderr: '' })),
     listedFiles: (files) => listedFiles(files),
     openPath: vi.fn(async () => ''),
@@ -135,21 +141,50 @@ describe('sender check', () => {
 
 describe('schedules-status', () => {
   it('reads the lock and the 4.1 schedules file, never the gem', async () => {
-    expect(await call('schedules-status')).toEqual({
+    expect(await call('schedules-status', RUBY)).toEqual({
       supported: true,
       version: '4.2.0',
       needsInstall: false,
+      needsRun: false,
       oldSchedules: false,
       platform: 'darwin'
     })
     await write('.raider/flows/schedules.yml', 'schedules: []\n')
     await write('Gemfile.lock', LOCK('4.1.3'))
-    expect(await call('schedules-status')).toMatchObject({
+    expect(await call('schedules-status', RUBY)).toMatchObject({
       supported: false,
       version: '4.1.3',
       oldSchedules: true
     })
     expect(deps.runGemCli).not.toHaveBeenCalled()
+    // The lock is enough
+    expect(deps.checkPackages).not.toHaveBeenCalled()
+  })
+
+  it('without a lock asks for a run when nothing is missing, or that is not known', async () => {
+    await fs.rm(path.join(project, 'Gemfile.lock'))
+    await write('Gemfile', "gem 'ruby_raider', '~> 4.2'\n")
+    expect(await call('schedules-status', RUBY)).toMatchObject({
+      needsInstall: true,
+      needsRun: false
+    })
+    expect(deps.checkPackages).toHaveBeenCalledWith(project, RUBY)
+    const others: PackagesCheck[] = [{ state: 'ready' }, { state: 'failed', error: 'no' }]
+    for (const check of others) {
+      register({ checkPackages: async () => check })
+      expect(await call('schedules-status', RUBY)).toMatchObject({
+        supported: false,
+        needsInstall: false,
+        needsRun: true
+      })
+    }
+    // Nothing that isn't a Ruby command gets near a shell
+    register()
+    vi.mocked(deps.checkPackages).mockClear()
+    for (const ruby of [null, undefined, 'ruby; rm -rf /', { a: 1 }]) {
+      expect(await call('schedules-status', ruby)).toMatchObject({ needsInstall: false })
+    }
+    expect(deps.checkPackages).not.toHaveBeenCalled()
   })
 
   it('counts an unknown version as unsupported and a linked schedules.yml as none', async () => {
@@ -160,45 +195,51 @@ describe('schedules-status', () => {
       path.join(project, 'elsewhere.yml'),
       path.join(project, '.raider/flows/schedules.yml')
     )
-    expect(await call('schedules-status')).toMatchObject({
+    expect(await call('schedules-status', RUBY)).toMatchObject({
       supported: false,
       version: null,
       oldSchedules: false
     })
   })
 
-  it('asks for bundle install only for a Gemfile never bundled', async () => {
+  it('asks to install only for a Gemfile never bundled whose packages are missing', async () => {
     const gemfile = (req: string): string =>
       `source 'https://rubygems.org'\ngem 'ruby_raider', '${req}'\n`
     await fs.rm(path.join(project, 'Gemfile.lock'))
     // Not a Ruby project (or the folder is gone): bundle install can't help
-    expect(await call('schedules-status')).toMatchObject({
+    expect(await call('schedules-status', RUBY)).toMatchObject({
       supported: false,
       version: null,
       needsInstall: false
     })
     await write('Gemfile', gemfile('~> 4.2'))
-    expect(await call('schedules-status')).toMatchObject({
+    expect(await call('schedules-status', RUBY)).toMatchObject({
       supported: false,
       version: null,
       needsInstall: true
     })
     // A floor names no version: install first
     await write('Gemfile', gemfile('>= 4.0'))
-    expect(await call('schedules-status')).toMatchObject({ needsInstall: true })
+    expect(await call('schedules-status', RUBY)).toMatchObject({ needsInstall: true })
     // Pinned below 4.2: the update message now, not install-then-update
     await write('Gemfile', gemfile('~> 4.1'))
-    expect(await call('schedules-status')).toMatchObject({ supported: false, needsInstall: false })
+    expect(await call('schedules-status', RUBY)).toMatchObject({
+      supported: false,
+      needsInstall: false
+    })
     await write('Gemfile', gemfile('~> 4.2'))
     await write('Gemfile.lock', LOCK('4.1.3'))
-    expect(await call('schedules-status')).toMatchObject({
+    expect(await call('schedules-status', RUBY)).toMatchObject({
       supported: false,
       version: '4.1.3',
       needsInstall: false
     })
     // A lock that doesn't list ruby_raider is bundled, just without it
     await write('Gemfile.lock', 'GEM\n  specs:\n')
-    expect(await call('schedules-status')).toMatchObject({ supported: false, needsInstall: false })
+    expect(await call('schedules-status', RUBY)).toMatchObject({
+      supported: false,
+      needsInstall: false
+    })
     expect(deps.runGemCli).not.toHaveBeenCalled()
   })
 
@@ -206,7 +247,7 @@ describe('schedules-status', () => {
     await write('Gemfile', "gem 'ruby_raider', '~> 4.2'\n")
     await fs.rm(path.join(project, 'Gemfile.lock'))
     await fs.mkdir(path.join(project, 'Gemfile.lock'))
-    expect(await call('schedules-status')).toMatchObject({
+    expect(await call('schedules-status', RUBY)).toMatchObject({
       supported: false,
       version: null,
       needsInstall: false
@@ -216,7 +257,7 @@ describe('schedules-status', () => {
     await fs.chmod(path.join(project, 'Gemfile.lock'), 0o000)
     try {
       // Root can read it anyway; then it is simply supported
-      expect(await call('schedules-status')).toMatchObject({ needsInstall: false })
+      expect(await call('schedules-status', RUBY)).toMatchObject({ needsInstall: false })
     } finally {
       await fs.chmod(path.join(project, 'Gemfile.lock'), 0o644)
     }
@@ -302,22 +343,25 @@ describe('list-schedules', () => {
     ['something_new', 'setup_error', undefined],
     [undefined, 'setup_error', undefined],
     ['gems_missing', 'failed', undefined]
-  ])('reads the reason %s of a %s run, from the log and from the gem', async (reason, status, is) => {
-    const last = { ...ROW.last, status, reason }
-    deps.runGemCli.mockResolvedValue({
-      ok: true,
-      stdout: '',
-      stderr: '',
-      json: { notice: null, schedules: [{ ...ROW, last }] }
-    })
-    const read = async (): Promise<Record<string, unknown>> =>
-      ((await call('list-schedules', RUBY)) as { schedules: { last: Record<string, unknown> }[] })
-        .schedules[0].last
-    expect(await read()).toMatchObject({ status })
-    expect((await read()).packagesMissing).toBe(is)
-    await write('.raider/schedules/nightly/runs.jsonl', `${JSON.stringify(last)}\n`)
-    expect((await read()).packagesMissing).toBe(is)
-  })
+  ])(
+    'reads the reason %s of a %s run, from the log and from the gem',
+    async (reason, status, is) => {
+      const last = { ...ROW.last, status, reason }
+      deps.runGemCli.mockResolvedValue({
+        ok: true,
+        stdout: '',
+        stderr: '',
+        json: { notice: null, schedules: [{ ...ROW, last }] }
+      })
+      const read = async (): Promise<Record<string, unknown>> =>
+        ((await call('list-schedules', RUBY)) as { schedules: { last: Record<string, unknown> }[] })
+          .schedules[0].last
+      expect(await read()).toMatchObject({ status })
+      expect((await read()).packagesMissing).toBe(is)
+      await write('.raider/schedules/nightly/runs.jsonl', `${JSON.stringify(last)}\n`)
+      expect((await read()).packagesMissing).toBe(is)
+    }
+  )
 
   it('falls back to the gem last when the log line does not fit', async () => {
     deps.runGemCli.mockResolvedValue({
