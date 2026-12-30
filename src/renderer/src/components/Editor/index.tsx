@@ -45,7 +45,7 @@ const MonacoEditor = ({ value, language, onChange, revealLine }: EditorProps): J
       providersRegistered.current = true
     }
 
-    return () => {
+    return (): void => {
       if (providersRegistered.current) {
         disposeRubyProviders()
         providersRegistered.current = false

@@ -174,7 +174,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
     if (!active) return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
+    return (): void => clearInterval(timer)
   }, [active])
 
   // Known while the run is still getting there: a test that is done opened the app

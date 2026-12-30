@@ -150,20 +150,23 @@ export function accessibleNameSource(el: Element): { name: string; from: NameSou
   const role = roleOf(el)
   const isInput = el.tagName === 'INPUT'
   const sources: Array<[NameSource, () => string]> = [
-    ['other', () => labelledBy(el)],
-    ['aria-label', () => squash(el.getAttribute('aria-label'))],
+    ['other', (): string => labelledBy(el)],
+    ['aria-label', (): string => squash(el.getAttribute('aria-label'))],
     [
       'content',
-      () =>
+      (): string =>
         isInput && BUTTON_INPUT_TYPES.includes(inputType(el))
           ? squash(el.getAttribute('value'))
           : ''
     ],
-    ['other', () => (isInput && inputType(el) === 'image' ? squash(el.getAttribute('alt')) : '')],
-    ['other', () => (isFormControl(el) ? forLabel(el, asName) : '')],
-    ['other', () => (isFormControl(el) ? wrappingLabel(el, asName) : '')],
-    ['content', () => (role && NAMED_BY_CONTENT.includes(role) ? visibleText(el) : '')],
-    ['other', () => squash(el.getAttribute('placeholder'))]
+    [
+      'other',
+      (): string => (isInput && inputType(el) === 'image' ? squash(el.getAttribute('alt')) : '')
+    ],
+    ['other', (): string => (isFormControl(el) ? forLabel(el, asName) : '')],
+    ['other', (): string => (isFormControl(el) ? wrappingLabel(el, asName) : '')],
+    ['content', (): string => (role && NAMED_BY_CONTENT.includes(role) ? visibleText(el) : '')],
+    ['other', (): string => squash(el.getAttribute('placeholder'))]
   ]
   for (const [from, source] of sources) {
     const name = source()
