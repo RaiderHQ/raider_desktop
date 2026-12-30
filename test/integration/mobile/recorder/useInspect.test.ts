@@ -1102,6 +1102,69 @@ describe('a password in what the normal recorder records', () => {
     expect(labels()).toContain('Some checks are left out: there could be a password')
   })
 
+  describe("a field's own caption and buttons in it", () => {
+    const compose = (state: string, eye: string): string =>
+      android(
+        `<field class="android.widget.EditText" clickable="true" bounds="[0,0][400,60]" ${state}><caption class="android.widget.TextView" text="Password" bounds="[10,0][100,20]"/><eye class="android.view.View" content-desc="${eye}" clickable="true" bounds="[340,0][400,60]"/></field>`
+      )
+
+    it.each([
+      ['before', 'password="true" text="••••"', 'Show password'],
+      ['while', `password="false" text="${PW}"`, 'Hide password']
+    ])('name the steps on Android %s it is shown', async (_when, state, eye) => {
+      await begin('android', compose(state, eye))
+      now = 2
+      expect(await tapAt(100, 40)).toMatchObject({ field: { name: 'Password', secret: true } })
+      await actOnPhone(now, { kind: 'type', text: 'other' })
+      now = 3
+      await tapAt(370, 30)
+      expect(steps()).toMatchObject([
+        { kind: 'type', text: '', secret: true, element: { label: 'Password' } },
+        {
+          kind: 'click',
+          element: { label: eye, locator: { by: 'accessibilityId', value: eye } }
+        }
+      ])
+      expect(leaks()).toBe(false)
+    })
+
+    it('name the button that empties the field on an iPhone', async () => {
+      const clear =
+        '<XCUIElementTypeButton name="Clear text" label="Clear text" enabled="true" visible="true" accessible="true" x="290" y="55" width="30" height="30"/>'
+      const text = `<XCUIElementTypeStaticText name="${PW}" label="${PW}" enabled="true" visible="true" accessible="true" x="20" y="50" width="200" height="40"/>`
+      await begin(
+        'ios',
+        ios(
+          element(
+            'TextField',
+            `value="${PW}" name="login-password" label="Password"`,
+            50,
+            text + clear
+          )
+        )
+      )
+      now = 2
+      await tapAt(305, 70)
+      expect(steps()).toMatchObject([{ kind: 'click', element: { label: 'Clear text' } }])
+      expect(leaks()).toBe(false)
+    })
+
+    it('leave out a text or button that has the password in it, and any other text', async () => {
+      const word = (tag: string, words: string, y: number): string =>
+        `<${tag} class="android.widget.${tag}" text="${words}" clickable="true" bounds="[0,${y}][90,${y + 9}]"/>`
+      const words = [
+        word('Button', `Copy ${PW}`, 10),
+        word('TextView', 'Something else', 20),
+        word('EditText', 'Typed here', 30)
+      ]
+      await begin('android', android(edit('resource-id="password"', words.join(''))))
+      const names = phoneTree(2).map(({ name }) => name)
+      expect(names.slice(1, 3)).toEqual([null, null])
+      expect(keep(inspectOnPhone(2, { element: 3 }))).toMatchObject({ text: null })
+      expect(leaks()).toBe(false)
+    })
+  })
+
   it('leaves ids and other words usable when it is a common word', async () => {
     const link = (id: string, label: string, y: number): string =>
       element('Button', `name="${id}" label="${label}"`, y)

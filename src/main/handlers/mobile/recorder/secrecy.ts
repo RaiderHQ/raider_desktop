@@ -155,8 +155,14 @@ export function secrecyOf(
     }
   }
   const onScreen = (node: TreeNode): OnScreen => ({ inFields, around: around.get(node) })
-  const isHidden = (node: TreeNode, attribute?: string): boolean =>
-    inside.has(node) ||
+  /** A field can have its caption in it, and the button that shows the password */
+  const isPartOfApp = (node: TreeNode, text: string): boolean =>
+    isPasswordCaption(text) ||
+    (node.tappable &&
+      !node.field &&
+      !/(?:StaticText|TextView)$/.test(node.attributes.class ?? node.tag))
+  const isHidden = (node: TreeNode, text: string, attribute?: string): boolean =>
+    (inside.has(node) && !isPartOfApp(node, text)) ||
     suggestions.has(node) ||
     (fields.has(node) && attribute !== undefined && CONTENT.test(attribute))
   /** An iPhone gives an element without an id its words as one, and not always as its label too */
@@ -175,7 +181,7 @@ export function secrecyOf(
     attribute !== undefined &&
     (NOT_TYPED.test(attribute) || (attribute === 'name' && isIdOfApp(node, text)))
       ? notTyped(cut(text))
-      : known.toShow(foundText(text), isHidden(node, attribute), onScreen(node), cut)
+      : known.toShow(foundText(text), isHidden(node, text, attribute), onScreen(node), cut)
   const isSecret = (node: TreeNode): boolean => fields.has(node) || inside.has(node)
   return {
     isSecret,
