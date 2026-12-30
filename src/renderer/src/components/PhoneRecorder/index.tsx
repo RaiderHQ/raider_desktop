@@ -15,6 +15,7 @@ import {
 } from '@shared/types/mobileScreen'
 import ClosedMessages from './ClosedMessages'
 import TypingBar from './TypingBar'
+import { useWheelFromOutside } from './useWheelFromOutside'
 
 const buttonClass =
   'text-xs px-2.5 py-1 rounded border border-neutral-bdr text-neutral-dk bg-white hover:bg-neutral-50 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed'
@@ -63,6 +64,8 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   const [field, setField] = useState<ChosenField | null>(null)
   const [pointer, setPointer] = useState<Point | null>(null)
   const pressed = useRef<Point | null>(null)
+  const picture = useRef<HTMLDivElement>(null)
+  const wheelFromOutside = useWheelFromOutside(picture)
   const wheel = useRef<{ timer: number; at: Point; x: number; y: number } | null>(null)
   const isRecording = useRecorderStore((s) => s.isRecording)
   const isReplaying = useRecorderStore((s) => s.isReplayingToBreakpoint)
@@ -169,7 +172,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
   }
 
   const onWheel = (e: React.WheelEvent): void => {
-    if (busy) return
+    if (busy || wheelFromOutside.current) return
     const { x, y, at, timer } = wheel.current ?? { x: 0, y: 0, at: pointOf(e), timer: 0 }
     window.clearTimeout(timer)
     const turned = { x: x + e.deltaX, y: y + e.deltaY }
@@ -231,6 +234,7 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
         style={{ containerType: 'size' }}
       >
         <div
+          ref={picture}
           data-testid="phone-screen"
           aria-busy={busy}
           className={`relative select-none touch-none ${busy ? 'cursor-progress' : 'cursor-pointer'}`}

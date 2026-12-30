@@ -169,6 +169,35 @@ describe('PhoneRecorder', () => {
     )
   })
 
+  it('leaves the wheel to the page when it began to turn outside the picture', async () => {
+    vi.useFakeTimers()
+    render(<PhoneRecorder {...props} />)
+    const wait = (ms: number): Promise<void> =>
+      act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    const turn = (on: HTMLElement, clientY = 220): boolean =>
+      fireEvent.wheel(on, { clientX: 110, clientY, deltaY: 30 })
+    turn(screen.getByRole('status'))
+    // The picture slid under the pointer
+    for (const pause of [16, 16, 400]) {
+      await wait(pause)
+      turn(picture())
+    }
+    // Still turning while the pointer moves
+    await wait(16)
+    turn(picture(), 240)
+    await wait(300)
+    expect(actOnPhone).not.toHaveBeenCalled()
+    // The pointer went elsewhere after a rest, or stayed for longer
+    turn(picture(), 260)
+    await wait(1200)
+    expect(actOnPhone).toHaveBeenCalledTimes(1)
+    turn(screen.getByRole('status'), 260)
+    await wait(1200)
+    turn(picture(), 260)
+    await wait(200)
+    expect(actOnPhone).toHaveBeenCalledTimes(2)
+  })
+
   it('takes nothing while the phone is working, and says so', async () => {
     let finish: (value: object) => void = () => undefined
     actOnPhone.mockReturnValue(new Promise((resolve) => (finish = resolve)))
