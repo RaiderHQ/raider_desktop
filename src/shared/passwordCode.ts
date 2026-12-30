@@ -12,10 +12,14 @@ const NEUTRAL =
 // Before the word for a password. After it, all but the above is, as password_policy
 const ABOUT = /^(?:forgot|forgotten|reset|show|hide|toggle|change|no|invalid|wrong|missing|label)$/
 
-// The name of a field on a phone's screen also has these, which say nothing of what is in it
+// Only for names that are known to be a field's. These say nothing of what is in it
 const OF_FIELD =
-  /^(?:edit|edittext|entry|textfield|textinput|required|optional|mandatory|here|please)$/
-const NOT_ITSELF = /^(?:search|find|filter|name|type)$/
+  /^(?:edit|edittext|entry|textfield|textinput|required|optional|mandatory|here|please|login|signin|signup|sign)$/
+// Before the word for a password: the field is for something else, or something about one
+const NOT_ITSELF = /^(?:search|find|filter|hint|reminder|question|boarding|map)$/
+// After it: what a password is for, or has to be
+const TELLS_MORE = /^(?:for|must|should|needs)$/
+const ASKS = /^(?:enter|type|choose|create|set|your|the|current|please)$/
 
 const READS_VALUE =
   /(?:\.(?:(?:dom_)?attribute|property)\(\s*(?:["']value["']|:value)\s*\)|\[\s*(?:["']value["']|:value)\s*\]|\.value)$/
@@ -51,16 +55,44 @@ export function nameTells(name: string): 'password' | 'nothing' | 'other' {
  */
 export function isPasswordFieldName(name: string, from: 'id' | 'words'): boolean {
   const own = name.replace(/^[\w.]+:id\//, '')
-  const parts = own.split(from === 'id' ? /[.:/]/ : /[*,:;(\n]/).filter((part) => part.trim())
+  const separator = from === 'id' ? /[.:/]/ : /[*,:;(\n]|\s[-–—]\s/
+  const parts = own.split(separator).filter((part) => part.trim())
   const part = parts.at(from === 'id' ? -1 : 0) ?? ''
-  return [own, part].some((each) => {
-    const words = wordsOf(each).filter((word) => !OF_FIELD.test(word))
-    // Known to be a field, so that "PIN" is enough
-    return (
-      !words.some((word) => NOT_ITSELF.test(word)) &&
-      nameTells([...words, 'field'].join(' ')) === 'password'
+  return [own, part].some((each) => namesField(wordsOf(each), from))
+}
+
+function namesField(words: string[], from: 'id' | 'words'): boolean {
+  // Known to be a field, so that "PIN" is enough
+  const at = words.findIndex((word) => PASSWORD.test(word) || SHORT.test(word))
+  if (at === -1) return false
+  const before = words.slice(0, at)
+  const more = from === 'words' ? words.findIndex((w, i) => i > at && TELLS_MORE.test(w)) : -1
+  const after = words.slice(at + 1, more === -1 ? undefined : more)
+  // The screen to change one has fields for it, and a link to it is none
+  const isOnItsScreen = after.some((w) => w === 'new' || FIELD.test(w) || OF_FIELD.test(w))
+  return (
+    before.every(
+      (w) =>
+        !NOT_ITSELF.test(w) && (!ABOUT.test(w) || (/^(?:change|reset)$/.test(w) && isOnItsScreen))
+    ) &&
+    after.every(
+      (w) => PASSWORD.test(w) || OF_FIELD.test(w) || (NEUTRAL.test(w) && !/^(?:name|type)$/.test(w))
     )
-  })
+  )
+}
+
+/**
+ * Whether the text in a field is what it says of itself while it is empty, and nobody typed it.
+ * One word in small letters could well be a password.
+ */
+export function isPasswordCaption(text: string): boolean {
+  const isPart = (word: string): boolean =>
+    [PASSWORD, SHORT, NEUTRAL, OF_FIELD, ASKS].some((words) => words.test(word))
+  return (
+    /^\D*[A-Z\s]\D*$/.test(text) &&
+    isPasswordFieldName(text, 'words') &&
+    wordsOf(text).every(isPart)
+  )
 }
 
 /** `above`: the lines before it, for a variable that is set there */

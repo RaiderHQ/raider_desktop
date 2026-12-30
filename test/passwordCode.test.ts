@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { findsPassword, isPasswordFieldName, withoutFound } from '@shared/passwordCode'
+import {
+  findsPassword,
+  isPasswordCaption,
+  isPasswordFieldName,
+  withoutFound
+} from '@shared/passwordCode'
 
 const check = (given: string, matcher = "eq('nope')"): string => `expect(${given}).to ${matcher}`
 
@@ -88,6 +93,11 @@ describe('isPasswordFieldName', () => {
     // The screen is about a forgotten one, the field is for the new one
     'forgotPassword.newPassword',
     'com.app:id/pin_entry',
+    'change_password_input',
+    'change_password_new_password',
+    'reset_password_field',
+    'password_login',
+    'password_signup',
     'pin'
   ])('takes the id %s for one', (id) => expect(isPasswordFieldName(id, 'id')).toBe(true))
 
@@ -98,6 +108,12 @@ describe('isPasswordFieldName', () => {
     'forgot_password_email',
     'search_password',
     'map_pin_name',
+    'password_type',
+    'change_password',
+    'reset_password_email_field',
+    'show_password_field',
+    'password_min_length',
+    'boarding_pass',
     'secretary',
     ''
   ])('does not take the id %s for one', (id) => expect(isPasswordFieldName(id, 'id')).toBe(false))
@@ -109,6 +125,11 @@ describe('isPasswordFieldName', () => {
     'Password required',
     '* Password',
     'Enter your password here',
+    'Type your password',
+    'Enter a password for your account',
+    'Password - at least 8 characters',
+    'Password – required',
+    'Password must be 8+ characters',
     'Confirm password',
     'New Password:',
     'Passcode',
@@ -125,6 +146,9 @@ describe('isPasswordFieldName', () => {
     'Forgot password?',
     'Show password',
     'Password hint',
+    'Hint for your password',
+    'Password type',
+    'Email for a password reset',
     'Hint for your password reset',
     'Wrong password',
     'Shipping PIN code',
@@ -132,6 +156,23 @@ describe('isPasswordFieldName', () => {
   ])('does not take the words %s for one', (words) =>
     expect(isPasswordFieldName(words, 'words')).toBe(false)
   )
+})
+
+describe('isPasswordCaption', () => {
+  it.each(['Password', 'Enter your password', 'Password*', 'New password'])(
+    'takes %s for what a field says of itself',
+    (text) => expect(isPasswordCaption(text)).toBe(true)
+  )
+  it.each([
+    'password',
+    'secret',
+    'password123',
+    'Password1',
+    'correct horse password',
+    'qzx7Wolf',
+    'Paris',
+    ''
+  ])('takes %s for what somebody typed', (text) => expect(isPasswordCaption(text)).toBe(false))
 })
 
 describe('withoutFound', () => {

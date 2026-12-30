@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/fieldSecrecy'
 import { foundText, type FoundText, type ShownText } from '../../../../shared/foundText'
 import { mobileQuery } from '../../../../shared/mobileLocators'
+import { isPasswordCaption } from '../../../../shared/passwordCode'
 import type { Rect } from '../../../../shared/types/mobileScreen'
 import {
   allFieldSigns,
@@ -88,7 +89,10 @@ function heldBy(node: TreeNode): { text: FoundText; isDots: boolean } | null {
   const { attributes, label, secret } = node
   const text = (attributes.value ?? attributes.text ?? '').trim()
   // One that hides what is typed can say its placeholder without calling it one
-  const isPlaceholder = text === placeholderOf(node)?.trim() || (secret && text === label.trim())
+  const isPlaceholder =
+    text === placeholderOf(node)?.trim() ||
+    (secret && text === label.trim()) ||
+    isPasswordCaption(text)
   return text === '' || isPlaceholder ? null : { text: foundText(text), isDots: DOTS.test(text) }
 }
 

@@ -539,6 +539,11 @@ describe('a password', () => {
       ['its id', 'resource-id="com.android.settings:id/password"', ''],
       ['its label', 'content-desc="Password*, *required"', ''],
       ['its placeholder', 'hint="Password"', ''],
+      [
+        'a text two levels in it',
+        '',
+        view('', view('text="Password"', '', 'android.widget.TextView'))
+      ],
       ['a text in it', '', view('text="Password"', '', 'android.widget.TextView')]
     ])('is hidden on Android by %s', (_what, names, inside) => {
       const tree = network(view(`${names} password="false" text="qzx7Wolf"`, inside, EDIT))
@@ -564,6 +569,15 @@ describe('a password', () => {
     ])('does not hide %s', (_what, attributes) => {
       const tree = android(view(attributes, '', EDIT))
       expect(describeIn(tree, tree.nodes[0]).text).toBe(tree.nodes[0].text)
+    })
+
+    it('takes no caption of an empty field for a password that is hidden elsewhere', () => {
+      const tree = android(
+        view('resource-id="password" text="Password"', '', EDIT),
+        view('text="Forgot Password?"', '', 'android.widget.Button')
+      )
+      expect(describeIn(tree, tree.nodes[0]).text).toBeNull()
+      expect(describeIn(tree, tree.nodes[1]).text).toBe('Forgot Password?')
     })
 
     it('does not hide a button that says password', () => {

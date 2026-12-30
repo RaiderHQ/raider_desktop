@@ -7,6 +7,7 @@ import type { MobileEvent } from '@shared/types/mobile'
 import type { MobileActionResult, MobileScreen, UsePurpose } from '@shared/types/mobileScreen'
 import type { InspectedElement, InspectWay, InspectWhich } from '@shared/types/inspect'
 import type { Step } from '@shared/types/step'
+import { describeStepEnglish } from '@shared/describeStepEnglish'
 import { DEMO, fixture, startFakeAppium, type FakeAppium } from '../../../helpers/fakeAppium'
 
 interface MenuItem {
@@ -997,4 +998,127 @@ describe('a password', () => {
       expect(all).not.toContain(SECRET)
     }
   )
+})
+
+describe('a password in what the normal recorder records', () => {
+  const PW = 'qzx7Wolf99'
+  const ios = (...inner: string[]): string =>
+    `<AppiumAUT><XCUIElementTypeApplication name="A" label="A" visible="true" x="0" y="0" width="400" height="800">${inner.join('')}</XCUIElementTypeApplication></AppiumAUT>`
+  const element = (tag: string, attributes: string, y: number, inside = ''): string =>
+    `<XCUIElementType${tag} ${attributes} enabled="true" visible="true" accessible="true" x="20" y="${y}" width="300" height="40">${inside}</XCUIElementType${tag}>`
+  const field = (attributes: string): string =>
+    element('TextField', `value="${PW}" ${attributes}`, 50)
+  const known = field('name="login-password" label="Password"')
+  const android = (...inner: string[]): string =>
+    `<hierarchy width="400" height="800">${inner.join('')}</hierarchy>`
+  const edit = (attributes: string, inside = ''): string =>
+    `<a class="android.widget.EditText" text="${PW}" clickable="true" password="false" bounds="[0,0][400,60]" ${attributes}>${inside}</a>`
+  const button = (attributes: string): string =>
+    `<a class="android.widget.Button" clickable="true" bounds="[0,300][400,360]" ${attributes}/>`
+  const begin = async (os: 'ios' | 'android', xml: string): Promise<void> => {
+    await start(os)
+    fake.answer = ({ path }): unknown => (path === '/source' ? xml : undefined)
+    fake.show(xml)
+    await refresh()
+    mocks.send.mockClear()
+  }
+  const tapAt = async (x: number, y: number): Promise<MobileActionResult> =>
+    keep(await actOnPhone(now, { kind: 'tap', x, y }))
+  // The screen is not sent again, so what was sent of it is counted here
+  let now = 0
+  const leaks = (): boolean =>
+    JSON.stringify([answers, mocks.send.mock.calls, mocks.warn.mock.calls]).includes(PW)
+
+  it.each([
+    [
+      'whose label is its content',
+      'ios',
+      ios(field(`name="${PW}" label="${PW}" placeholderValue="Enter password"`))
+    ],
+    [
+      'whose label has its content in it',
+      'ios',
+      ios(field(`name="Password, ${PW}" label="Password, ${PW}"`))
+    ],
+    [
+      'with it as the content description',
+      'android',
+      android(edit(`resource-id="password" content-desc="${PW}"`))
+    ]
+  ] as const)('is not in the name or step of a field %s', async (_what, os, xml) => {
+    await begin(os, xml)
+    now = 2
+    expect(await tapAt(100, 45 + 10)).toMatchObject({ field: { secret: true } })
+    await actOnPhone(now, { kind: 'type', text: 'other' })
+    expect(steps()).toMatchObject([{ kind: 'type', text: '', secret: true }])
+    expect(leaks()).toBe(false)
+  })
+
+  it.each([
+    ['a copy', 'ios', ios(known, element('StaticText', `name="${PW}" label="${PW}"`, 300))],
+    ['a card', 'ios', ios(known, element('Other', `name="Uses ${PW}" label="Uses ${PW}"`, 300))],
+    ['a button', 'android', android(edit('resource-id="password"'), button(`text="Copy ${PW}"`))],
+    [
+      'a list',
+      'android',
+      android(edit('resource-id="password"'), button(`text="Copy ${PW}" scrollable="true"`))
+    ]
+  ] as const)('is not in the step for %s, which still has a name', async (what, os, xml) => {
+    await begin(os, xml)
+    now = 2
+    if (what === 'a list') {
+      await actOnPhone(now, { kind: 'swipe', fromX: 50, fromY: 350, toX: 50, toY: 310 })
+    } else await tapAt(100, 320)
+    expect(steps()).toHaveLength(1)
+    if (what !== 'a list') {
+      expect(describeStepEnglish(steps()[0])).toBe('Tap an area without a name')
+    }
+    expect(leaks()).toBe(false)
+  })
+
+  it('is in no check for a copy, nor in the element that a step gets', async () => {
+    await begin('android', android(edit('resource-id="password"'), button(`text="Copy ${PW}"`)))
+    now = 2
+    setPhonePick('assert')
+    await tapAt(100, 320)
+    expect(labels()).not.toContain('Check its text is exactly…')
+    click('Check it is enabled')
+    setPhonePick('repick')
+    await tapAt(100, 320)
+    expect(sent('add-assertion-step')).toHaveLength(1)
+    expect(sent('recorder-picked')).toHaveLength(2)
+    expect(leaks()).toBe(false)
+  })
+
+  it('is not offered to check in what its field is in, however short it is', async () => {
+    const card = `<card class="android.view.View" clickable="true" text="Uses k9z now" bounds="[0,0][400,200]">${edit('resource-id="password"').replace(PW, 'k9z')}</card>`
+    await begin('android', android(card))
+    now = 2
+    setPhonePick('assert')
+    await tapAt(100, 150)
+    expect(labels()).toContain('Check it is visible')
+    click('Check its text is exactly…')
+    expect(JSON.stringify(sent('add-assertion-step'))).not.toContain('k9z')
+    expect(labels()).toContain('Some checks are left out: there could be a password')
+  })
+
+  it('leaves ids and other words usable when it is a common word', async () => {
+    const link = (id: string, label: string, y: number): string =>
+      element('Button', `name="${id}" label="${label}"`, y)
+    const shown = known.replace(PW, 'password')
+    await begin(
+      'ios',
+      ios(shown, link('password-help', 'Password help', 300), link('Log in', 'Log in', 400))
+    )
+    now = 2
+    await tapAt(100, 320)
+    now = 3
+    await tapAt(100, 420)
+    now = 4
+    expect(await tapAt(100, 70)).toEqual({ field: { name: 'Password', secret: true }, revision: 4 })
+    expect(steps()).toMatchObject([
+      { element: { label: 'Password help', locator: { value: 'password-help' } } },
+      { element: { label: 'Log in' } }
+    ])
+  })
 })

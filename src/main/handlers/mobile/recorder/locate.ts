@@ -262,10 +262,11 @@ export function isNamedForPassword(node: TreeNode): boolean {
   const isPassword = (names: string[], from: 'id' | 'words'): boolean =>
     names.some((name) => name !== content && isPasswordFieldName(name, from))
   // Some apps have a field's label as a text in it
-  const inside = children.filter((child) => !child.field).map(({ text }) => text)
+  const textsIn = (outer: TreeNode[]): string[] =>
+    outer.flatMap((child) => (child.field ? [] : [child.text, ...textsIn(child.children)]))
   return (
     isPassword([resourceId, attributes.name ?? ''], 'id') ||
-    isPassword([label, ...inside], 'words') ||
+    isPassword([label, ...textsIn(children)], 'words') ||
     isPasswordFieldName(placeholderOf(node) ?? '', 'words')
   )
 }

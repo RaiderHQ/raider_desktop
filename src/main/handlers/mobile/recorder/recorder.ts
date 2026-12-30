@@ -575,7 +575,9 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     if (!part) return { hint: isCard ? 'buttonInMiddle' : 'nothingHere' }
     node = part
   }
-  const located = await locate(tree, node, phone, { itself: forState })
+  const { of: shown } = secrecyNow(recording)
+  const { mayUse } = shown
+  const located = await locate(tree, node, phone, { itself: forState, mayUse })
   if (!located) {
     await readScreen(recording)
     return { hint: 'changed' }
@@ -585,8 +587,8 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const { secret } = secrecy
   if (pick === 'assert') {
     const found = secret ? foundText('') : await phone.text(element)
-    const text = recording.known.toCheck(found, secret)
-    const state = control && (await locate(tree, control, phone, { itself: true }))
+    const text = secret ? null : shown.toCheck(node, found)
+    const state = control && (await locate(tree, control, phone, { itself: true, mayUse }))
     openChecks(
       recording,
       pick,
@@ -601,7 +603,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
     endPick(recording, { element: target, secret })
     return {}
   }
-  return pressOrChoose(recording, node, { target, element, name: nameOf(node) }, secrecy)
+  return pressOrChoose(recording, node, { target, element, name: nameOf(node, mayUse) }, secrecy)
 }
 
 interface FieldSecrecy {
@@ -609,20 +611,16 @@ interface FieldSecrecy {
   signs: FieldNames[]
 }
 
-function fieldSecrecy(
-  { tree, known }: Recording,
-  node: TreeNode,
-  target: ElementTarget
-): FieldSecrecy {
+function fieldSecrecy(recording: Recording, node: TreeNode, target: ElementTarget): FieldSecrecy {
+  const { tree, known } = recording
   const { field } = node
   // One that shows its password now is no password field to the phone
   const signs = field ? signsOnScreen(tree, node, target) : []
   // Its placeholder can change along with that, but not what is in it
   const secret =
-    node.secret ||
-    isNamedForPassword(node) ||
-    known.isField(signs) ||
-    (!!field && known.isSecret(node.text))
+    secrecyNow(recording).of.isSecret(node) ||
+    // The way that was chosen can tell more than the names on the screen
+    known.isField(signs)
   return { secret, signs }
 }
 
@@ -732,8 +730,7 @@ async function useSelected(
   if (purpose === 'copy') return { ruby: rubyToFind(target) }
   const { element } = proof
   const { of: shown } = secrecyNow(recording)
-  const own = fieldSecrecy(recording, node, target)
-  const secrecy = { ...own, secret: own.secret || shown.isSecret(node) }
+  const secrecy = fieldSecrecy(recording, node, target)
   const finds = findsOnPhone(candidate, node, proof)
   const isItself = finds.what === 'only'
   const isSameText = saysTheSame(finds)
@@ -811,7 +808,8 @@ async function swipe(
     if (hint) return { hint }
   }
   const { tree } = recording
-  const located = under && (await locate(tree, under, phone))
+  const { mayUse } = secrecyNow(recording).of
+  const located = under && (await locate(tree, under, phone, { mayUse }))
   if (under && !located) {
     await readScreen(recording)
     return { hint: 'changed' }
