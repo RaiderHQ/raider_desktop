@@ -77,7 +77,10 @@ export type RunEvent =
       startedAt: string
       scope: RunScope
       workers: number
-      /** False when the project's raider_reporter is older than 0.11: no phases past booting, no plan, no per-test events. */
+      /**
+       * False when the project's raider_reporter is older than 0.11: no phases past booting,
+       * no plan, no per-test events. True without a Gemfile.lock, when that isn't known yet.
+       */
       liveEvents: boolean
     }
   | {

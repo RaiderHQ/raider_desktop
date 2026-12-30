@@ -233,9 +233,13 @@ async function resultCounts(projectPath: string, since: number): Promise<RunCoun
   return counts
 }
 
+/**
+ * False only when the Gemfile.lock says so: before a new project's first install no version is
+ * known, and the panel would ask to update a reporter that isn't there yet.
+ */
 async function readLiveEvents(projectPath: string): Promise<boolean> {
-  const lock = await fs.readFile(path.join(projectPath, 'Gemfile.lock'), 'utf8').catch(() => '')
-  return supportsLiveEvents(reporterVersion(lock))
+  const lock = await fs.readFile(path.join(projectPath, 'Gemfile.lock'), 'utf8').catch(() => null)
+  return lock === null || supportsLiveEvents(reporterVersion(lock))
 }
 
 /** Removes the run's running.json (if still its own); safe to call at every exit. */

@@ -443,10 +443,21 @@ describe('runner', () => {
     const runId = await sayYes(await questionOf(await run()))
     const done = await finishedEvent(runId)
     const sequence = ofRun(runId).filter((e) => e.type === 'run:started' || e.type === 'run:phase')
-    expect(sequence[0]).toMatchObject({ type: 'run:started', liveEvents: false })
+    // No Gemfile.lock yet, so nothing says that the reporter is too old
+    expect(sequence[0]).toMatchObject({ type: 'run:started', liveEvents: true })
     expect(sequence[1]).toMatchObject({ type: 'run:phase', phase: 'installing' })
     expect(done.status).toBe('passed')
     expect(done.counts).toMatchObject({ total: 1, failed: 0 })
+  })
+
+  it('without a Gemfile.lock holds no old reporter against the project, and still counts', async () => {
+    fs.rmSync(path.join(project, 'Gemfile.lock'))
+    script = { steps: [{ runJson: ['passed', 'failed'] }], exitCode: 1 }
+    const runId = await run()
+    const done = await finishedEvent(runId)
+    expect(ofRun(runId)[0]).toMatchObject({ type: 'run:started', liveEvents: true })
+    expect(done.status).toBe('failed')
+    expect(done.counts).toMatchObject({ total: 2, passed: 1, failed: 1 })
   })
 
   it('live mode without a plan finishes like degraded mode', async () => {
