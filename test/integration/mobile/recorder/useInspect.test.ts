@@ -7,6 +7,7 @@ import type { MobileEvent } from '@shared/types/mobile'
 import type { MobileActionResult, MobileScreen, UsePurpose } from '@shared/types/mobileScreen'
 import type { InspectedElement, InspectWay, InspectWhich } from '@shared/types/inspect'
 import type { Step } from '@shared/types/step'
+import translations from '../../../../src/renderer/src/assets/translations/en.json'
 import { describeStepEnglish } from '@shared/describeStepEnglish'
 import { DEMO, fixture, startFakeAppium, type FakeAppium } from '../../../helpers/fakeAppium'
 
@@ -377,10 +378,22 @@ describe("where the phone's keyboard is", () => {
       [200, 830],
       [348, 776]
     ])
-      expect(at(x, y)).toEqual({ hint: 'keyboardOver' })
+      expect(at(x, y)).toEqual({ hint: 'keyboardOverHidden' })
     setPhonePick('repick')
-    expect(at(100, 565)).toEqual({ hint: 'keyboardPick' })
+    expect(at(100, 565)).toEqual({ hint: 'keyboardPickHidden' })
     expect(asked('/click')).toBe(0)
+  })
+
+  it('says that an iPhone hides its keyboard only where it does', () => {
+    const { hint } = translations.phoneRecorder
+    const saying = Object.entries(hint).filter(([, text]) => text.includes('An iPhone hides it'))
+    expect(saying.map(([key]) => key).sort()).toEqual([
+      'keyboardHidden',
+      'keyboardHiddenNoReturn',
+      'keyboardOverHidden',
+      'keyboardOverHiddenNoReturn',
+      'keyboardPickHidden'
+    ])
   })
 
   it('names no return key where there is none, as on a number pad', async () => {
@@ -395,7 +408,7 @@ describe("where the phone's keyboard is", () => {
     await use(inspect(PASSWORD), 'tap')
     const typed = await actOnPhone(screen().revision, { kind: 'type', text: 'x' })
     expect(typed.hint).toBe('keyboardHiddenNoReturn')
-    expect(at(60, 600)).toEqual({ hint: 'keyboardOverNoReturn' })
+    expect(at(60, 600)).toEqual({ hint: 'keyboardOverHiddenNoReturn' })
     expect(await use(at(40, 800) as InspectedElement, 'tap')).toEqual({
       hint: 'keyboardHiddenNoReturn'
     })
@@ -413,6 +426,9 @@ describe("where the phone's keyboard is", () => {
       [348, 776]
     ])
       expect(at(x, y)).toEqual({ hint: 'keyboardOver' })
+    setPhonePick('repick')
+    expect(at(60, 600)).toEqual({ hint: 'keyboardPick' })
+    setPhonePick(null)
     expect(at(60, 522)).toMatchObject({ name: 'Test Credentials' })
     const flagged = screen().elements.filter(({ keyboard, visible }) => keyboard && visible)
     expect(flagged.map(({ rect }) => rect)).toContainEqual({

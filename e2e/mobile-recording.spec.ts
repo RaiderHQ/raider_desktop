@@ -236,6 +236,32 @@ test('Inspect sends no click to the phone, and records with the option that was 
   expect(ruby).not.toContain('login-button')
 })
 
+test('Inspect has room for the note about closed messages, also in a small window', async ({
+  electronApp,
+  page
+}) => {
+  await start(page)
+  await turnOnInspect(page)
+  const note = page.getByRole('note').filter({ hasText: "closes the app's messages" })
+  for (const [width, height] of [
+    [1280, 900],
+    [640, 480]
+  ]) {
+    await electronApp.evaluate(
+      ({ BrowserWindow }, size) => {
+        const [window] = BrowserWindow.getAllWindows()
+        window.setContentSize(size.width, size.height)
+      },
+      { width, height }
+    )
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+    const whole = (await note.boundingBox())!
+    const text = (await note.getByRole('status').boundingBox())!
+    // One word in each line, beside the button, was a sixth of it
+    expect(text.width).toBeGreaterThan(whole.width * 0.6)
+  }
+})
+
 test('Inspect finds elements by their words, and goes from the tree to the picture and back', async ({
   page
 }) => {

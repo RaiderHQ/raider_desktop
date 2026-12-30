@@ -63,7 +63,7 @@ const ClosedMessages: React.FC<ClosedMessagesProps> = ({ note: { shows, keep }, 
   const { t } = useTranslation()
   if (shows === 'nothing') return null
   const text = (
-    <p role="status" className="min-w-0 flex-1">
+    <p role="status" className="min-w-0 flex-1 basis-64">
       {t(
         shows === 'kept' || shows === 'failed'
           ? `phoneRecorder.messages.${shows}`
@@ -86,8 +86,11 @@ const ClosedMessages: React.FC<ClosedMessagesProps> = ({ note: { shows, keep }, 
       role="note"
       className="shrink-0 flex items-start gap-2 text-xs text-neutral-dk border border-neutral-bdr rounded px-2 py-1.5"
     >
-      {text}
-      {button}
+      {/* Without room for both beside each other, the button goes below the text */}
+      <div className="flex-1 min-w-0 flex flex-wrap items-start gap-2">
+        {text}
+        {button}
+      </div>
       <button
         type="button"
         aria-label={t('phoneRecorder.messages.dismiss')}

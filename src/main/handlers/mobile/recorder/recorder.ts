@@ -543,6 +543,17 @@ const hasReturn = ({ tree }: Recording): boolean =>
 const hiddenHint = (recording: Recording): MobileHint =>
   hasReturn(recording) ? 'keyboardHidden' : 'keyboardHiddenNoReturn'
 
+const pickHint = (recording: Recording): MobileHint =>
+  hidesKeyboard(recording) ? 'keyboardPickHidden' : 'keyboardPick'
+const overHint = (recording: Recording): MobileHint =>
+  hidesKeyboard(recording)
+    ? hasReturn(recording)
+      ? 'keyboardOverHidden'
+      : 'keyboardOverHiddenNoReturn'
+    : hasReturn(recording)
+      ? 'keyboardOver'
+      : 'keyboardOverNoReturn'
+
 /** The element when it is on a message, and the tree can tell later whether it is gone */
 function messageButtonIn(tree: ScreenTree, target: ElementTarget): MessageButton | null {
   const { locator } = target
@@ -559,7 +570,7 @@ async function tap(recording: Recording, x: number, y: number): Promise<MobileAc
   const control = clicked && purpose === 'check' ? controlOf(tree, clicked) : null
   const forState = pick === 'repickEnabled'
   if (isOnKeyboard(tree, x, y)) {
-    if (pick) return { hint: 'keyboardPick' }
+    if (pick) return { hint: pickHint(recording) }
     // Keys come and go with the phone's keyboard, and would be the letters of a password. What is
     // behind it can't be tapped
     if (!clicked || isTypingKey(clicked)) {
@@ -689,8 +700,9 @@ function whyNoTap(recording: Recording, node: TreeNode): MobileHint | null {
 }
 
 /** Why this element is none for the step that gets another one */
-function whyNoPick({ tree, pick }: Recording, node: TreeNode): MobileHint | null {
-  if (node.keyboard) return 'keyboardPick'
+function whyNoPick(recording: Recording, node: TreeNode): MobileHint | null {
+  const { tree, pick } = recording
+  if (node.keyboard) return pickHint(recording)
   if ((pick === 'repickCheck' || pick === 'repickText') && !node.hasText) return 'noText'
   if (pick === 'repickEnabled' && controlOf(tree, node) !== node) return 'notOnOff'
   return null
@@ -1040,8 +1052,7 @@ function whichElement(
   const { x, y, after, element, around, again } = which as Record<string, unknown>
   if (isNumber(x) && isNumber(y)) {
     if (isBehindKeyboard(tree, x, y, !hidesKeyboard(recording))) {
-      if (pick) return 'keyboardPick'
-      return hasReturn(recording) ? 'keyboardOver' : 'keyboardOverNoReturn'
+      return pick ? pickHint(recording) : overHint(recording)
     }
     const all = elementsAt(tree, x, y)
     const at = isNumberOf(after) ? all.indexOf(tree.nodes[after]) : -1

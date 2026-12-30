@@ -81,9 +81,13 @@ export type MobileHint =
   | 'keyboardHiddenNoReturn'
   /** Chosen for a step, but it is no part of the app */
   | 'keyboardPick'
+  /** The same for one that the picture doesn't show */
+  | 'keyboardPickHidden'
   /** Clicked in Inspect: what is behind it can't be used, and it is no part of the app */
   | 'keyboardOver'
   | 'keyboardOverNoReturn'
+  | 'keyboardOverHidden'
+  | 'keyboardOverHiddenNoReturn'
   | 'noText'
   | 'notScrollable'
   /** Android's keyboard can't be closed, and the swipe would go across it */
