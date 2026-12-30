@@ -278,7 +278,11 @@ test('Inspect gives a failed step another element, found by the chosen option', 
 
   // As if a run had failed at that tap
   const tests = path.join(project(), '.raider', 'tests')
-  const saved = fs.readdirSync(tests).find((name) => name.endsWith('.json'))!
+  // Written after the spec
+  const savedSteps = (): string | undefined =>
+    fs.existsSync(tests) ? fs.readdirSync(tests).find((name) => name.endsWith('.json')) : undefined
+  await expect.poll(savedSteps).toBeDefined()
+  const saved = savedSteps()!
   const { id, steps: recorded } = JSON.parse(fs.readFileSync(path.join(tests, saved), 'utf-8'))
   const index = recorded.length - 1
   fs.mkdirSync(path.join(project(), 'raider-results'))
