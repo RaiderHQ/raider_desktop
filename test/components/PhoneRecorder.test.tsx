@@ -28,6 +28,8 @@ const phone: MobileScreen = {
   elements: [element(0, 0, true), element(0, 0, false)]
 }
 const actOnPhone = vi.fn()
+const getDeviceSettings = vi.fn()
+const saveDeviceSettings = vi.fn()
 const props = { onCancel: vi.fn(), onStop: vi.fn(), onRecordAgain: vi.fn() }
 
 /** The picture is shown at half its size */
@@ -49,9 +51,13 @@ beforeEach(() => {
   // jsdom has no pointer events; without this they arrive without a place
   vi.stubGlobal('PointerEvent', MouseEvent)
   actOnPhone.mockReset().mockResolvedValue({})
+  getDeviceSettings.mockReset().mockResolvedValue({ platform: 'ios', runOn: 'ios' })
+  saveDeviceSettings.mockReset().mockResolvedValue({ ok: true })
   Object.assign(window, {
     api: {
       actOnPhone,
+      getDeviceSettings,
+      saveDeviceSettings,
       setActiveProject: async () => ({ success: true }),
       readDirectory: async () => []
     }
@@ -70,6 +76,51 @@ afterEach(() => {
   vi.useRealTimers()
   useMobileStore.setState({ screen: null })
   useRecorderStore.setState({ isRecording: false, recordingTarget: null })
+})
+
+describe("the app's own messages", () => {
+  const closes = { platform: 'ios', runOn: 'ios', closesMessages: true }
+  const show = async (): Promise<void> => {
+    // Another project's screen went when this one was opened
+    act(() => useMobileStore.setState({ screen: phone }))
+    render(<PhoneRecorder {...props} />)
+    await act(async () => {})
+  }
+  const keep = (): Promise<void> =>
+    act(async () => void fireEvent.click(screen.getByText('phoneRecorder.messages.keep')))
+  beforeEach(() => useProjectStore.setState({ projectPath: '/p' }))
+  afterEach(() => useProjectStore.setState({ projectPath: null }))
+
+  it('says that the project closes them, and changes that only after a click', async () => {
+    getDeviceSettings.mockResolvedValue(closes)
+    await show()
+    expect(screen.getByText('phoneRecorder.messages.closes')).toBeInTheDocument()
+    expect(saveDeviceSettings).not.toHaveBeenCalled()
+    await keep()
+    expect(saveDeviceSettings).toHaveBeenCalledWith('/p', { keepsMessages: true })
+    expect(screen.getByText('phoneRecorder.messages.kept')).toBeInTheDocument()
+    expect(screen.queryByText('phoneRecorder.messages.keep')).toBeNull()
+  })
+
+  it('can be tried again when that failed', async () => {
+    getDeviceSettings.mockResolvedValue(closes)
+    saveDeviceSettings.mockResolvedValueOnce({ error: 'x' })
+    await show()
+    await keep()
+    expect(screen.getByText('phoneRecorder.messages.failed')).toBeInTheDocument()
+    await keep()
+    expect(screen.getByText('phoneRecorder.messages.kept')).toBeInTheDocument()
+  })
+
+  it('says nothing for a project that leaves them open, or on Android', async () => {
+    await show()
+    expect(screen.queryByText('phoneRecorder.messages.closes')).toBeNull()
+    getDeviceSettings.mockClear().mockResolvedValue(closes)
+    act(() => useMobileStore.setState({ screen: { ...phone, os: 'android' } }))
+    await act(async () => {})
+    expect(getDeviceSettings).not.toHaveBeenCalled()
+    expect(screen.queryByText('phoneRecorder.messages.closes')).toBeNull()
+  })
 })
 
 describe('PhoneRecorder', () => {

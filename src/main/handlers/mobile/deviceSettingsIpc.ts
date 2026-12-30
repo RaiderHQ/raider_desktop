@@ -4,7 +4,12 @@ import { safeError } from '../../utils/safeLog'
 import { queueConfigWrite } from '../config/projectSettings'
 import { activeProject } from '../project/activeProject'
 import { assertRealInside, writeFileAtomic } from '../tests/sidecar'
-import { detectMobilePlatform, writeDeviceFields, writeRunOn } from './capabilitiesFile'
+import {
+  detectMobilePlatform,
+  writeDeviceFields,
+  writeKeepMessages,
+  writeRunOn
+} from './capabilitiesFile'
 import { capabilitiesPath, configPath, readDeviceSettings, readSettingsFile } from './deviceFiles'
 
 const NOT_OPEN = 'This project is not open.'
@@ -32,7 +37,8 @@ export async function getDeviceSettingsHandler(
 
 function parseChange(change: unknown): DeviceSettingsChange | null {
   if (typeof change !== 'object' || change === null) return null
-  const { block, edit, runOn } = change as Record<string, unknown>
+  const { block, edit, runOn, keepsMessages } = change as Record<string, unknown>
+  if (keepsMessages !== undefined) return keepsMessages === true ? { keepsMessages } : null
   if (runOn !== undefined) return runOn === 'ios' || runOn === 'android' ? { runOn } : null
   if (block !== 'top' && block !== 'ios' && block !== 'android') return null
   if (typeof edit !== 'object' || edit === null || Array.isArray(edit)) return null
@@ -47,7 +53,10 @@ function parseChange(change: unknown): DeviceSettingsChange | null {
   return Object.keys(clean).length > 0 ? { block, edit: clean } : null
 }
 
-/** 'save-device-settings': one device's fields, or the platform a cross-platform project runs on */
+/**
+ * 'save-device-settings': one device's fields, the platform a cross-platform project runs on, or
+ * that an iPhone's messages stay open
+ */
 export async function saveDeviceSettingsHandler(
   projectPath: unknown,
   change: unknown
@@ -86,6 +95,12 @@ async function applyChange(project: string, change: DeviceSettingsChange): Promi
     if (platform !== 'cross_platform') return { error: NOT_SAVED }
     const path = configPath(project)
     await replaceFile(project, path, writeRunOn(await readSettingsFile(path), change.runOn))
+    return { ok: true }
+  }
+  if ('keepsMessages' in change) {
+    if (platform === 'android') return { error: NOT_SAVED }
+    const text = writeKeepMessages(caps, platform === 'ios' ? 'top' : 'ios')
+    await replaceFile(project, capsPath, text)
     return { ok: true }
   }
   // A single-platform file has only its top block; a cross-platform one only ios and android

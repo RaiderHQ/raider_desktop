@@ -25,9 +25,15 @@ export interface DeviceSettings {
   runOn: MobileOs | null
   ios?: DeviceFields
   android?: DeviceFields
+  /** On an iPhone, the app's own messages are closed before anyone sees them */
+  closesMessages?: true
 }
 
-export type DeviceSettingsChange = { block: DeviceBlock; edit: DeviceEdit } | { runOn: MobileOs }
+export type DeviceSettingsChange =
+  | { block: DeviceBlock; edit: DeviceEdit }
+  | { runOn: MobileOs }
+  /** Takes back `closesMessages` */
+  | { keepsMessages: true }
 
 /** A simulator or emulator on this computer */
 export interface MobileDevice {

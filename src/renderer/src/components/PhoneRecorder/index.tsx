@@ -13,6 +13,7 @@ import {
   type MobileScreen,
   type Rect
 } from '@shared/types/mobileScreen'
+import ClosedMessages from './ClosedMessages'
 import TypingBar from './TypingBar'
 
 const buttonClass =
@@ -221,6 +222,9 @@ const PhoneRecorder: React.FC<PhoneRecorderProps> = ({ onCancel, onStop, onRecor
             : t(`phoneRecorder.hint.${hint ?? (isPicking ? 'pick' : 'none')}`)}
         </p>
         {field && <TypingBar field={field} busy={busy} onAction={(action) => void act(action)} />}
+        {screen.os === 'ios' && projectPath && (
+          <ClosedMessages projectPath={projectPath} buttonClass={buttonClass} />
+        )}
       </div>
       <div
         className="flex-1 min-w-0 min-h-0 flex justify-center items-start"

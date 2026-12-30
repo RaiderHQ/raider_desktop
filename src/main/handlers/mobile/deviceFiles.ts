@@ -2,6 +2,7 @@ import { readFile, stat } from 'fs/promises'
 import { join } from 'path'
 import type { DeviceFields, DeviceSettings, MobileOs } from '@shared/types/mobile'
 import { detectMobilePlatform, readDeviceFields, readRunOn } from './capabilitiesFile'
+import { passedOptions } from './recorder/capabilities'
 
 export const capabilitiesPath = (project: string): string =>
   join(project, 'config', 'capabilities.yml')
@@ -30,14 +31,20 @@ export async function readDeviceSettings(project: string): Promise<DeviceSetting
   const caps = await readSettingsFile(capabilitiesPath(project))
   const platform = caps === null ? null : detectMobilePlatform(caps)
   if (caps === null || !platform) return null
+  const messages =
+    platform !== 'android' &&
+    passedOptions(caps, platform === 'ios' ? 'top' : 'ios').autoDismissAlerts === true
+      ? ({ closesMessages: true } as const)
+      : {}
   if (platform !== 'cross_platform') {
     const fields = readDeviceFields(caps, 'top')
-    return fields && { platform, runOn: platform, [platform]: fields }
+    return fields && { platform, runOn: platform, [platform]: fields, ...messages }
   }
   const ios = readDeviceFields(caps, 'ios')
   const android = readDeviceFields(caps, 'android')
   if (!ios || !android) return null
-  return { platform, runOn: readRunOn(await readSettingsFile(configPath(project))), ios, android }
+  const runOn = readRunOn(await readSettingsFile(configPath(project)))
+  return { platform, runOn, ios, android, ...messages }
 }
 
 /** The device a run uses: the platform it runs on, and that platform's settings; null without one */
