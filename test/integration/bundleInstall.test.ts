@@ -102,6 +102,9 @@ describe('stopping an install', () => {
        child.stdout.on('data', () => require('fs').writeFileSync('pids', process.pid + ' ' + child.pid + '\\n'))`
     )
   }
+  /** A process that has ended stays in the list until the system has collected it */
+  const gone = (): Promise<void> =>
+    vi.waitFor(() => expect(pids().some(alive)).toBe(false), { timeout: 2000 })
   let stopped = false
   beforeEach(() => {
     stopped = false
@@ -129,7 +132,7 @@ describe('stopping an install', () => {
     const { child, result } = await started(endless(false))
     interruptTree(child)
     expect((await result).success).toBe(false)
-    expect(pids().some(alive)).toBe(false)
+    await gone()
   })
 
   it.skipIf(process.platform === 'win32')('is killed when Ctrl-C does not end it', async () => {
@@ -141,7 +144,7 @@ describe('stopping an install', () => {
     expect(pids().every(alive)).toBe(true)
     killTree(child, known)
     expect((await result).success).toBe(false)
-    await vi.waitFor(() => expect(pids().some(alive)).toBe(false))
+    await gone()
   })
 
   // What Bundler 2.4.19, 2.6.9 and 4.0.20 print about a package file that was cut off
@@ -175,7 +178,7 @@ describe('stopping an install', () => {
     expect((await result).error).toBe(
       'it took longer than 20 minutes. Run the tests again to go on.'
     )
-    expect(pids().some(alive)).toBe(false)
+    await gone()
   })
 })
 
