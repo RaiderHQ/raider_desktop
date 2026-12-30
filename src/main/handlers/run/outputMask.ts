@@ -1,8 +1,9 @@
-import { findsPassword } from '@shared/passwordCode'
+import { findsPassword, withoutColours } from '@shared/passwordCode'
 import { envPasswords } from '../results/envPasswords'
 
+// A colour whose end can be in the next piece
 // eslint-disable-next-line no-control-regex
-const COLOUR = /\u001b\[[\d;?]*[A-Za-z]/g
+const HALF_COLOUR = /\u001b(?:\[[\d;?]{0,20})?$/
 // RSpec prints "Failure/Error:", the code, the message, then the lines it came from. An F alone
 // is a failed test in its row of dots, which is shown at once.
 const FAILURE = '/Error:'
@@ -17,7 +18,7 @@ function hideInOutput(
 ): { shown: string; held: string } {
   let [shown, text] = ['', given]
   for (let at = text.indexOf(FAILURE); at !== -1; at = text.indexOf(FAILURE)) {
-    const failure = text.slice(at).replace(COLOUR, '')
+    const failure = text.slice(at)
     const found = failure.search(END)
     if (found === -1 && !isLast && failure.length < MAX_FAILURE) {
       return { shown: shown + hideIn(text.slice(0, at)), held: text.slice(at) }
@@ -45,8 +46,10 @@ export function outputMask(show: Show): { push: Show; flush: () => void } {
   const push = (isLast: boolean, ...args: Parameters<Show>): void => {
     const [stream, text, worker] = args
     const key = `${stream} ${worker}`
-    const { shown, held } = hideInOutput((waiting.get(key)?.held ?? '') + text, env, isLast)
-    waiting.set(key, { args: [stream, '', worker], held })
+    const all = withoutColours((waiting.get(key)?.held ?? '') + text)
+    const half = (!isLast && HALF_COLOUR.exec(all)?.[0]) || ''
+    const { shown, held } = hideInOutput(all.slice(0, all.length - half.length), env, isLast)
+    waiting.set(key, { args: [stream, '', worker], held: held + half })
     show(stream, shown, worker)
   }
   return {

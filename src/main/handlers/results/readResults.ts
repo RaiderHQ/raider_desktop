@@ -1,7 +1,7 @@
 import { readFile, realpath, stat } from 'fs/promises'
 import type { IpcMainInvokeEvent } from 'electron'
 import { dirname, resolve, sep } from 'path'
-import { findsPassword } from '@shared/passwordCode'
+import { findsPassword, withoutColours } from '@shared/passwordCode'
 import { parseFrame } from '@shared/stackFrames'
 import type { SentTraceIndex } from '@shared/types/raiderTrace'
 import { appState } from '../appState'
@@ -12,7 +12,8 @@ const MAX_BYTES = 256 * 1024
 // One check can be on several
 const CODE_LINES = 6
 const MAX_SAME = 20
-const WANTED = /(?:expected: |to (?:have [a-z ]+|include) )"([^"\\\n]+)"/
+const WANTED =
+  /(?:expected: |to (?:have [a-z ]+|include) |to have attributes \{[^"\n]{0,200})"((?:[^"\\\n]|\\.)+)"/
 
 async function readCode(
   given: string,
@@ -99,7 +100,9 @@ export async function readResultsHandler(
     const ranAt = Date.parse(data.run?.finished_at)
     for (const result of Array.isArray(data.results) ? data.results : []) {
       const failure = result?.failure
-      if (typeof failure?.message !== 'string' || isRecorded(result.file_path)) continue
+      if (typeof failure?.message !== 'string') continue
+      failure.message = withoutColours(failure.message)
+      if (isRecorded(result.file_path)) continue
       const finds = await failedOnPassword(failure, ranAt, dirname(dirname(file)))
       failure.message = hideIn(failure.message, finds)
     }
@@ -112,13 +115,13 @@ export async function readResultsHandler(
 /** The same for a trace. It doesn't say which line failed, only the file of the test. */
 export async function hideInTrace(index: SentTraceIndex): Promise<SentTraceIndex> {
   const file = index.test.identifier?.replace(/\[[\d:]+\]$/, '') ?? ''
-  if (isRecorded(file)) return index
-  const code = appState.projectPath ? await readCode(file, appState.projectPath) : null
+  const recorded = isRecorded(file)
+  const code = !recorded && appState.projectPath ? await readCode(file, appState.projectPath) : null
   const { hideIn } = envPasswords()
   const steps = index.steps.map((step) => {
     if (!step.error) return step
-    const { message } = step.error
-    const shown = hideIn(message, !!code && findsWanting(code.lines, message))
+    const message = withoutColours(step.error.message)
+    const shown = recorded ? message : hideIn(message, !!code && findsWanting(code.lines, message))
     return { ...step, error: { ...step.error, message: shown } }
   })
   return { ...index, steps }

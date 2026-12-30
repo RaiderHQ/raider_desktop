@@ -65,6 +65,11 @@ export function findsPassword(code: string, above: string[] = []): boolean {
   return holdsPassword(given || 'subject', above, /\bhave_attributes\W+value\b/.test(matcher))
 }
 
+/** Text without the colours of a terminal, which can stand anywhere: also within a password */
+export const withoutColours = (text: string): string =>
+  // eslint-disable-next-line no-control-regex
+  text.replace(/\u001b\[[\d;?]*[A-Za-z]/g, '')
+
 const QUOTED = /"(?!(?:true|false)")(?:[^"\\]|\\.)+"/g
 const FOUND = /^(\s*got: |.*, last seen |.* but had attributes )(.*)/
 const EXPECTED = /^(\s*(?:\([^)]*\) )?expected `?)("(?:[^"\\]|\\.)+")/

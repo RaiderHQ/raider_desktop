@@ -13,6 +13,9 @@ import { outputMask } from '../../../src/main/handlers/run/outputMask'
 import type { SentTraceIndex } from '../../../src/shared/types/raiderTrace'
 import type { Test } from '../../../src/shared/types/test'
 
+// What a real `rspec --force-color` said (3.13), with elements that only have a value and a text
+import coloured from '../../fixtures/coloured-rspec.json'
+
 const HIDDEN = '(hidden, because it could be a password)'
 const SPEC = [
   "it 'logs in' do",
@@ -115,6 +118,40 @@ describe('readResultsHandler', () => {
     await rm(other, { recursive: true })
   })
 
+  describe('in colour', () => {
+    const { attributes, 'several lines': severalLines, 'one line': oneLine } = coloured.messages
+    beforeEach(() => writeFile(join(root, 'spec/login_spec.rb'), coloured.code))
+
+    it.each([
+      ['attributes', attributes, 4],
+      ['a text of several lines', severalLines, 7],
+      ['a text of one line', oneLine, 10]
+    ])('hides what a check of %s found', async (_what, message, line) => {
+      // Also when only what it wants tells which check it was
+      for (const finished of [LATER, '2020-01-01T00:00:00Z']) {
+        const shown = await said(message, `./spec/login_spec.rb:${line}`, finished)
+        expect(shown).not.toContain('hunter2')
+        expect(shown).toContain(HIDDEN)
+        expect(shown).toContain('nope')
+        expect(shown).not.toContain('\u001b')
+      }
+    })
+
+    it('finds a password of the environment with a colour in it', async () => {
+      vi.stubEnv('RAIDER_SECRET_1', 'From-env-1')
+      const message = 'a \u001b[1;31mFrom\u001b[0m-e\u001b[32mnv-1\u001b[0m b'
+      expect(await said(message, './spec/login_spec.rb:1')).toBe(`a ${HIDDEN} b`)
+    })
+
+    it('is without them for a recorded test too, whose steps are asked later', async () => {
+      const test = { id: 't', ownership: 'recorded', file: 'spec/login_spec.rb' }
+      appState.tests.set('t', test as unknown as Test)
+      expect(await said('expected: \u001b[32m"a"\u001b[0m', './spec/login_spec.rb:3')).toBe(
+        'expected: "a"'
+      )
+    })
+  })
+
   it('leaves a recorded test to what its steps tell', async () => {
     const test = { id: 't', ownership: 'recorded', file: 'spec/login_spec.rb' }
     appState.tests.set('t', test as unknown as Test)
@@ -156,6 +193,29 @@ describe('readResultsHandler', () => {
       error: expect.stringContaining('JSON')
     })
   })
+})
+
+it('hideInTrace knows messages in colour', async () => {
+  await writeFile(join(root, 'spec/login_spec.rb'), coloured.code)
+  vi.stubEnv('RAIDER_SECRET_1', 'From-env-1')
+  const messages = [...Object.values(coloured.messages), 'From\u001b[0m-env-1']
+  const index = {
+    test: { identifier: 'spec/login_spec.rb[1:1]' },
+    steps: messages.map((message) => ({ error: { className: 'E', message } }))
+  } as unknown as SentTraceIndex
+  const all = async (): Promise<string[]> =>
+    (await hideInTrace(index)).steps.map(({ error }) => error!.message)
+  for (const message of await all()) {
+    expect(message).toContain(HIDDEN)
+    for (const gone of ['hunter2', 'env-1', '\u001b']) expect(message).not.toContain(gone)
+  }
+  const test = { id: 't', ownership: 'recorded', file: 'spec/login_spec.rb' }
+  appState.tests.set('t', test as unknown as Test)
+  const recorded = (await all()).join()
+  expect(recorded).not.toContain('\u001b')
+  // What its steps tell decides about these
+  expect(recorded).toContain('got: "hunter2"')
+  expect(recorded).toContain('From-env-1')
 })
 
 it('hideInTrace goes by the text that a check in the file of the test wants', async () => {
@@ -225,6 +285,24 @@ describe('what a run prints', () => {
       ...equal
     )
     expect(print(text).all()).not.toContain('hunter2')
+  })
+
+  it('knows what RSpec prints in colour, in one piece or in many', () => {
+    const { printed } = coloured
+    for (const text of [print([printed]).all(), print(printed).all()]) {
+      expect(text).not.toContain('hunter2')
+      expect(text).toContain('Login several lines')
+    }
+  })
+
+  it('has no password with a colour in it, wherever a piece ends', () => {
+    vi.stubEnv('RAIDER_SECRET_1', 'From-env-1')
+    const text = 'I type From\u001b[0;32m-env\u001b[0m-1 now'
+    expect(print(text).all()).toBe(`I type ${HIDDEN} now`)
+    for (let at = 0; at < text.length; at++)
+      expect(print([text.slice(0, at), text.slice(at)]).all()).toBe(`I type ${HIDDEN} now`)
+    // An end that only looks like a colour is shown when nothing follows
+    expect(print('100 \u001b[3').all()).toBe('100 \u001b[3')
   })
 
   it('keeps an ordinary failure as it is, also when it can only be judged by its file', () => {
