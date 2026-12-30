@@ -105,16 +105,12 @@ describe('stopping an install', () => {
   /** A process that has ended stays in the list until the system has collected it */
   const gone = (): Promise<void> =>
     vi.waitFor(() => expect(pids().some(alive)).toBe(false), { timeout: 2000 })
-  let stopped = false
-  beforeEach(() => {
-    stopped = false
-  })
   const started = async (
     rubyCommand: string,
     timeoutMs?: number
   ): Promise<{ child: ChildProcess; result: ReturnType<typeof handler> }> => {
     let child!: ChildProcess
-    const watch: InstallWatch = { cancelled: () => stopped, started: (c) => void (child = c) }
+    const watch: InstallWatch = { cancelled: () => false, started: (c) => void (child = c) }
     const result = handler(project, rubyCommand, watch, timeoutMs)
     await vi.waitFor(() => expect(pids()).toHaveLength(2), 5000)
     return { child, result }
@@ -148,29 +144,20 @@ describe('stopping an install', () => {
   })
 
   // What Bundler 2.4.19, 2.6.9 and 4.0.20 print about a package file that was cut off
-  it('explains a damaged download, but only after an install that was stopped', async () => {
+  it('explains a damaged download', async () => {
     const cache = '/Users/maria/my gems/ruby/3.2.0/cache'
     const says = [
       `Exception while verifying ${cache}/chunky_png-1.4.0.gem\n--- ERROR REPORT TEMPLATE ---\n\nNoMethodError: undefined method \`size' for nil:NilClass\n`,
       `--- ERROR REPORT TEMPLATE ---\n\n\`\`\`\nGem::Package::FormatError: package metadata is missing in ${cache}/chunky_png-1.4.0.gem\n`
     ]
-    const sentence = `the last installation was stopped, so a downloaded file may be damaged. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
+    const sentence = `a downloaded file seems to be damaged. That can happen when an installation is stopped. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
     const errorOf = async (stderr: string): Promise<string | undefined> =>
       (await handler(project, prints('', stderr, 1))).error
-    for (const said of says) expect(await errorOf(said)).toBe(said.trim())
-
-    const { child, result } = await started(endless(false))
-    stopped = true
-    interruptTree(child)
-    await result
     for (const said of says) expect(await errorOf(said)).toBe(sentence)
     // Any other failure is still told as it is
     expect(await errorOf('Could not reach host rubygems.org.')).toBe(
       'Could not reach host rubygems.org.'
     )
-    // Once an install went through, a later one has another reason
-    await handler(project, prints('Bundle complete!', '', 0))
-    expect(await errorOf(says[0])).toBe(says[0].trim())
   })
 
   it('does not go on behind the message that it took too long', async () => {

@@ -18,17 +18,15 @@ const TIMEOUT_MINUTES = 20
 const TIMEOUT_MS = TIMEOUT_MINUTES * 60_000
 const GRACE_MS = 10_000
 
-/** Projects whose last install was stopped, until one goes through */
-const stopped = new Set<string>()
-// What Bundler says about a package file that isn't whole. From 2.6 on it removes that file
-// itself, 2.4 mostly doesn't
+// What Bundler says about a package file that isn't whole, as a stopped install can leave one.
+// From 2.6 on it removes that file itself, 2.4 mostly doesn't
 const DAMAGED =
   /(?:Exception while verifying|package metadata is missing in) (.+[\\/]cache)[\\/][^\\/\n]+\.gem/
 
-function damagedDownload(printed: string, projectPath: string): string | null {
-  const cache = stopped.has(projectPath) && DAMAGED.exec(printed)?.[1]
+function damagedDownload(printed: string): string | null {
+  const cache = DAMAGED.exec(printed)?.[1]
   if (!cache) return null
-  return `the last installation was stopped, so a downloaded file may be damaged. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
+  return `a downloaded file seems to be damaged. That can happen when an installation is stopped. Run the tests again. If it still fails, ask someone to empty this folder: ${cache}.`
 }
 
 interface Ended {
@@ -104,11 +102,7 @@ const handler = async (
       timeoutMs
     )
     const stdout = result.stdout.trim()
-    if (result.exitCode === 0) {
-      stopped.delete(normalizedPath)
-      return { success: true, output: stdout }
-    }
-    if (result.timedOut || watch?.cancelled()) stopped.add(normalizedPath)
+    if (result.exitCode === 0) return { success: true, output: stdout }
     if (result.timedOut) {
       return {
         success: false,
@@ -119,7 +113,7 @@ const handler = async (
     const printed = `${result.stderr}\n${result.stdout}`
     const error =
       (await notWritable(printed, normalizedPath, rubyCommand)) ||
-      damagedDownload(printed, normalizedPath) ||
+      damagedDownload(printed) ||
       result.stderr.trim() ||
       stdout ||
       `Bundle install failed (exit code ${result.exitCode}). Try running "bundle install" manually in the project directory.`
