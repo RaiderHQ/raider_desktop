@@ -2,3 +2,7 @@ node_modules
 dist
 out
 .gitignore
+out_old
+playwright-report
+test-results
+coverage
