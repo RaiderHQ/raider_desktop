@@ -12,6 +12,11 @@ import { cancelPrepare } from './ensureReady'
 import {
   actOnPhone,
   finishPhoneAction,
+  inspectOnPhone,
+  phoneAttributes,
+  phoneTree,
+  proveOnPhone,
+  searchOnPhone,
   stopPhoneOnQuit,
   stopPhoneRecording
 } from './recorder/recorder'
@@ -34,6 +39,13 @@ export function registerMobile(ipcMain: IpcMain): void {
   handle('cancel-mobile-prepare', () => cancelPrepare())
   handle('mobile-recording-action', (revision, action) => actOnPhone(revision, action))
   handle('finish-phone-action', () => finishPhoneAction())
+  handle('inspect-phone-element', (revision, which) => inspectOnPhone(revision, which))
+  handle('prove-phone-option', (revision, element, option) =>
+    proveOnPhone(revision, element, option)
+  )
+  handle('search-phone-elements', (revision, text) => searchOnPhone(revision, text))
+  handle('get-phone-tree', (revision) => phoneTree(revision))
+  handle('get-phone-attributes', (revision, element) => phoneAttributes(revision, element))
 
   // Getting a phone ready, and recording on it, is for the project that asked
   onActiveProjectChange(() => {

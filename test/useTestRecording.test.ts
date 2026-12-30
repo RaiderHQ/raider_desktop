@@ -1057,13 +1057,20 @@ describe('useTestRecording', () => {
       useRecorderStore.setState({ activeTest: { ...picks, steps } })
       const rec = await mount()
       const { outcome } = await pickUpTo(rec, 2)
+      const seen: (number | null)[] = []
+      const unsubscribe = useRecorderStore.subscribe(({ pickingStep }) => {
+        if (seen.at(-1) !== pickingStep) seen.push(pickingStep)
+      })
       await act(async () => {
         picked?.({ element: E, secret: true })
         await vi.waitFor(() => expect(picked).toBeTruthy())
       })
+      unsubscribe()
+      // By this Inspect forgets the element it has selected, as main does
+      expect(seen).toEqual([null, 3])
       expect(api.setPickMode.mock.calls).toEqual([
-        [true, 'repickCheck'],
-        [true, 'repickCheck']
+        [true, 'repickText'],
+        [true, 'repickText']
       ])
       await act(async () => {
         picked?.({ cancelled: true })
@@ -1429,8 +1436,8 @@ describe('recording on a phone', () => {
     })
     await act(() => vi.waitFor(() => expect(picked).toBeTruthy(), 3000))
     expect(api.startRecordingMain).toHaveBeenLastCalledWith('ios')
-    // Main needs to know it is for a check: that may be on any text, not only what can be tapped
-    expect(api.setPickMode.mock.lastCall).toEqual([true, 'repickCheck'])
+    // Main needs to know it is for a check: one that compares what it says
+    expect(api.setPickMode.mock.lastCall).toEqual([true, 'repickText'])
     await act(async () => {
       picked?.({ element: at('Done') })
       await outcome

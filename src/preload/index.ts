@@ -20,6 +20,13 @@ import type {
   PhoneRecorded,
   StartRecordingResult
 } from '@shared/types/mobileScreen'
+import type {
+  InspectAnswer,
+  InspectWhich,
+  ProofAnswer,
+  RawAttribute,
+  TreeRow
+} from '@shared/types/inspect'
 import type { LegacyRunResult, PrepareTestRunResult } from '@shared/types/prepareRun'
 import type { CodeTestView, ProjectTestEntry } from '@shared/types/projectTest'
 import type { ProjectFileResult } from '@shared/types/projectFiles'
@@ -359,6 +366,16 @@ const api = {
   finishPhoneAction: (): Promise<PhoneRecorded[]> => ipcRenderer.invoke('finish-phone-action'),
   actOnPhone: (revision: number, action: MobileAction): Promise<MobileActionResult> =>
     ipcRenderer.invoke('mobile-recording-action', revision, action),
+  inspectPhoneElement: (revision: number, which: InspectWhich): Promise<InspectAnswer> =>
+    ipcRenderer.invoke('inspect-phone-element', revision, which),
+  provePhoneOption: (revision: number, element: number, option: number): Promise<ProofAnswer> =>
+    ipcRenderer.invoke('prove-phone-option', revision, element, option),
+  searchPhoneElements: (revision: number, text: string): Promise<number[]> =>
+    ipcRenderer.invoke('search-phone-elements', revision, text),
+  getPhoneTree: (revision: number): Promise<TreeRow[]> =>
+    ipcRenderer.invoke('get-phone-tree', revision),
+  getPhoneAttributes: (revision: number, element: number): Promise<RawAttribute[]> =>
+    ipcRenderer.invoke('get-phone-attributes', revision, element),
   replayStepsAndRecord: async (
     testName: string,
     stepsToReplay: Step[],

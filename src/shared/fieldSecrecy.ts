@@ -1,4 +1,4 @@
-import { mayBeShown, readFound, type FoundText, type ShownText } from './foundText'
+import { FoundText, mayBeShown, readFound, type ShownText } from './foundText'
 import { isSecretStep, isValidSecretName, secretNameOf, withSecretNames } from './secretSteps'
 import { TEXT_INPUT } from './locatorSelectors'
 import { isSameField, type FieldNames } from './sameField'
@@ -93,8 +93,21 @@ export function saysExpected(found: FoundText, expected: string, isPart: boolean
   return isPart ? text.includes(expected) : text === expected
 }
 
+/**
+ * For what the app's makers wrote or the phone works out, such as an id or a position. It is never
+ * compared with passwords: "password-input" would be hidden for the password "password".
+ */
+export const notTyped = (text: string): ShownText => mayBeShown(text)
+
 // A shorter password, such as "test", is also part of many ordinary words
 const MIN_PART = 8
+
+/** What is in the password fields of a screen, whoever typed it there */
+export interface OnScreen {
+  inFields?: FoundText[]
+  /** In the field that this text belongs to: then a part of the text is enough, however short */
+  around?: FoundText[]
+}
 
 /**
  * What a recording knows of its test's passwords: the fields they are typed into, and what was
@@ -117,14 +130,20 @@ export class KnownSecrets {
     }
   }
 
-  addField(signs: FieldNames[], typed?: string): void {
+  /** `held`: what was typed there, or what the field was found to show */
+  addField(signs: FieldNames[], held?: string | FoundText): void {
     for (const names of signs) this.fields.set(JSON.stringify(names), names)
-    if (typed) this.secrets.add(typed)
+    const secret = held instanceof FoundText ? readFound(held) : held
+    if (secret) this.secrets.add(secret)
   }
 
   /** Typed for all to see. A demo's user and password can be the same word, which is no secret. */
   addPlain(text: string): void {
     this.plain.add(text)
+  }
+
+  get hasFields(): boolean {
+    return this.fields.size > 0
   }
 
   isField(signs: FieldNames[]): boolean {
@@ -143,16 +162,38 @@ export class KnownSecrets {
    * What was found in an element, to fill in a check with; null when it is or could be a password,
    * and then nothing that is in the element can be checked.
    */
-  toCheck(found: FoundText, isSecret: boolean): ShownText | null {
+  toCheck(found: FoundText, isSecret: boolean, on?: OnScreen): ShownText | null {
     const text = readFound(found).trim()
-    return isSecret || this.hasSecret(text) ? null : mayBeShown(text)
+    return isSecret || this.hasSecret(text, on) ? null : mayBeShown(text)
   }
 
-  private hasSecret(text: string): boolean {
-    return [...this.secrets].some(
-      (secret) =>
-        !this.plain.has(secret) &&
-        (text === secret.trim() || (secret.length >= MIN_PART && text.includes(secret)))
+  /**
+   * The same for showing what an element says, unchanged or cut. What decides is all of it: a cut
+   * could leave a part of a password.
+   */
+  toShow(
+    found: FoundText,
+    isSecret: boolean,
+    on?: OnScreen,
+    cut: (text: string) => string = (text) => text
+  ): ShownText | null {
+    const text = readFound(found)
+    return isSecret || this.hasSecret(text.trim(), on) ? null : mayBeShown(cut(text))
+  }
+
+  /** Changes whenever more is known, so that what was decided before has to be decided again */
+  get size(): number {
+    return this.fields.size + this.secrets.size + this.plain.size
+  }
+
+  private hasSecret(text: string, { inFields = [], around = [] }: OnScreen = {}): boolean {
+    const isIn = (secret: string): boolean =>
+      !this.plain.has(secret) &&
+      (text === secret.trim() || (secret.length >= MIN_PART && text.includes(secret)))
+    return (
+      [...this.secrets].some(isIn) ||
+      inFields.some((secret) => isIn(readFound(secret))) ||
+      around.some((secret) => text.includes(readFound(secret)))
     )
   }
 }

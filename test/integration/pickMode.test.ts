@@ -534,6 +534,8 @@ describe('pick mode in main', () => {
     try {
       expect(await handleSetPickMode(1, true, 'repickCheck')).toEqual({ success: true })
       expect(phonePick).toHaveBeenLastCalledWith('repickCheck')
+      await handleSetPickMode(1, true, 'repickText')
+      expect(phonePick).toHaveBeenLastCalledWith('repickText')
       await handleSetPickMode(1, true, 'repickEnabled')
       expect(phonePick).toHaveBeenLastCalledWith('repickEnabled')
       await handleSetPickMode(1, false)

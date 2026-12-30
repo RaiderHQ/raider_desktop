@@ -1527,22 +1527,25 @@ describe('checks', () => {
     it.each([
       [
         'another label',
-        (xml: string): string => xml.replace('label="Password input"', 'label="City"')
+        (xml: string): string => xml.replace('label="Your answer"', 'label="City"')
       ],
-      [
-        'another placeholder',
-        (xml: string): string => xml.replace(/Enter password/g, 'Enter city')
-      ],
-      ['no name', (xml: string): string => xml.replace(/password-input|Password input/g, '')],
+      ['another placeholder', (xml: string): string => xml.replace(/Type here/g, 'Enter city')],
+      ['no name', (xml: string): string => xml.replace(/answer-input|Your answer/g, '')],
       [
         'no name of its own',
         (xml: string): string =>
-          xml.replace('label="Password input"', '').replace(/username-/g, 'password-')
+          xml.replace('label="Your answer"', '').replace(/username-/g, 'answer-')
       ]
     ])('records what is typed into another field in its place, with %s', async (_what, change) => {
       await open('ios')
+      // None of its names says password: one that does is enough by itself
+      const login = fixture('ios-login')
+        .replace('password-input', 'answer-input')
+        .replace('Password input', 'Your answer')
+        .replace(/Enter password/g, 'Type here')
+      fake.show(login)
       await startPhoneRecording(project)
-      fake.show(change(shownIos(fixture('ios-login')).replace(DEMO.password, '')))
+      fake.show(change(shownIos(login).replace(DEMO.password, '')))
       await act({ kind: 'refresh' })
       expect((await tapAt(200, 360)).field).toMatchObject({ secret: false })
       await act({ kind: 'type', text: 'Berlin' })
@@ -1637,6 +1640,30 @@ describe('checks', () => {
         expect((await tapAt(200, email)).field).toMatchObject({ secret: false })
       }
     )
+
+    it('is one when it is shown already as the recording starts', async () => {
+      await open('ios')
+      const shown = shownIos(fixture('ios-login'))
+      // Never hidden: a session starts with the app's first screen, which has it hidden
+      fake.answer = ({ path }): unknown => (path === '/source' ? shown : undefined)
+      await startPhoneRecording(project)
+      expect((await tapAt(200, 360)).field).toMatchObject({ secret: true })
+      await act({ kind: 'type', text: 'hunter2' })
+      expect(steps()).toMatchObject([{ kind: 'type', text: '', secret: true }])
+      await check('ios')
+      expect(labels()).not.toContain(VALUE)
+      expect((await tapAt(200, 280)).field).toMatchObject({ secret: false })
+    })
+
+    it('is one too when another field has the same names', async () => {
+      await open('android')
+      const field = (y: number): string =>
+        `<a class="android.widget.EditText" resource-id="password" clickable="true" text="" bounds="[0,${y}][900,${y + 100}]"/>`
+      await startPhoneRecording(project)
+      fake.show(`<hierarchy width="1080" height="2400">${field(100)}${field(300)}</hierarchy>`)
+      await act({ kind: 'refresh' })
+      expect((await tapAt(200, 350)).field).toMatchObject({ secret: true })
+    })
 
     it('keeps what is typed there while it is shown', async () => {
       await open('ios')

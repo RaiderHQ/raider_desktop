@@ -9,8 +9,15 @@ const NOTCHES_MS = 1000
  * Whether the wheel began to turn outside the picture: the page scrolls then, and can slide the
  * picture under the pointer. It has done so before the first event of the turn arrives, so what
  * counts is where the picture was when the pointer last moved, or when the last turn was over.
+ * In Inspect the wheel scrolls over the picture too, and a turn that began then is still none for the
+ * phone when Inspect is turned off before it ends.
  */
-export function useWheelFromOutside(picture: RefObject<HTMLElement>): RefObject<boolean> {
+export function useWheelFromOutside(
+  picture: RefObject<HTMLElement>,
+  inspecting: boolean
+): RefObject<boolean> {
+  const isInspecting = useRef(inspecting)
+  isInspecting.current = inspecting
   const fromOutside = useRef(true)
   const lookAgain = useRef<() => void>()
   useEffect(() => {
@@ -34,7 +41,9 @@ export function useWheelFromOutside(picture: RefObject<HTMLElement>): RefObject<
     const onWheel = ({ clientX: x, clientY: y }: WheelEvent): void => {
       const time = Date.now()
       const moved = x !== last.x || y !== last.y
-      if (time - last.time > (moved ? TURN_MS : NOTCHES_MS)) fromOutside.current = !wasOver
+      if (time - last.time > (moved ? TURN_MS : NOTCHES_MS)) {
+        fromOutside.current = isInspecting.current || !wasOver
+      }
       last = { time, x, y }
       newest = { x, y }
       window.clearTimeout(rest)

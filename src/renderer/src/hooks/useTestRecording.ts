@@ -250,7 +250,10 @@ async function openAndPick(
   for (;;) {
     const pick = waitForPick()
     const on = await (isMobileProject() && (step.kind === 'assert' || step.kind === 'wait')
-      ? window.api.setPickMode(true, checksEnabled ? 'repickEnabled' : 'repickCheck')
+      ? window.api.setPickMode(
+          true,
+          checksEnabled ? 'repickEnabled' : isContentCheck(step) ? 'repickText' : 'repickCheck'
+        )
       : window.api.setPickMode(true))
     if (!on.success && !leftDuringStart(target)) return { kind: 'notStarted' }
     if (!leftDuringStart(target)) store().setPickingStep(index + 1)
@@ -267,6 +270,8 @@ async function openAndPick(
         : result.secret
     if (!secret || !isContentCheck(step)) return { ...result, secret }
     toast.error(t('failedStep.pickedPassword'), { id: 'picked-password' })
+    // This pick is over: what was selected for it is no longer
+    store().setPickingStep(null)
   }
 }
 

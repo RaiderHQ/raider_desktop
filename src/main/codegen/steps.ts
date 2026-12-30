@@ -121,6 +121,10 @@ export interface RenderOptions {
   testIdAttribute?: string
 }
 
+/** The part of a test in a project that finds an element of a phone's screen */
+export const rubyToFind = (el: ElementTarget): string =>
+  findElement('driver', el, DEFAULT_TEST_ID_ATTRIBUTE)
+
 function need<T>(value: T | undefined, what: string, check: string): T {
   if (value === undefined) throw new Error(`Invalid step: '${check}' requires ${what}`)
   return value

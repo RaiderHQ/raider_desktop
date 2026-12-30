@@ -33,6 +33,11 @@ const icons: Record<string, (s: number, c: string) => React.ReactNode> = {
       <polyline points="9,6 15,12 9,18" />
     </svg>
   ),
+  copy: (s, c) => (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1" />
+    </svg>
+  ),
   play: (s, c) => (
     <svg width={s} height={s} viewBox="0 0 24 24" fill={c}>
       <polygon points="5,3 19,12 5,21" />

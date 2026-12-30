@@ -10,6 +10,8 @@ interface SegmentedControlProps<T extends string> {
   testId?: string
   /** Plain-language help, shown on hover and focus of the group */
   tooltip: string
+  /** In a row of small buttons: the label is only for screen readers */
+  compact?: boolean
 }
 
 /** One choice out of a few, all in view; arrow keys, Home and End move it, as in a radio group. */
@@ -19,7 +21,8 @@ function SegmentedControl<T extends string>({
   value,
   onChange,
   testId,
-  tooltip
+  tooltip,
+  compact = false
 }: SegmentedControlProps<T>): React.ReactElement {
   const labelId = useId()
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -45,7 +48,11 @@ function SegmentedControl<T extends string>({
     <div>
       <span
         id={labelId}
-        className="block mb-1 text-xs font-semibold uppercase tracking-wider text-neutral-dk"
+        className={
+          compact
+            ? 'sr-only'
+            : 'block mb-1 text-xs font-semibold uppercase tracking-wider text-neutral-dk'
+        }
       >
         {label}
       </span>
@@ -54,7 +61,7 @@ function SegmentedControl<T extends string>({
           role="radiogroup"
           aria-labelledby={labelId}
           data-testid={testId}
-          className="inline-flex rounded-md border border-neutral-bdr bg-white p-1 gap-1"
+          className={`inline-flex rounded-md border border-neutral-bdr bg-white gap-1 ${compact ? 'p-0.5' : 'p-1'}`}
         >
           {options.map((option, index) => {
             const selected = option.value === value
@@ -70,7 +77,7 @@ function SegmentedControl<T extends string>({
                 tabIndex={selected || (value === null && index === 0) ? 0 : -1}
                 onClick={() => onChange(option.value)}
                 onKeyDown={(e) => handleKeyDown(e, index)}
-                className={`px-4 py-2 text-sm rounded transition-colors focus:outline-none focus:ring-2 focus:ring-ruby ${
+                className={`${compact ? 'px-2 py-0.5 text-xs' : 'px-4 py-2 text-sm'} rounded transition-colors focus:outline-none focus:ring-2 focus:ring-ruby ${
                   selected ? 'bg-ruby text-white' : 'text-neutral-dk hover:bg-neutral-bdr/40'
                 }`}
               >

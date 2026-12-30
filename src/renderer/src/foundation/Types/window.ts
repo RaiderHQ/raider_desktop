@@ -16,6 +16,13 @@ import type {
   PhoneRecorded,
   StartRecordingResult
 } from '@shared/types/mobileScreen'
+import type {
+  InspectAnswer,
+  InspectWhich,
+  ProofAnswer,
+  RawAttribute,
+  TreeRow
+} from '@shared/types/inspect'
 import type { LegacyRunResult, PrepareTestRunResult } from '@shared/types/prepareRun'
 import type { CodeTestView, ProjectTestEntry } from '@shared/types/projectTest'
 import type { ProjectFileResult } from '@shared/types/projectFiles'
@@ -304,6 +311,14 @@ export interface WindowApi extends RunApi {
   /** What the action the phone is doing records; answers once it is recorded */
   finishPhoneAction: () => Promise<PhoneRecorded[]>
   actOnPhone: (revision: number, action: MobileAction) => Promise<MobileActionResult>
+  /** For Inspect. All of these are about the screen with this `revision`, and press nothing */
+  inspectPhoneElement: (revision: number, which: InspectWhich) => Promise<InspectAnswer>
+  /** What one of the options finds on the phone itself */
+  provePhoneOption: (revision: number, element: number, option: number) => Promise<ProofAnswer>
+  /** The numbers of the elements that say this */
+  searchPhoneElements: (revision: number, text: string) => Promise<number[]>
+  getPhoneTree: (revision: number) => Promise<TreeRow[]>
+  getPhoneAttributes: (revision: number, element: number) => Promise<RawAttribute[]>
   replayStepsAndRecord: (
     testName: string,
     stepsToReplay: Step[],

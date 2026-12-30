@@ -133,6 +133,7 @@ export async function setPickMode(
 const isPurpose = (value: unknown): value is PickPurpose =>
   value === 'repick' ||
   value === 'repickCheck' ||
+  value === 'repickText' ||
   value === 'repickEnabled' ||
   value === 'assert'
 

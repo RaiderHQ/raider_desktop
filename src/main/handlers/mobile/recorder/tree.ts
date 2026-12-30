@@ -42,7 +42,12 @@ const IOS_BEHIND = ['Application', 'Window']
 // These lie on top of the content's edge and nobody means them
 const IOS_SCROLL_BAR = /^(?:Vertical|Horizontal) scroll bar/
 
+const IOS_KEYBOARD = 'XCUIElementTypeKeyboard'
 const IOS_SUGGESTIONS = 'SystemInputAssistantView'
+
+/** The bar above an iPhone's keyboard, which can repeat what is typed */
+export const isSuggestions = ({ accessibilityId }: TreeNode): boolean =>
+  accessibilityId === IOS_SUGGESTIONS
 
 const isTrue = (value: string | undefined): boolean => value === 'true'
 
@@ -129,7 +134,7 @@ export function readTree(xml: string, os: MobileOs): ScreenTree {
         own.key ||
         (os === 'ios' &&
           (parent?.keyboard ||
-            source.tag === 'XCUIElementTypeKeyboard' ||
+            source.tag === IOS_KEYBOARD ||
             own.accessibilityId === IOS_SUGGESTIONS))
     }
     parent?.children.push(node)
@@ -146,8 +151,47 @@ export function readTree(xml: string, os: MobileOs): ScreenTree {
   return { os, width: size.width, height: size.height, nodes }
 }
 
+const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1
+
+export const sameRect = (a: Rect, b: Rect): boolean =>
+  near(a.x, b.x) && near(a.y, b.y) && near(a.width, b.width) && near(a.height, b.height)
+
 export function* ancestors(node: TreeNode): Generator<TreeNode> {
   for (let at = node.parent; at; at = at.parent) yield at
+}
+
+export const isInWebView = (node: TreeNode): boolean =>
+  node.webView || [...ancestors(node)].some(({ webView }) => webView)
+
+/** An iPhone's tree has most texts of an app twice: one in the other, in the same spot */
+const isCopyOf = (node: TreeNode, outer: TreeNode): boolean =>
+  node.tag === 'XCUIElementTypeStaticText' &&
+  outer.tag === node.tag &&
+  node.text !== '' &&
+  node.text === outer.text &&
+  node.label === outer.label &&
+  sameRect(node.rect, outer.rect) &&
+  // One that the app gave an id of its own is another element
+  (node.accessibilityId === node.label || node.accessibilityId === outer.accessibilityId)
+
+/** The outer one of a text that is there twice, which is the one that has the app's id */
+export function withoutCopy(node: TreeNode): TreeNode {
+  let at = node
+  while (at.parent && isCopyOf(at, at.parent)) at = at.parent
+  return at
+}
+
+/**
+ * The parts of the phone's keyboard, also what holds the keys below it. An app can say of its own
+ * keys, as those for a PIN, that they are a keyboard's: without the phone's own there are none.
+ */
+export function keyboardParts({ nodes }: ScreenTree): TreeNode[] {
+  const isOpen = nodes.some((node) => node.tag === IOS_KEYBOARD || isSuggestions(node))
+  if (!isOpen) return []
+  return nodes.filter(
+    ({ keyboard, children }) =>
+      keyboard || (children.length > 0 && children.every((child) => child.key))
+  )
 }
 
 /** Android only: whether this is on a message in front of the app, a window smaller than the screen */
@@ -178,13 +222,21 @@ export function tapsAnother({ os, nodes }: ScreenTree, node: TreeNode): boolean 
   if (node.field) return false
   const { x, y, width, height } = node.rect
   const middle = elementAt(nodes, x + width / 2, y + height / 2, 'tap')
-  if (!middle || middle === node || !middle.tappable) return false
+  if (!middle || middle === node || withoutCopy(middle) === node || !middle.tappable) return false
   // It would type a letter
   if (middle.key) return true
   const isInside = [...ancestors(middle)].includes(node)
   // An iPhone has one tappable element for a card, and any others in it are its words
   if (node.tappable) return os === 'android' && isInside
   return !(isInside && isOnlyShown(middle))
+}
+
+/** Whether what a tap on this element would press is the button that it is in */
+export function tapsAround(tree: ScreenTree, node: TreeNode): boolean {
+  const button = [...ancestors(node)].find(({ tappable }) => tappable)
+  if (node.tappable || !button || !tapsAnother(tree, node)) return false
+  const { x, y, width, height } = node.rect
+  return elementAt(tree.nodes, x + width / 2, y + height / 2, 'tap') === button
 }
 
 /**

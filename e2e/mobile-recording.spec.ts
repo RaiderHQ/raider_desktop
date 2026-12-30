@@ -3,8 +3,8 @@ import os from 'os'
 import path from 'path'
 import type { Page } from '@playwright/test'
 import { test as base, expect } from './electronApp'
-import { mockRubyReady } from './helpers/navigation'
-import { setProjectPath } from './helpers/ipc-mock'
+import { goToOverview, goToTest, mockRubyReady } from './helpers/navigation'
+import { mockIPC, setProjectPath } from './helpers/ipc-mock'
 import { DEMO, startFakeAppium, type FakeAppium } from '../test/helpers/fakeAppium'
 
 // Recording on a phone, all in main, against a stand-in for Appium that shows the real screens
@@ -20,7 +20,8 @@ const test = base.extend<{ phone: void }>({
   phone: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use): Promise<void> => {
-      root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'raider-phone-')))
+      // Not its real path: Raider reads results only below the temporary folder as the system names it
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'raider-phone-'))
       fs.mkdirSync(path.join(root, 'bin'))
       fs.symlinkSync(process.execPath, path.join(root, 'bin', 'node'))
       program('xcode-select', `console.log('/Applications/Xcode.app/Contents/Developer')`)
@@ -178,4 +179,173 @@ test('a drag is a swipe, and quitting ends the session', async ({ electronApp, p
   expect(appium.sessions).toBe(1)
   await electronApp.close()
   await expect.poll(() => appium.sessions).toBe(0)
+})
+
+const inspectPanel = (page: Page): ReturnType<Page['getByTestId']> =>
+  page.getByTestId('inspect-panel')
+
+async function turnOnInspect(page: Page): Promise<void> {
+  await page.getByRole('radio', { name: 'Inspect', exact: true }).click()
+  await expect(page.getByTestId('inspect-frame')).toBeVisible()
+}
+
+/** What was done on the phone, not only asked of it */
+const done = (): string[] =>
+  appium.received
+    .filter(({ method, path: at }) => method === 'POST' && !/^\/elements?$|^$/.test(at))
+    .map(({ path: at }) => at)
+
+test('Inspect sends no click to the phone, and records with the option that was chosen', async ({
+  page
+}) => {
+  await start(page)
+  await expect(page.getByTestId('phone-screen')).toHaveAttribute('aria-busy', 'false')
+  await turnOnInspect(page)
+  const before = done()
+  await tap(page, 200, 440)
+  const panel = inspectPanel(page)
+  await expect(panel.getByRole('heading', { name: 'Login' })).toBeVisible()
+  const id = panel.getByTestId('inspect-option').filter({ hasText: 'login-button' }).first()
+  await expect(id.getByRole('radio')).toBeChecked()
+  await expect(id).toContainText('Checked on the phone')
+  // Four elements say "Login"
+  await expect(panel.getByRole('radio', { name: /^Text "Login"/ })).toBeDisabled()
+
+  const box = (await page.getByTestId('phone-screen').boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.3, { steps: 4 })
+  await page.mouse.up()
+  await page.mouse.wheel(0, 300)
+  await panel.getByRole('radio', { name: /^Text and type/ }).check()
+  await expect(
+    panel.getByTestId('inspect-option').filter({ hasText: 'Text and type' })
+  ).toContainText('Checked on the phone')
+  expect(done()).toEqual(before)
+  await expect(steps(page)).not.toContainText('Tap')
+  await expect(steps(page)).not.toContainText('Swipe')
+
+  await panel.getByRole('button', { name: 'Tap it' }).click()
+  await expect(steps(page)).toContainText('Tap "Login"')
+  expect(done().length).toBeGreaterThan(before.length)
+  await page.getByRole('button', { name: 'Stop & save' }).click()
+  const spec = path.join(project(), 'spec', 'buys_a_phone_spec.rb')
+  await expect.poll(() => fs.existsSync(spec)).toBe(true)
+  const ruby = fs.readFileSync(spec, 'utf-8')
+  expect(ruby).toContain('label == ')
+  expect(ruby).not.toContain('login-button')
+})
+
+test('Inspect has room for the note about closed messages, also in a small window', async ({
+  electronApp,
+  page
+}) => {
+  await start(page)
+  await turnOnInspect(page)
+  const note = page.getByRole('note').filter({ hasText: "closes the app's messages" })
+  for (const [width, height] of [
+    [1280, 900],
+    [640, 480]
+  ]) {
+    await electronApp.evaluate(
+      ({ BrowserWindow }, size) => {
+        const [window] = BrowserWindow.getAllWindows()
+        window.setContentSize(size.width, size.height)
+      },
+      { width, height }
+    )
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width)
+    const whole = (await note.boundingBox())!
+    const text = (await note.getByRole('status').boundingBox())!
+    // One word in each line, beside the button, was a sixth of it
+    expect(text.width).toBeGreaterThan(whole.width * 0.6)
+  }
+})
+
+test('Inspect finds elements by their words, and goes from the tree to the picture and back', async ({
+  page
+}) => {
+  await start(page)
+  await expect(page.getByTestId('phone-screen')).toHaveAttribute('aria-busy', 'false')
+  await turnOnInspect(page)
+  const heading = inspectPanel(page).getByRole('heading')
+  await page.getByRole('searchbox', { name: 'Search' }).fill('INPUT')
+  await expect(page.getByRole('search')).toContainText('2 found')
+  await expect(page.getByTestId('search-outline')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Next one found' }).click()
+  await expect(heading).toHaveText('Username input')
+  await page.getByRole('button', { name: 'Next one found' }).click()
+  await expect(heading).toHaveText('Password input')
+
+  await page.getByRole('button', { name: 'Advanced' }).click()
+  const tree = page.getByRole('tree', { name: 'All elements' })
+  await expect(tree.getByRole('treeitem', { selected: true })).toContainText('password-input')
+  await tree.getByRole('treeitem').filter({ hasText: '#username-input' }).click()
+  await expect(heading).toHaveText('Username input')
+  await expect(page.getByTestId('inspect-outline')).toBeVisible()
+  await tap(page, 200, 440)
+  await expect(tree.getByRole('treeitem', { selected: true })).toContainText('login-button')
+
+  await page.getByRole('radio', { name: 'Use the app' }).click()
+  await expect(page.getByTestId('inspect-outline')).toHaveCount(0)
+})
+
+test('Inspect gives a failed step another element, found by the chosen option', async ({
+  page
+}) => {
+  await start(page)
+  await tap(page, 200, 440)
+  await expect(steps(page)).toContainText('Tap "Login"')
+  await page.getByRole('button', { name: 'Stop & save' }).click()
+  await expect(page.getByTestId('phone-recorder')).toHaveCount(0)
+  const file = 'spec/buys_a_phone_spec.rb'
+  const spec = path.join(project(), file)
+  await expect.poll(() => fs.existsSync(spec)).toBe(true)
+  expect(fs.readFileSync(spec, 'utf-8')).toContain('login-button')
+
+  // As if a run had failed at that tap
+  const saved = path.join(project(), '.raider', 'tests', `${file}.json`)
+  // Written after the spec
+  await expect.poll(() => fs.existsSync(saved)).toBe(true)
+  const { id, steps: recorded } = JSON.parse(fs.readFileSync(saved, 'utf-8'))
+  const index = recorded.length - 1
+  fs.mkdirSync(path.join(project(), 'raider-results'))
+  fs.writeFileSync(
+    path.join(project(), 'raider-results', 'run.json'),
+    JSON.stringify({
+      schema_version: 1,
+      run: { finished_at: new Date(Date.now() + 3_600_000).toISOString() },
+      results: [
+        {
+          identifier: `./${file}[1:1]`,
+          full_name: 'Buys a phone',
+          file_path: `./${file}`,
+          line_number: 1,
+          status: 'failed',
+          failure: { message: 'no such element', backtrace: [`./${file}:1`] }
+        }
+      ]
+    })
+  )
+  await mockIPC(page, 'mapFailedStep', { stepId: recorded[index].id, index })
+  await mockIPC(page, 'loadTrace', { trace: [] })
+  await goToOverview(page)
+  await goToTest(page, `id:${id}`)
+
+  await page
+    .getByTestId('failed-step-panel')
+    .getByRole('button', { name: 'Re-pick element' })
+    .click()
+  // What is selected before picking begins is forgotten
+  await expect(page.getByText(/^Click the element step \d+ should use/)).toBeVisible({
+    timeout: 15_000
+  })
+  await turnOnInspect(page)
+  await tap(page, 200, 280)
+  const panel = inspectPanel(page)
+  await panel.getByRole('radio', { name: /^Text "Username input"/ }).check()
+  await expect(panel.getByRole('button', { name: 'Tap it' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Use it for this step' }).click()
+  await expect.poll(() => fs.readFileSync(spec, 'utf-8')).toContain('Username input')
+  expect(fs.readFileSync(spec, 'utf-8')).not.toContain('login-button')
 })
