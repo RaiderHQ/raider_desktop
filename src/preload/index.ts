@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, IpcRendererEvent, webUtils } from 'electron'
+import type { PackagesPlace } from '@shared/types/packages'
 import type { DocsLinkId } from '../shared/docsLinkIds'
 import type { UpgradeResult } from '../shared/types/upgradeResult'
 import type { FileNode } from '@foundation/Types/fileNode'
@@ -176,6 +177,11 @@ const api = {
     ipcRenderer.invoke('update-browser-type', projectPath, browser),
   runCommand: async (command: string): Promise<CommandType> =>
     ipcRenderer.invoke('run-command', command),
+  getPackagesPlace: async (
+    rubyCommand: string,
+    forProject: boolean
+  ): Promise<PackagesPlace | null> =>
+    ipcRenderer.invoke('get-packages-place', rubyCommand, forProject),
   installGems: async (rubyCommand: string, gems: string[]): Promise<CommandType> =>
     ipcRenderer.invoke('install-gems', rubyCommand, gems),
   isRubyInstalled: async (): Promise<{
@@ -407,6 +413,8 @@ const api = {
   // --- Live test runs (RunApi) ---
   startRun: async (request: RunRequest): Promise<StartRunResult> =>
     ipcRenderer.invoke('start-run', request),
+  installRunPackages: async (questionId: string): Promise<StartRunResult> =>
+    ipcRenderer.invoke('install-run-packages', questionId),
   cancelRun: async (runId: string): Promise<void> => ipcRenderer.invoke('cancel-run', runId),
   getActiveRun: async (): Promise<ActiveRun | null> => ipcRenderer.invoke('get-active-run'),
   getRunDefaults: async (): Promise<RunDefaults> => ipcRenderer.invoke('get-run-defaults'),
@@ -415,8 +423,8 @@ const api = {
   forgetSavedLogin: async (name: string): Promise<{ ok: true } | { error: string }> =>
     ipcRenderer.invoke('forget-saved-login', name),
   // --- Test schedules (active project, raider schedule) ---
-  schedulesStatus: async (): Promise<SchedulesStatus | GemCliError> =>
-    ipcRenderer.invoke('schedules-status'),
+  schedulesStatus: async (rubyCommand: string | null): Promise<SchedulesStatus | GemCliError> =>
+    ipcRenderer.invoke('schedules-status', rubyCommand),
   listSchedules: async (rubyCommand: string): Promise<SchedulesList | GemCliError> =>
     ipcRenderer.invoke('list-schedules', rubyCommand),
   addSchedule: async (

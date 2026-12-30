@@ -6,6 +6,7 @@ import { activationSettled } from '../project/setActiveProject'
 import { listedFiles } from '../tests/projectTestIpc'
 import { rubyRaiderPin, rubyRaiderVersion, supportsSchedules } from '../logins/rubyRaiderVersion'
 import { isValidRubyCommand } from '../../utils/rubyCommand'
+import { checkPackages, type PackagesCheck } from '../ruby/checkPackages'
 import { runGemCli, type GemCliResult } from '../gem/gemCli'
 import { parseScheduleList, plainText } from '../gem/gemJson'
 import { lastRunFromLog } from './runLog'
@@ -34,6 +35,8 @@ export interface SchedulesIpcDeps {
     args: string[],
     opts?: { json?: boolean }
   ) => Promise<GemCliResult>
+  /** Whether the project's packages are all there; installs nothing */
+  checkPackages: (projectPath: string, rubyCommand: string) => Promise<PackagesCheck>
   /** Spec files as the project's test list has them; throws for any other */
   listedFiles: (files: unknown[]) => Promise<{ projectPath: string; files: string[] }>
   /** shell.openPath: an error message, empty on success */
@@ -45,6 +48,7 @@ export interface SchedulesIpcDeps {
 
 const defaultDeps: SchedulesIpcDeps = {
   runGemCli: (...args) => runGemCli(...args),
+  checkPackages,
   listedFiles: (files) => listedFiles(files),
   openPath: (file) => shell.openPath(file),
   startRun: (request, projectPath) => startRun(request, {}, projectPath),
@@ -59,11 +63,17 @@ const RESULTS_REPORT_REL = 'raider-results/index.html'
 
 // What a 4.1 ruby_raider (no `schedule` command) prints
 const NO_SCHEDULE_COMMAND = /Could not find command "schedule"/
+// What bundler prints when packages the project needs aren't installed
+const PACKAGES_MISSING = [
+  /Could not find .+ in (?:locally installed gems|any of the sources)/,
+  /could not be found in locally installed gems/,
+  /The git source .+ is not yet checked out/,
+  /Install missing gem executables with/
+]
 // What bundler / ruby print when the project's bundle can't load ruby_raider at all
 const GEM_CANT_LOAD = [
   /bundler: (?:failed to load command|command not found): raider/,
   /Could not find (?:gem )?['"]?ruby_raider/,
-  /Could not find .+ in (?:locally installed gems|any of the sources)/,
   /Could not locate Gemfile/,
   /Bundler::GemNotFound|Gem::MissingSpecError|Gem::LoadError/,
   /cannot load such file/,
@@ -100,6 +110,9 @@ export function cliError(result: Extract<GemCliResult, { ok: false }>): GemCliEr
   if (result.error === 'refused') {
     const stderr = result.stderr ?? result.message ?? ''
     if (NO_SCHEDULE_COMMAND.test(stderr)) return { error: 'needs42' }
+    if (result.packagesMissing || PACKAGES_MISSING.some((pattern) => pattern.test(stderr))) {
+      return { error: 'packagesMissing' }
+    }
     if (GEM_CANT_LOAD.some((pattern) => pattern.test(stderr))) return { error: 'rubyCantRun' }
   }
   return result.message === undefined
@@ -163,28 +176,37 @@ export async function listSchedules(
   return { notice: list.notice, schedules }
 }
 
-/** 'schedules-status': read from files only, never runs the gem. */
+/**
+ * 'schedules-status': read from the project's files, never runs the gem. Only a project without
+ * a Gemfile.lock has its packages checked, since they can be there all the same.
+ */
 export async function schedulesStatusHandler(
   event: IpcMainInvokeEvent,
-  deps: Pick<SchedulesIpcDeps, 'platform'> = defaultDeps
+  rubyCommand: unknown,
+  deps: Pick<SchedulesIpcDeps, 'platform' | 'checkPackages'> = defaultDeps
 ): Promise<SchedulesStatus | GemCliError> {
   if (!fromMainWindow(event)) return INVALID
   const projectPath = await currentProject()
   if (!projectPath) return { error: 'no-project' }
   const lock = await lockText(projectPath)
   const version = rubyRaiderVersion(lock ?? '')
-  // A Gemfile never bundled: install its gems first, unless it already pins ruby_raider below 4.2
+  // Without a lock the version isn't known yet, unless the Gemfile already pins one below 4.2
   const gemfile =
     lock === null
       ? await fs.readFile(path.join(projectPath, 'Gemfile'), 'utf8').catch(() => null)
       : null
   const pin = gemfile === null ? null : rubyRaiderPin(gemfile)
-  const needsInstall = gemfile !== null && (pin === null || supportsSchedules(pin))
+  const unknown = gemfile !== null && (pin === null || supportsSchedules(pin))
+  const needsInstall =
+    unknown &&
+    isValidRubyCommand(rubyCommand) &&
+    (await deps.checkPackages(projectPath, rubyCommand)).state === 'missing'
   const old = await fs.lstat(path.join(projectPath, OLD_SCHEDULES_REL)).catch(() => null)
   return {
     supported: supportsSchedules(version),
     version,
     needsInstall,
+    needsRun: unknown && !needsInstall,
     oldSchedules: old?.isFile() ?? false,
     platform: deps.platform
   }
@@ -367,7 +389,9 @@ export async function runScheduleNowHandler(
 }
 
 export function registerSchedulesIpc(ipcMain: IpcMain, deps: SchedulesIpcDeps = defaultDeps): void {
-  ipcMain.handle('schedules-status', (event) => schedulesStatusHandler(event, deps))
+  ipcMain.handle('schedules-status', (event, rubyCommand) =>
+    schedulesStatusHandler(event, rubyCommand, deps)
+  )
   ipcMain.handle('list-schedules', (event, rubyCommand) =>
     listSchedulesHandler(event, rubyCommand, deps)
   )

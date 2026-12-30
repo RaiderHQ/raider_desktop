@@ -1,8 +1,15 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { execFile as nodeExecFile } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
-vi.mock('electron', () => ({ BrowserWindow: class {}, app: { getPath: (): string => '/' } }))
+vi.mock('electron', () => ({
+  BrowserWindow: class {},
+  app: { getPath: (): string => '/' },
+  shell: {}
+}))
 
 import {
   gemEnv,
@@ -11,6 +18,7 @@ import {
   type ExecFileFn,
   type GemCliDeps
 } from '../../src/main/handlers/gem/gemCli'
+import { cliError } from '../../src/main/handlers/schedules/schedulesIpc'
 import { parseScheduleList } from '../../src/main/handlers/gem/gemJson'
 import { scheduleArgs, validateScheduleRequest } from '../../src/shared/schedules'
 
@@ -279,6 +287,11 @@ describe('gemEnv', () => {
     })
   })
 
+  it("turns off Bundler's own installing, whatever the shell says", () => {
+    expect(gemEnv(RUBY, base).BUNDLE_AUTO_INSTALL).toBe('false')
+    expect(gemEnv(RUBY, { ...base, BUNDLE_AUTO_INSTALL: 'true' }).BUNDLE_AUTO_INSTALL).toBe('false')
+  })
+
   it('falls back to a UTF-8 LANG', () => {
     expect(gemEnv(RUBY, base).LANG).toBe('en_US.UTF-8')
     expect(gemEnv(RUBY, { ...base, LANG: 'de_DE.UTF-8' }).LANG).toBe('de_DE.UTF-8')
@@ -503,5 +516,131 @@ describe('parseScheduleList', () => {
       schedules: [{ ...row, last: { ...row.last, ...patch } }]
     })
     expect(parsed?.schedules[0].last).toBeNull()
+  })
+})
+
+// Bundler takes a project's own .bundle/config before the environment, so BUNDLE_AUTO_INSTALL
+// alone doesn't stop `bundle exec` from installing what is missing
+describe('a project whose own Bundler settings install by themselves', () => {
+  let root: string
+  let shop: string
+  let ruby: string
+
+  // Stands in for Ruby with Bundler: its config first, then the environment; it logs what it does
+  const BUNDLER = `const fs = require('fs'); const path = require('path')
+const root = path.dirname(__filename); const at = (name) => path.join(root, name)
+const log = (line) => fs.appendFileSync(at('log'), line + '\\n')
+const sub = process.argv[2] === '-e' ? 'check' : process.argv[4]
+let config = ''
+for (let dir = process.cwd(); ; dir = path.dirname(dir)) {
+  if (fs.existsSync(path.join(dir, 'Gemfile'))) {
+    try { config = fs.readFileSync(path.join(dir, '.bundle', 'config'), 'utf8') } catch {}
+    break
+  }
+  if (dir === path.dirname(dir)) break
+}
+const own = /BUNDLE_AUTO_INSTALL: "(.*)"/.exec(config)
+const auto = (own ? own[1] : process.env.BUNDLE_AUTO_INSTALL) === 'true'
+log(sub)
+if (sub === 'check' && fs.existsSync(at('broken'))) { console.error('Could not locate Gemfile'); process.exit(10) }
+if (!fs.existsSync(at('installed'))) {
+  if (sub === 'check') {
+    console.error('The git source https://example.com/a.git is not yet checked out.')
+    process.exit(7)
+  }
+  if (!auto) { console.error('Could not find rspec-3.13.2 in locally installed gems'); process.exit(7) }
+  log('INSTALLED'); fs.writeFileSync(at('installed'), '')
+}
+if (sub === 'exec') console.log('[]')
+`
+
+  const config = (text: string, dir = shop): void => {
+    fs.mkdirSync(path.join(dir, '.bundle'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '.bundle', 'config'), `---\n${text}\n`)
+  }
+  const list = (): ReturnType<typeof runGemCli> =>
+    runGemCli(
+      shop,
+      'ruby',
+      ['schedule', 'list', '--json'],
+      { json: true },
+      {
+        execFile: (file, args, options, callback) =>
+          nodeExecFile(
+            process.execPath,
+            [file, ...args],
+            { ...options, encoding: 'utf8' },
+            callback
+          ),
+        resolveRuby: async () => ruby
+      }
+    )
+  const log = (): string[] => fs.readFileSync(path.join(root, 'log'), 'utf8').trim().split('\n')
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'gem-cli-')))
+    shop = path.join(root, 'shop')
+    ruby = path.join(root, 'ruby.cjs')
+    fs.mkdirSync(shop)
+    fs.writeFileSync(path.join(shop, 'Gemfile'), "gem 'rspec'\n")
+    fs.writeFileSync(ruby, BUNDLER)
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  it('checks first, and says what is missing instead of installing it', async () => {
+    config('BUNDLE_AUTO_INSTALL: "true"')
+    const result = await list()
+    expect(log()).toEqual(['check'])
+    expect(result).toMatchObject({ ok: false, error: 'refused', exitCode: 7 })
+    expect(cliError(result as never)).toEqual({ error: 'packagesMissing' })
+  })
+
+  it('goes on when all is there', async () => {
+    config('BUNDLE_AUTO_INSTALL: "true"')
+    fs.writeFileSync(path.join(root, 'installed'), '')
+    expect(await list()).toMatchObject({ ok: true, json: [] })
+    expect(log()).toEqual(['check', 'exec'])
+  })
+
+  it('stops when the check fails for another reason', async () => {
+    config('BUNDLE_AUTO_INSTALL: "true"')
+    fs.writeFileSync(path.join(root, 'broken'), '')
+    expect(cliError((await list()) as never)).toEqual({ error: 'rubyCantRun' })
+    expect(log()).toEqual(['check'])
+  })
+
+  it('finds the settings beside a Gemfile in a folder above', async () => {
+    fs.rmSync(path.join(shop, 'Gemfile'))
+    fs.writeFileSync(path.join(root, 'Gemfile'), "gem 'rspec'\n")
+    config('BUNDLE_AUTO_INSTALL: "true"', root)
+    expect(await list()).toMatchObject({ ok: false })
+    expect(log()).toEqual(['check'])
+  })
+
+  it.each([
+    ['settings that name another Gemfile', (): void => config('BUNDLE_GEMFILE: "ci/Gemfile"')],
+    [
+      'settings kept somewhere else',
+      (): void => void vi.stubEnv('BUNDLE_APP_CONFIG', '/elsewhere')
+    ],
+    [
+      'settings that cannot be read',
+      (): void => void fs.mkdirSync(path.join(shop, '.bundle', 'config'), { recursive: true })
+    ]
+  ])('checks first with %s', async (_what, prepare) => {
+    prepare()
+    await list()
+    expect(log()).toEqual(['check'])
+  })
+
+  it('costs a project without such settings no second command, and installs nothing there', async () => {
+    config('BUNDLE_PATH: "vendor/bundle"')
+    expect(cliError((await list()) as never)).toEqual({ error: 'packagesMissing' })
+    expect(log()).toEqual(['exec'])
   })
 })

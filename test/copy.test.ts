@@ -82,7 +82,7 @@ describe('copy', () => {
     expect(en.landing.setup.retry).toBe('Check again')
     expect(en.quickRecord.starting).toBe('Creating the project…')
     expect(en.run.installingHint).toBe(
-      "The first run installs the project's gems. Later runs start straight away."
+      'Raider installs the packages this project needs. Later runs start straight away.'
     )
   })
   it('words the save branch plainly (PR B)', () => {
@@ -274,9 +274,39 @@ describe('copy', () => {
     expect(en.tooltips.overview.projectMenu).toBe('Switch to another project or start a new one')
   })
 
-  it('asks for bundle install, not an update, when a project has no Gemfile.lock', () => {
+  // The people who read them may never have used Ruby Raider or a terminal
+  it('asks before installing in plain words, without commands', () => {
+    const texts = [
+      ...Object.values(en.packages),
+      ...Object.values(en.recorder.rubyGemsInstallModal),
+      ...Object.values(en.gems.toast),
+      ...Object.values(en.projectUpdate),
+      en.landing.setup.missingGems,
+      en.schedules.panel.needsInstall,
+      en.schedules.panel.needsRun,
+      en.run.installingHint,
+      en.run.installStopped,
+      en.run.phase.installing,
+      en.run.result.needsPackages,
+      en.schedules.errors.packagesMissing,
+      en.schedules.last.packagesMissing
+    ]
+    for (const text of texts) {
+      expect(text).not.toMatch(/~>/)
+      expect(text.replace(/\{\{\w+\}\}/g, '')).not.toMatch(
+        /\bgems?\b|bundle|Gemfile|terminal|\bpin\b/i
+      )
+    }
+  })
+
+  it('says only what it knows about other projects', () => {
+    expect(en.packages.othersUseIt).toBe('Other projects on this computer can use this Ruby too.')
+    expect(en.packages.placeUnknown).toContain('which other projects can use too')
+  })
+
+  it('asks to install packages, not for an update, when a project has no Gemfile.lock', () => {
     expect(en.schedules.panel.needsInstall).toBe(
-      "Install this project's gems (bundle install) to schedule tests."
+      "This project's packages have to be installed before it can have schedules. Run a test, and Raider asks to install them."
     )
     expect(en.schedules.panel.needsInstall).not.toMatch(/4\.2/)
   })

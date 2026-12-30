@@ -151,6 +151,8 @@ const log = (): string[] => {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8').trim().split('\n') : []
 }
 const calls = (start: string): string[] => log().filter((line) => line.startsWith(start))
+/** Without the check of the packages, which comes before the phone */
+const testRuns = (): string[] => calls('ruby').filter((line) => line.includes('rspec'))
 const flag = (name: string): string => path.join(root, name)
 
 async function openProject(
@@ -242,7 +244,7 @@ test.describe('Getting a phone ready', () => {
     await expect(page.getByTestId('mobile-preparing')).toContainText('Waiting for iPhone 17')
     fs.rmSync(flag('phone-hangs'))
     await expect(page.getByTestId('run-panel')).toBeVisible()
-    await expect.poll(() => calls('ruby').length).toBeGreaterThan(0)
+    await expect.poll(() => testRuns().length).toBeGreaterThan(0)
     expect(calls('xcrun simctl boot U1')).toHaveLength(1)
     expect(calls('open')).toEqual(['open -a Simulator --args -CurrentDeviceUDID U1'])
 
@@ -286,7 +288,7 @@ test.describe('Getting a phone ready', () => {
     await page.getByTestId('mobile-preparing').getByRole('button', { name: 'Cancel' }).click()
     await expect(page.getByTestId('mobile-preparing')).toHaveCount(0)
     await expect(page.getByTitle('Run tests')).toBeEnabled()
-    expect(calls('ruby')).toEqual([])
+    expect(testRuns()).toEqual([])
   })
 
   test('starts the emulator an Android project names, and gives Appium that one only', async ({
@@ -298,7 +300,7 @@ test.describe('Getting a phone ready', () => {
     await setUp(page)
     await expect(page.getByTestId('mobile-setup')).toContainText('Everything is ready')
     await run(page)
-    await expect.poll(() => calls('ruby').length).toBeGreaterThan(0)
+    await expect.poll(() => testRuns().length).toBeGreaterThan(0)
     expect(calls('emulator -avd')).toEqual(['emulator -avd Raider_C -no-snapshot-save'])
     expect(calls('npm')).toHaveLength(1)
 

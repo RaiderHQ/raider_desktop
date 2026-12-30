@@ -199,6 +199,27 @@ describe('QuickRecordDialog', (): void => {
     )
   })
 
+  // While gems are missing the check answers what goes before a gem command, not a Ruby
+  it("installs with the check's prefix, also when the store still has a full Ruby command", async (): Promise<void> => {
+    const prefix = 'eval "$(rbenv init -)" && rbenv shell 3.4.12 &&'
+    useRubyStore.setState({ rubyCommand: `${prefix} ruby` })
+    api.createQuickProject.mockResolvedValue({ success: false, error: 'raider: command not found' })
+    api.isRubyInstalled.mockResolvedValue({
+      success: false,
+      rubyCommand: prefix,
+      missingGems: ['ruby_raider']
+    })
+    await renderDialog()
+    fill()
+    await act(async () => {
+      fireEvent.click(screen.getByText('quickRecord.start'))
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByText('install'))
+    })
+    expect(api.installGems).toHaveBeenCalledWith(prefix, ['ruby_raider'])
+  })
+
   it('with the gems in place, a failure shows its error', async (): Promise<void> => {
     api.createQuickProject.mockResolvedValue({ success: false, error: 'disk full' })
     await renderDialog()

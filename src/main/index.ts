@@ -43,6 +43,7 @@ import isRvmRubyInstalled from './handlers/ruby/isRvmRubyInstalled'
 import isSystemRubyInstalled from './handlers/ruby/isSystemRubyInstalled'
 import installRbenvAndRuby from './handlers/ruby/installRbenvAndRuby'
 import installGems from './handlers/ruby/installGems'
+import { packagesPlaceHandler } from './handlers/ruby/packagesPlace'
 import {
   getProjectLayoutHandler,
   listProjectTestsHandler,
@@ -355,6 +356,9 @@ app.whenReady().then(() => {
   ipcMain.handle('is-rvm-ruby-installed', isRvmRubyInstalled)
   ipcMain.handle('is-system-ruby-installed', isSystemRubyInstalled)
   ipcMain.handle('install-rbenv-and-ruby', installRbenvAndRuby)
+  ipcMain.handle('get-packages-place', (_event, rubyCommand: unknown, forProject: unknown) =>
+    packagesPlaceHandler(rubyCommand, forProject)
+  )
   ipcMain.handle('install-gems', (_event, rubyCommand: string, gems: string[]) =>
     installGems(rubyCommand, gems)
   )

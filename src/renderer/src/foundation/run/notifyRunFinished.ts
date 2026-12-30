@@ -16,7 +16,10 @@ export function notifyRunFinished(
   navigate: (to: string) => void
 ): void {
   if (!run.finished || document.hasFocus()) return
-  const notification = new Notification(i18n.t('run.notifyTitle'), { body: bodyFor(run.finished) })
+  const asking = run.finished.status === 'needsPackages'
+  const notification = asking
+    ? new Notification(i18n.t('packages.notifyTitle'), { body: i18n.t('packages.missing') })
+    : new Notification(i18n.t('run.notifyTitle'), { body: bodyFor(run.finished) })
   notification.onclick = (): void => {
     window.focus()
     navigate(origin?.route ?? '/overview')

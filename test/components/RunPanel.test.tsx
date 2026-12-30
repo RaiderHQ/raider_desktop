@@ -164,6 +164,47 @@ describe('RunPanel', () => {
     expect(screen.getByText('run.installingHint')).toBeInTheDocument()
   })
 
+  it('a run that needs packages says so, with a button to install them later', () => {
+    const packages = { id: 'q1', names: ['rspec'], exact: true, place: null }
+    setRun(
+      makeRun({
+        phase: null,
+        finished: { ...finished('cancelled', 0), status: 'needsPackages', packages }
+      })
+    )
+    useRunStore.setState({ askingPackages: false })
+    render(<RunPanel routeKey="/tests" onRunAgain={vi.fn()} />)
+    expect(screen.getByRole('status')).toHaveTextContent('run.result.needsPackages')
+    // Not a result: no counts, no failure, no list
+    expect(screen.queryByTestId('run-panel')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'packages.installLater' }))
+    expect(useRunStore.getState().askingPackages).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
+    expect(screen.queryByTestId('packages-missing')).not.toBeInTheDocument()
+  })
+
+  it('a cancelled install says what may be there already, also when minimised', () => {
+    setRun(makeRun({ phase: 'installing', finished: finished('cancelled', 0) }))
+    useRunStore.setState({ resultsCollapsed: true })
+    render(<RunPanel routeKey="/tests" />)
+    expect(screen.getByText('run.installStopped')).toBeInTheDocument()
+    expect(screen.queryByText('run.installingHint')).not.toBeInTheDocument()
+    useRunStore.setState({ resultsCollapsed: false })
+  })
+
+  it('says nothing about a stopped install when the tests were cancelled or it failed', () => {
+    for (const [phase, status] of [
+      ['running', 'cancelled'],
+      [null, 'cancelled'],
+      ['installing', 'errored']
+    ] as const) {
+      setRun(makeRun({ phase, finished: finished(status, 0) }))
+      const view = render(<RunPanel routeKey="/tests" />)
+      expect(screen.queryByText('run.installStopped')).not.toBeInTheDocument()
+      view.unmount()
+    }
+  })
+
   it('says nothing about installing once the run boots', () => {
     setRun(makeRun({ phase: 'booting' }))
     render(<RunPanel routeKey="/tests" />)
