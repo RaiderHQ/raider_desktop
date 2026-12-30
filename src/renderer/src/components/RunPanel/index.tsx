@@ -401,10 +401,7 @@ const RunPanel: React.FC<RunPanelProps> = ({ routeKey, onRunAgain, onRerunFailed
 
       {/* Why a run could not run stays in view even when minimised */}
       {reason && (
-        <p
-          data-testid="run-error-reason"
-          className="px-3 py-2 text-xs text-neutral-dk break-words"
-        >
+        <p data-testid="run-error-reason" className="px-3 py-2 text-xs text-neutral-dk break-words">
           {reason}
         </p>
       )}
