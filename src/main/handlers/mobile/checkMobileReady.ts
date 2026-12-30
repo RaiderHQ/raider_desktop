@@ -10,6 +10,7 @@ import type {
   MobileProblems,
   MobileReadiness
 } from '@shared/types/mobile'
+import type { IphoneChoice, IphoneTeam } from '@shared/types/iphone'
 import { safeError } from '../../utils/safeLog'
 import { queueConfigWrite } from '../config/projectSettings'
 import { activeProject } from '../project/activeProject'
@@ -19,6 +20,10 @@ import { activeDevice, capabilitiesPath, readDeviceSettings, readSettingsFile } 
 import { listDevices, matchDevice } from './devices'
 import { namesOtherDevice } from './exactDevice'
 import { appiumFolder } from './folders'
+import { readIosApp } from './iphone/appFile'
+import { listIphones } from './iphone/phones'
+import { chosenIphone } from './iphone/store'
+import { listTeams } from './iphone/teams'
 import {
   deviceTools,
   findAndroidSdk,
@@ -55,6 +60,12 @@ export interface MobileFindings {
   devices: MobileDevice[]
   device: MobileDevice | null
   tools: DeviceTools
+  /** The real iPhone chosen for this project; the device above is then that one, if it's there */
+  iphone?: IphoneChoice
+  iphoneProblem?: 'notPaired' | 'developerModeOff'
+  /** The team that signs for it; null when it isn't clear which */
+  team?: string | null
+  teams?: IphoneTeam[]
 }
 
 type Problem<Id extends MobileCheckId> = MobileProblems[Id] | null
@@ -105,30 +116,46 @@ const java: Check<'java'> = {
 
 const device: Check<'device'> = {
   id: 'device',
-  detail: ({ fields: { deviceName, platformVersion } }) =>
-    deviceName && platformVersion ? `${deviceName} (${platformVersion})` : deviceName,
+  detail: ({ iphone, fields: { deviceName, platformVersion } }) => {
+    if (iphone) return iphone.name
+    return deviceName && platformVersion ? `${deviceName} (${platformVersion})` : deviceName
+  },
   problem: (found) => {
+    if (found.iphone) return found.device ? (found.iphoneProblem ?? null) : 'notConnected'
     if (found.fields.deviceName === '') return 'notChosen'
     if (found.device) return null
     return found.devices.length === 0 ? 'noneFound' : 'notFound'
   }
 }
 
+const signing: Check<'signing'> = {
+  id: 'signing',
+  only: 'ios',
+  problem: ({ teams = [], team }) => {
+    if (team) return null
+    return teams.length === 0 ? 'noCertificate' : 'chooseTeam'
+  }
+}
+
 const appFile: Check<'app'> = {
   id: 'app',
   detail: ({ fields }) => fields.app,
-  problem: async ({ project, fields, tools }) => {
+  problem: async ({ project, fields, tools, iphone }) => {
     // Tests can start an app that is on the phone already, by its id
     if (fields.app === '') return 'notChosen'
     // An iOS .app is a folder, so any kind of entry counts. Ruby expands ~/ too.
     const path = fields.app.replace(/^~(?=\/)/, tools.home)
     const found = await stat(resolve(project, path)).catch(() => null)
-    return found ? null : 'missing'
+    if (!found) return 'missing'
+    if (!iphone) return null
+    const app = await readIosApp(tools, resolve(project, path))
+    if (!app) return 'unreadable'
+    return app.forIphone ? null : 'forSimulator'
   }
 }
 
 // In the order they are shown
-const CHECKS = [appium, driver, xcode, androidTools, java, device, appFile] as const
+const CHECKS = [appium, driver, xcode, androidTools, java, device, signing, appFile] as const
 
 async function runCheck<Id extends MobileCheckId>(
   { id, detail, problem }: Check<Id>,
@@ -161,23 +188,32 @@ export async function inspectMobile(
     await readDeviceSettings(project),
     await readSettingsFile(capabilitiesPath(project))
   ])
-  if (caps === null) return nothing
   const active = settings && activeDevice(settings)
-  if (!active) {
+  // Not even Run anyway may use a chosen iPhone when it isn't known what the tests do on it
+  const chosenPhone = active?.os === 'android' ? null : await chosenIphone(project)
+  if (caps === null && !chosenPhone) return nothing
+  if (caps === null || !active) {
     const check: MobileCheck = { id: 'device', ok: false, detail: '', problem: 'noPlatform' }
-    return { ready: false, checks: [check], found: null }
+    const iphone = chosenPhone && { iphone: true as const }
+    return { ready: false, checks: [check], ...iphone, found: null }
   }
   const { os, fields } = active
   const tools = await deviceTools(overrides)
-  const [port, node, appiumFound, devices] = await Promise.all([
+  const iphone = chosenPhone
+  const [port, node, appiumFound, devices, phones, teams] = await Promise.all([
     portState(),
     findNode(tools),
     findAppium(tools, ownFolder, os),
-    listDevices(os, tools)
+    iphone ? [] : listDevices(os, tools),
+    iphone ? listIphones(tools) : [],
+    iphone ? listTeams(tools) : []
   ])
   // The app's own server is judged by what it was installed with, like one not started yet
   const own = ownServer()
-  const chosen = matchDevice(devices, fields)
+  const phone = iphone && phones.find(({ udid }) => udid === iphone.udid)
+  const real = phone && { os, id: phone.udid, name: phone.name, version: phone.version }
+  const chosen = iphone ? (real ?? null) : matchDevice(devices, fields)
+  const team = teams.length === 1 ? teams[0].id : teams.find(({ id }) => id === iphone?.team)?.id
   const found: MobileFindings = {
     project,
     os,
@@ -189,23 +225,30 @@ export async function inspectMobile(
     hasDriver: appiumFound?.hasDriver ?? false,
     devices,
     device: chosen,
-    tools
+    tools,
+    ...(iphone && { iphone, iphoneProblem: phone?.problem, team: team ?? null, teams })
   }
   const checks = await Promise.all(
-    CHECKS.filter(({ only }) => only === undefined || only === os).map((check) =>
-      runCheck(check as Check<MobileCheckId>, found)
-    )
+    CHECKS.filter(
+      ({ id, only }) => (only === undefined || only === os) && (id !== 'signing' || iphone)
+    ).map((check) => runCheck(check as Check<MobileCheckId>, found))
   )
-  const otherDevice = namesOtherDevice(caps, os, chosen, devices)
-  return { ready: checks.every(({ ok }) => ok), checks, ...(otherDevice && { otherDevice }), found }
+  const otherDevice = !iphone && namesOtherDevice(caps, os, chosen, devices)
+  return {
+    ready: checks.every(({ ok }) => ok),
+    checks,
+    ...(otherDevice && { otherDevice }),
+    ...(iphone && { iphone: true as const }),
+    found
+  }
 }
 
 export async function checkMobileReady(
   project: string,
   options?: ReadyOptions
 ): Promise<MobileReadiness> {
-  const { ready, checks, otherDevice } = await inspectMobile(project, options)
-  return { ready, checks, ...(otherDevice && { otherDevice }) }
+  const { ready, checks, otherDevice, iphone } = await inspectMobile(project, options)
+  return { ready, checks, ...(otherDevice && { otherDevice }), ...(iphone && { iphone }) }
 }
 
 /** 'check-mobile-ready': the checks, for the open project only */

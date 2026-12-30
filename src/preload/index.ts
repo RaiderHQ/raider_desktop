@@ -51,6 +51,7 @@ import type {
   MobileOs,
   MobileReadiness
 } from '@shared/types/mobile'
+import type { IphoneChange, IphoneSettings } from '@shared/types/iphone'
 import type { AcceptBaselineResult } from '@shared/types/acceptBaseline'
 import type {
   TraceEntryResult,
@@ -238,6 +239,17 @@ const api = {
     ipcRenderer.invoke('choose-app-file', projectPath, os),
   listMobileDevices: async (os: MobileOs): Promise<MobileDevice[]> =>
     ipcRenderer.invoke('list-mobile-devices', os),
+  /** The connected iPhones, and the one this project uses on this computer */
+  getIphoneSettings: async (projectPath: string): Promise<IphoneSettings | { error: string }> =>
+    ipcRenderer.invoke('get-iphone-settings', projectPath),
+  saveIphoneChoice: async (
+    projectPath: string,
+    change: IphoneChange
+  ): Promise<{ ok: true } | { error: string }> =>
+    ipcRenderer.invoke('save-iphone-choice', projectPath, change),
+  /** The user's yes to a question about an iPhone; false when it isn't open any more */
+  answerIphoneQuestion: async (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('answer-iphone-question', id),
   /** What setting up Appium would download; null when the project isn't an open mobile one */
   getAppiumSetup: async (projectPath: string): Promise<AppiumSetupInfo | null> =>
     ipcRenderer.invoke('get-appium-setup', projectPath),

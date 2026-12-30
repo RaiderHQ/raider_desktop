@@ -45,6 +45,8 @@ interface RaiderResult {
 }
 
 const MAX_MESSAGE = 20000
+// What a phone project attaches in place of a picture (ruby_raider's spec_helper)
+const OTHER_APP_OPEN = 'Another app was open'
 
 export const sanitizeMessage = (message: string): string => {
   // eslint-disable-next-line no-control-regex
@@ -187,6 +189,7 @@ const toRow = (
   const image = images.find((a) => a.name === 'screenshot') ?? images[0]
   const safe = image?.path ? safeAttachmentPath(image.path) : null
   if (safe) row.screenshot = `${resultsDir}/${safe}`
+  else if (attachments.some((a) => a.name === OTHER_APP_OPEN)) row.otherAppOpen = true
   const video = attachments.find((a) => a.content_type?.startsWith('video/') && a.path)
   const safeVideo = video?.path ? safeAttachmentPath(video.path) : null
   if (safeVideo) row.video = `${resultsDir}/${safeVideo}`

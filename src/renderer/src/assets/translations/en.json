@@ -1097,7 +1097,9 @@
       "runTests": "Run every test in the project",
       "moreOptionsMobile": "How quarantined tests count",
       "runOn": "Which phone the next run uses",
-      "device": "The simulator or emulator the tests run on",
+      "device": "The phone, simulator or emulator the tests run on",
+      "iphoneTeam": "The Apple developer team that signs for the iPhone",
+      "iphoneFresh": "Delete the app and its data before each test",
       "deviceName": "The exact name of the simulator, emulator or phone",
       "osVersion": "The version of the phone's system, for example 26.0 or 14",
       "appFile": "The app the tests install and open",
@@ -1327,6 +1329,7 @@
     "finding": "Finding the failed step…",
     "noRecordingPicture": "No picture from the recording for this step",
     "noRunPicture": "No picture from this run",
+    "otherAppOpen": "No picture was taken, because another app was open on the iPhone.",
     "changedSinceRun": "This test changed after its last run. Run it again to see where it fails.",
     "editValue": "Edit value",
     "rePick": "Re-pick element",
@@ -1763,6 +1766,24 @@
     "notAnApp": {
       "ios": "Choose an .app or .ipa file.",
       "android": "Choose an .apk or .aab file."
+    },
+    "group": {
+      "iphones": "Connected iPhones",
+      "simulators": "Simulators"
+    },
+    "iphone": {
+      "onlyHere": "Only on this computer: the project itself keeps its simulator.",
+      "notConnected": "{{name}} (not connected)",
+      "team": "Team",
+      "chooseTeam": "Choose a team…",
+      "fresh": "Start every test with a fresh app",
+      "freshOff": "The app's data stays. A test can find what the one before it left, such as a login.",
+      "freshOn": "Before every test, the app and its data are deleted from the iPhone.",
+      "confirmTitle": "Delete the app's data before every test?",
+      "confirmMessage": "Before every test, Raider deletes {{app}} and all its data from {{phone}} and installs it again. This can't be undone.",
+      "confirm": "Delete before every test",
+      "pictures": "When a test fails, its picture shows what is open on the iPhone then, even if it's another app. Do Not Disturb keeps messages out of it.",
+      "picturesChecked": "When a test fails, Raider takes a picture of the app. Do Not Disturb keeps messages out of it."
     }
   },
   "phoneRecorder": {
@@ -1918,7 +1939,8 @@
       "otherPlatform": "These steps were recorded on another kind of phone. Choose that phone in the device settings, or start over.",
       "noPlatform": "Choose whether to test on an iPhone or on Android in the device settings, then try again.",
       "noPhone": "This project's tests don't use a phone on this computer, so Raider can't record on it.",
-      "sessionFailed": "Raider couldn't open the app on the phone. Check the app file in the device settings, then try again."
+      "sessionFailed": "Raider couldn't open the app on the phone. Check the app file in the device settings, then try again.",
+      "iphoneRecording": "Raider can't record on a real iPhone yet. Choose a simulator in the device settings on the Files tab. You can still run your tests on the iPhone."
     },
     "notStartedTitle": "The recording didn't start",
     "recordedOn": {
@@ -1966,13 +1988,37 @@
       "checking": "Checking what the tests need…",
       "startingAppium": "Starting Appium…",
       "startingDevice": "Starting {{device}}…",
-      "waitingForDevice": "Waiting for {{device}} to be ready. This can take a minute or two."
+      "waitingForDevice": "Waiting for {{device}} to be ready. This can take a minute or two.",
+      "installingApp": "Installing the app on {{device}}…",
+      "preparingIphone": "Preparing {{device}}. Keep it unlocked. The first time takes a few minutes."
     },
     "notStarted": {
       "settingUp": "Appium is still being set up. Try again when it is done.",
       "appiumFailed": "Appium didn't start. Try again.",
       "deviceFailed": "Raider couldn't start the phone. Try to start it in Xcode or Android Studio.",
       "deviceTimeout": "The phone took too long to start. Try again when it is ready."
+    },
+    "iphone": {
+      "title": "The tests can't run on the iPhone yet",
+      "askTitle": "Before the tests run",
+      "anIphone": "an iPhone",
+      "notSaved": "Raider couldn't save your answer. Try again.",
+      "askReplace": "{{app}} is already on {{phone}}. Replace it with this project's app file? Its data stays.",
+      "replace": "Replace and run",
+      "askDelete": "In this project, {{app}} and all its data are deleted from {{phone}} before every test. This can't be undone.",
+      "delete": "Delete data and run",
+      "projectLine": "This line in the project's settings doesn't work on an iPhone you chose in Raider: {{line}}. Open the config folder on the Files tab, then the file capabilities.yml, and delete the line.",
+      "settingsUnreadable": "Raider can't read this project's phone settings, so it can't be sure that the app's data stays. Open the config folder on the Files tab and correct the file capabilities.yml.",
+      "settingsChanged": "The project's settings changed while the iPhone was getting ready. Try again.",
+      "projectCode": "This project's code chooses another app or iPhone by itself, so Raider can't be sure that the app's data stays: {{line}}. Take that out of the code, then try again.",
+      "otherAppium": "Another Appium is running on this computer, and Raider can't tell it to keep the app's data. Quit it, then try again.",
+      "notChosen": "This project names {{phone}} in its settings. Choose the iPhone in the device settings on the Files tab too, so that Raider keeps the app's data.",
+      "macOnly": "This project uses an iPhone. Raider can only keep the app's data on it when it runs on a Mac, so open this project on a Mac, or choose another device in the device settings on the Files tab.",
+      "locked": "{{phone}} is locked. Unlock it and keep it unlocked, then try again.",
+      "installFailed": "{{phone}} didn't accept the app file. Check that the file was signed for this iPhone, and by the same team as the app that is on it. Nothing was deleted.",
+      "uiAutomationOff": "On {{phone}}, open Settings > Developer and turn on Enable UI Automation, then try again.",
+      "signingFailed": "Xcode couldn't sign what controls {{phone}}. Your team needs a development profile that includes this iPhone. You can make one in Xcode, by running any app of your own on it once.",
+      "failed": "Raider couldn't control {{phone}}. Unlock it, unplug it and plug it in again, then try again."
     }
   },
   "mobileSetup": {
@@ -1991,6 +2037,7 @@
       "androidTools": "Android tools",
       "java": "Java",
       "device": "Device",
+      "signing": "Signing",
       "app": "App file"
     },
     "problem": {
@@ -2008,7 +2055,14 @@
       "deviceNotFound": "{{name}} isn't among the simulators and emulators on this computer. Choose another one in the device settings on the Files tab.",
       "noDevices": "There are no simulators or emulators on this computer. Add one in Xcode for iPhone, or in Android Studio for Android.",
       "appMissing": "Raider can't find the app file {{name}}. Choose it in the device settings on the Files tab.",
-      "appNotChosen": "Choose the app file in the device settings on the Files tab."
+      "appNotChosen": "Choose the app file in the device settings on the Files tab.",
+      "iphoneNotConnected": "{{name}} isn't connected. Plug it in with a cable and unlock it, or choose another device in the device settings on the Files tab.",
+      "iphoneNotPaired": "{{name}} doesn't trust this Mac yet. Unlock it, plug it in again and tap Trust, then check again.",
+      "developerModeOff": "Turn on Developer Mode on {{name}}, under Settings > Privacy & Security. The iPhone restarts. Then check again.",
+      "noCertificate": "To control an iPhone, this Mac needs an Apple Development certificate. In Xcode, open Settings > Accounts, add your Apple account and create one under Manage Certificates.",
+      "chooseTeam": "This Mac can sign for several teams. Choose one in the device settings on the Files tab.",
+      "appForSimulator": "The app file {{name}} is made for the simulator, so an iPhone can't open it. Choose one that was built for iPhones.",
+      "appUnreadable": "Raider can't read the app file {{name}}. Choose another one in the device settings on the Files tab."
     },
     "setUp": "Set up Appium",
     "getNode": "Get Node.js",

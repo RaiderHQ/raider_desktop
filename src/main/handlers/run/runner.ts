@@ -319,6 +319,7 @@ async function begin(
   quitAsked = false
   let running: RunningLock | null = null
   let release = (): void => {}
+  let iphone: string | undefined
   try {
     // A run asked for during a project switch waits for it, so it never runs the previous project
     await activationSettled()
@@ -353,13 +354,21 @@ async function begin(
         })
       if (!result.ready) {
         return 'checks' in result
-          ? { error: 'mobileNotReady', checks: result.checks }
+          ? {
+              error: 'mobileNotReady',
+              checks: result.checks,
+              ...(result.iphone && { iphone: true as const })
+            }
           : {
               error: 'mobileNotStarted',
               reason: result.error,
-              ...(result.devices && { devices: result.devices })
+              ...(result.devices && { devices: result.devices }),
+              ...(result.reason && {
+                iphone: { reason: result.reason, iphone: result.iphone ?? {} }
+              })
             }
       }
+      if (result.iphone) iphone = result.udid
     }
     // Getting a phone ready can take minutes: a switch may be on its way by now
     await activationSettled()
@@ -427,6 +436,7 @@ async function begin(
       request: valid,
       allowed,
       ending,
+      iphone,
       rubyCommand: valid.rubyCommand,
       loginState: valid.loginState,
       headed: valid.headed
@@ -456,6 +466,8 @@ async function launch(
     allowed?: string
     /** The check that already ended this run */
     ending?: PackagesCheck
+    /** The real iPhone it is on */
+    iphone?: string
     rubyCommand: string
     loginState?: RunRequest['loginState']
     headed?: boolean
@@ -540,6 +552,13 @@ async function launch(
     } else if (run.headed === true) {
       env.RAIDER_SHOW_BROWSER = '1'
       delete env.HEADLESS
+    }
+    if (run.iphone) {
+      // It would show whatever else is open on somebody's own phone
+      env.VIDEO = 'off'
+      // These would send the tests to another device or app than the one that was prepared
+      for (const name of ['APP_PATH', 'RAIDER_PLATFORM']) delete env[name]
+      env.RAIDER_UDID = run.iphone
     }
     const child = deps.spawnCommand(
       buildShellCommand(run.projectPath, run.command),

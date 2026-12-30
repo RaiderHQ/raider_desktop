@@ -10,6 +10,8 @@ import type { ShownFailure } from '../../hooks/useFailedStep'
 interface FailureDetailsProps {
   failure: ShownFailure
   screenshot?: string
+  /** Why there is no picture */
+  otherAppOpen?: boolean
   durationMs?: number
   browser?: string
   projectPath?: string
@@ -44,6 +46,7 @@ const FoldedFrames: React.FC<{ lines: string[] }> = ({ lines }) => {
 const FailureDetails: React.FC<FailureDetailsProps> = ({
   failure,
   screenshot,
+  otherAppOpen,
   durationMs,
   browser,
   projectPath,
@@ -208,6 +211,9 @@ const FailureDetails: React.FC<FailureDetailsProps> = ({
         </div>
       )}
       <div className="min-w-0 flex-1">
+        {otherAppOpen && (
+          <p className="mb-1 text-xs text-neutral-dark">{t('failedStep.otherAppOpen')}</p>
+        )}
         {collapsed ? (
           <details data-testid="technical-details">
             <summary className="text-xs text-neutral-md cursor-pointer hover:text-neutral-dark">

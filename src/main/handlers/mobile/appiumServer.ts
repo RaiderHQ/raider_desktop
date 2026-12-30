@@ -108,6 +108,7 @@ interface OwnServer {
   key: string
   /** Set for one run: see StartAppium */
   onlyDevice?: string
+  defaults?: Record<string, unknown>
   /** Whether it has the port, so that what answers there is this server */
   listening: boolean
 }
@@ -127,7 +128,7 @@ export async function stopAppium(): Promise<void> {
 
 /** After a run: stops this app's Appium if it was only for that run's device */
 export async function endRunAppium(): Promise<void> {
-  if (own?.onlyDevice) await stopAppium()
+  if (own?.onlyDevice || own?.defaults) await stopAppium()
 }
 
 /**
@@ -170,6 +171,8 @@ export interface StartAppium {
    * iPhone's too, so a server with one is only for one run and is stopped after it.
    */
   onlyDevice?: string
+  /** For a run on a real iPhone: what its sessions get unless the project says otherwise */
+  defaults?: Record<string, unknown>
   startMs?: number
 }
 
@@ -193,6 +196,7 @@ async function start({
   folder,
   signal,
   onlyDevice,
+  defaults,
   startMs = START_MS
 }: StartAppium): Promise<boolean> {
   const env = await appiumEnv(tools, node, install.home)
@@ -203,7 +207,8 @@ async function start({
     install.home,
     ANDROID_HOME,
     JAVA_HOME,
-    onlyDevice
+    onlyDevice,
+    defaults
   ])
   // One that is already stopping still answers for a moment
   if (own && (own.key !== key || own.child.stdin?.writableEnded)) await stopAppium()
@@ -222,9 +227,8 @@ async function start({
     const server = [install.main, 'server', '--address', APPIUM_HOST, '--port', `${appiumPort()}`]
     // By default it writes every request, and with it what the tests type
     server.push('--log-level', 'warn')
-    if (onlyDevice) {
-      server.push('--default-capabilities', JSON.stringify({ 'appium:udid': onlyDevice }))
-    }
+    const given = defaults ?? (onlyDevice && { 'appium:udid': onlyDevice })
+    if (given) server.push('--default-capabilities', JSON.stringify(given))
     const child = spawn(node, ['--require', guard, ...server, '--config', config], {
       cwd: folder,
       env,
@@ -232,7 +236,7 @@ async function start({
       detached: process.platform !== 'win32',
       windowsHide: true
     })
-    const started: OwnServer = { child, key, onlyDevice, listening: false }
+    const started: OwnServer = { child, key, onlyDevice, defaults, listening: false }
     own = started
     // Only the end is kept, in memory: Appium's log can hold what a test types
     let log = ''

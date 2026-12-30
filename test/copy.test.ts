@@ -22,6 +22,8 @@ const PROPER_NOUNS = [
   'macOS',
   'Linux',
   'iOS',
+  'iPhone',
+  'Apple',
   'Android',
   'JSON',
   'YAML',

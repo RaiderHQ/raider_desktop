@@ -8,7 +8,7 @@ import { notifyRunFinished } from '@foundation/run/notifyRunFinished'
 import { reduceRun, viewFromActiveRun, type RunView } from '@foundation/run/runModel'
 import { onOtherPhone, recordedIn, type OtherPhone } from '@foundation/run/otherPhone'
 import type { RunEvent, RunScope, StartRunResult } from '@shared/types/runEvents'
-import type { MobileCheck } from '@shared/types/mobile'
+import type { IphoneProblem, MobileCheck } from '@shared/types/mobile'
 import type { GemCliError } from '@shared/types/schedules'
 
 /** Where a run was started from, so the panel can link back to it. */
@@ -22,6 +22,8 @@ export interface MobileNotReady {
   checks: MobileCheck[]
   /** Set when nothing is missing, but the tests could run on a device that wasn't chosen */
   unsure?: UnsureDevice
+  /** The tests run on a real iPhone, where nothing may be skipped */
+  iphone?: true
   scope: RunScope
   origin: RunOrigin
 }
@@ -33,6 +35,8 @@ export type UnsureDevice =
   | { reason: 'unknownPhones' }
   /** The ids of the connected devices the tests could run on */
   | { reason: 'otherPhone'; devices: string[] }
+  /** A question about a real iPhone, or what is wrong with it */
+  | { reason: 'iphone'; problem: IphoneProblem }
 
 /** A run with tests that may not work on this kind of phone, waiting for the user's yes */
 export interface OtherPhoneRun extends OtherPhone {
@@ -173,13 +177,20 @@ export const useRunStore = create<RunStore>((set, get): RunStore => {
       if (result.error === 'mobileNotReady' && 'checks' in result) {
         // The answer is about a project that may no longer be open
         if (useProjectStore.getState().projectPath === projectPath) {
-          set({ notReady: { checks: result.checks, scope, origin } })
+          const { checks, iphone } = result
+          set({ notReady: { checks, scope, origin, ...(iphone && { iphone }) } })
         }
         return 'error'
       }
       if (result.error === 'mobileNotStarted' && 'reason' in result) {
         const { reason, devices = [] } = result
-        if (reason === 'otherPhone' || reason === 'anyPhone' || reason === 'unknownPhones') {
+        const { iphone: problem } = result
+        if (reason === 'iphone' && problem) {
+          if (useProjectStore.getState().projectPath === projectPath) {
+            const unsure = { reason, problem }
+            set({ notReady: { checks: [], unsure, iphone: true, scope, origin } })
+          }
+        } else if (reason === 'otherPhone' || reason === 'anyPhone' || reason === 'unknownPhones') {
           if (useProjectStore.getState().projectPath === projectPath) {
             const unsure = reason === 'otherPhone' ? { reason, devices } : { reason }
             set({ notReady: { checks: [], unsure, scope, origin } })

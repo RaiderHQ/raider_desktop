@@ -1,24 +1,35 @@
 // Gets everything ready for a phone: used before a run, and by the recorder.
 
 import { app } from 'electron'
-import type { MobileCheck, MobileEvent, PrepareError, PrepareStep } from '@shared/types/mobile'
+import type {
+  IphoneProblem,
+  MobileCheck,
+  MobileEvent,
+  MobileOs,
+  PrepareError,
+  PrepareStep
+} from '@shared/types/mobile'
 import { safeError } from '../../utils/safeLog'
 import { appState } from '../appState'
 import { startAppium, waitForOldServer } from './appiumServer'
 import { inspectMobile } from './checkMobileReady'
 import { namedDevice, otherAndroidsConnected, runSystems } from './exactDevice'
 import { serverFolder } from './folders'
+import { unprotectedIphone } from './iphone/named'
+import { prepareIphone } from './iphone/prepareIphone'
+import { chosenIphone } from './iphone/store'
 import { isSettingUp } from './setupAppium'
 import { startDevice } from './startDevice'
 import { deviceTools, type DeviceTools } from './tools'
 
 export type PrepareResult =
   /** `udid` is what Appium calls the chosen simulator or emulator */
-  | { ready: true; udid?: string }
+  /** `iphone`: it is a real one */
+  | { ready: true; udid?: string; iphone?: true }
   /** Something is missing that the user has to do first; nothing was started */
-  | { ready: false; checks: MobileCheck[] }
+  | { ready: false; checks: MobileCheck[]; iphone?: true }
   /** `devices`: for otherPhone, the ids of the devices the tests could run on */
-  | { ready: false; error: PrepareError; devices?: string[] }
+  | ({ ready: false; error: PrepareError; devices?: string[] } & Partial<IphoneProblem>)
 
 export interface PrepareOptions {
   /**
@@ -43,6 +54,10 @@ export interface PrepareDeps {
   otherAndroidsConnected: typeof otherAndroidsConnected
   deviceTools: () => Promise<DeviceTools>
   isSettingUp: () => boolean
+  chosenIphone: typeof chosenIphone
+  prepareIphone: typeof prepareIphone
+  /** A real iPhone that nobody chose in Raider, and the tests would still run on */
+  unprotectedIphone: typeof unprotectedIphone
   serverFolder: () => string
   send: (event: MobileEvent) => void
 }
@@ -62,6 +77,9 @@ const defaultDeps: PrepareDeps = {
   otherAndroidsConnected,
   deviceTools,
   isSettingUp,
+  chosenIphone,
+  prepareIphone,
+  unprotectedIphone,
   serverFolder: () => serverFolder(app.getPath('userData')),
   send: sendMobileEvent
 }
@@ -92,6 +110,19 @@ async function stopForOthers(
   return devices.length > 0 ? { ready: false, error: 'otherPhone', devices } : null
 }
 
+/** Not even Run anyway goes on: it could cost someone their app's data, and nobody was told */
+async function stopForIphone(
+  project: string,
+  os: MobileOs,
+  tools: DeviceTools,
+  deps: PrepareDeps
+): Promise<PrepareResult | null> {
+  const unprotected = await deps.unprotectedIphone(project, os, tools)
+  if (!unprotected) return null
+  const { reason, phone } = unprotected
+  return { ready: false, error: 'iphone', reason, iphone: { ...(phone && { phone }) } }
+}
+
 /** Run anyway when it isn't known which device was chosen, or not even which system */
 async function runUnprepared(
   project: string,
@@ -101,6 +132,8 @@ async function runUnprepared(
   for (const os of await deps.runSystems(project)) {
     const named = await deps.namedDevice(project, os)
     if (named === 'anyPhone') return { ready: false, error: 'anyPhone' }
+    const unprotected = await stopForIphone(project, os, await deps.deviceTools(), deps)
+    if (unprotected) return unprotected
     if (os === 'ios' || named === 'exact') continue
     const stopped = await stopForOthers(await deps.deviceTools(), undefined, signal, deps)
     if (stopped) return stopped
@@ -122,15 +155,39 @@ async function prepare(
   if (deps.isSettingUp()) return settingUp
   step('checking')
   await deps.waitForOldServer(deps.serverFolder(), signal)
-  const { ready, checks, found } = await orAborted(deps.inspect(project), signal)
+  const readiness = await orAborted(deps.inspect(project), signal)
+  const { ready, checks, found } = readiness
+  const iphone = found?.iphone
+  if (iphone && !forRun) return { ready: false, error: 'iphoneRecording' }
+  // Run anyway doesn't count here: on someone's own phone it could cost them their app's data
+  if (!ready && readiness.iphone) return { ready: false, checks, iphone: true }
   if (!ready && !skip) return { ready: false, checks }
   // Ready without findings: nothing on this computer is used, or the project has no settings file
   if (!found) return ready || !forRun ? { ready: true } : runUnprepared(project, signal, deps)
 
   const { os, appiumAnswers, portTaken, node, install, hasDriver, device, tools } = found
+  if (iphone) {
+    // Everything is there, so only an Appium that somebody else started can be in place of ours
+    if (appiumAnswers || !found.team || !node || !install) {
+      const detail = { phone: device?.name ?? iphone.name }
+      return { ready: false, error: 'iphone', reason: 'otherAppium', iphone: detail }
+    }
+    return deps.prepareIphone(
+      { ...found, iphone, team: found.team },
+      {
+        signal,
+        step,
+        startAppium: async (defaults) =>
+          !deps.isSettingUp() &&
+          deps.startAppium({ tools, node, install, folder: deps.serverFolder(), signal, defaults })
+      }
+    )
+  }
   const named = forRun ? await deps.namedDevice(project, os) : 'exact'
   // The project's own setting comes before anything given to Appium, so it can't be put right here
   if (named === 'anyPhone') return { ready: false, error: 'anyPhone' }
+  const unprotected = forRun && (await stopForIphone(project, os, tools, deps))
+  if (unprotected) return unprotected
   // The device first: only then is it known what Appium calls it
   let udid: string | undefined
   if (device) {
@@ -183,11 +240,15 @@ export function ensureReady(
   const work = queue.then(async (): Promise<PrepareResult> => {
     try {
       controller.signal.throwIfAborted()
-      const result = await prepare(project, options, controller.signal, deps).catch((error) => {
-        if (controller.signal.aborted || !options.skip || !options.forRun) throw error
-        safeError('Getting the phone ready failed:', error)
-        return runUnprepared(project, controller.signal, deps)
-      })
+      const result = await prepare(project, options, controller.signal, deps).catch(
+        async (error) => {
+          if (controller.signal.aborted || !options.skip || !options.forRun) throw error
+          // Not known, or a real iPhone: nothing may run on it unprepared
+          if (await deps.chosenIphone(project)) throw error
+          safeError('Getting the phone ready failed:', error)
+          return runUnprepared(project, controller.signal, deps)
+        }
+      )
       controller.signal.throwIfAborted()
       return result
     } catch (error) {

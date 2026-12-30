@@ -9,6 +9,8 @@ import { chooseAppFileHandler } from './chooseAppFile'
 import { getDeviceSettingsHandler, saveDeviceSettingsHandler } from './deviceSettingsIpc'
 import { listMobileDevicesHandler } from './devices'
 import { cancelPrepare } from './ensureReady'
+import { getIphoneSettingsHandler, saveIphoneChoiceHandler } from './iphone/iphoneIpc'
+import { agreeToIphone } from './iphone/prepareIphone'
 import {
   actOnPhone,
   finishPhoneAction,
@@ -32,6 +34,9 @@ export function registerMobile(ipcMain: IpcMain): void {
   handle('save-device-settings', (path, change) => saveDeviceSettingsHandler(path, change))
   handle('choose-app-file', (path, os) => chooseAppFileHandler(path, os))
   handle('list-mobile-devices', (os) => listMobileDevicesHandler(os))
+  handle('get-iphone-settings', (path) => getIphoneSettingsHandler(path))
+  handle('save-iphone-choice', (path, change) => saveIphoneChoiceHandler(path, change))
+  handle('answer-iphone-question', (id) => agreeToIphone(id))
   handle('check-mobile-ready', (path) => checkMobileReadyHandler(path))
   handle('get-appium-setup', (path) => appiumSetupHandler(path))
   handle('set-up-appium', (path) => setUpAppiumHandler(path))

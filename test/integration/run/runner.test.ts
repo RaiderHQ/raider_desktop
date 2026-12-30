@@ -1258,6 +1258,46 @@ describe('runner', () => {
       await finishedEvent(id)
     })
 
+    it('records no video on a real iPhone, and lets nothing choose another phone or app', async () => {
+      appState.layout = MOBILE
+      const given = ['APP_PATH', 'RAIDER_PLATFORM']
+      vi.stubEnv('RAIDER_UDID', 'other')
+      for (const name of given) vi.stubEnv(name, 'other')
+      const envOf = async (iphone?: true): Promise<NodeJS.ProcessEnv> => {
+        deps.prepareMobile = vi.fn(async () => ({
+          ready: true as const,
+          ...(iphone && { iphone, udid: 'I1' })
+        }))
+        await finishedEvent(await run())
+        return vi.mocked(deps.spawnCommand!).mock.calls.at(-1)![2]!
+      }
+      const real = await envOf(true)
+      expect(real.VIDEO).toBe('off')
+      expect(real.RAIDER_UDID).toBe('I1')
+      for (const name of given) expect(real).not.toHaveProperty(name)
+      const simulator = await envOf()
+      expect(simulator.VIDEO).toBeUndefined()
+      expect(simulator.APP_PATH).toBe('other')
+      vi.unstubAllEnvs()
+    })
+
+    it('gives the question about a real iPhone to the window', async () => {
+      appState.layout = MOBILE
+      const iphone = { app: 'Shop', question: 'q1' }
+      deps.prepareMobile = vi.fn(async () => ({
+        ready: false as const,
+        error: 'iphone' as const,
+        reason: 'askReplace' as const,
+        iphone
+      }))
+      expect(await startRun(ALL, deps)).toEqual({
+        error: 'mobileNotStarted',
+        reason: 'iphone',
+        iphone: { reason: 'askReplace', iphone }
+      })
+      expect(deps.spawnCommand).not.toHaveBeenCalled()
+    })
+
     it("puts the run's Appium away once, after the run and when it didn't start", async () => {
       appState.layout = MOBILE
       const endMobile = vi.fn(async () => {})

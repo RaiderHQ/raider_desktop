@@ -3,7 +3,10 @@ import { useTranslation } from 'react-i18next'
 import toast from 'react-hot-toast'
 import Tooltip from '@components/Tooltip'
 import useProjectStore from '@foundation/Stores/projectStore'
+import type { IphoneChange } from '@shared/types/iphone'
 import type { DeviceEdit, DeviceFields, MobileDevice, MobileOs } from '@shared/types/mobile'
+import IphoneOptions from './IphoneOptions'
+import { useIphone } from './useIphone'
 
 interface DeviceGroupProps {
   projectPath: string
@@ -23,6 +26,8 @@ interface DeviceGroupProps {
 }
 
 const TYPE_NAME = 'type-name'
+// Before a real iPhone's id, which could otherwise be taken for a simulator's
+const IPHONE = 'iphone:'
 const labelClass = 'text-sm font-medium text-neutral-dk whitespace-nowrap'
 const inputClass = 'border border-neutral-bdr rounded px-2 py-1 text-sm'
 
@@ -111,6 +116,9 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
   const [devices, setDevices] = useState<MobileDevice[] | null>(null)
   // "Type a name…" was picked, so the name field shows even for a device in the list
   const [typing, setTyping] = useState(false)
+  const { settings: iphone, change: changeIphone } = useIphone(projectPath, os)
+  const chosen = iphone?.chosen ?? null
+  const phones = iphone?.phones ?? []
 
   useEffect(() => {
     let current = true
@@ -132,11 +140,28 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
     ({ name, version }) =>
       name === fields.deviceName && (version === '' || version === fields.platformVersion)
   )
-  const showName = typing || !listed
+  const showName = !chosen && (typing || !listed)
   // An emulator whose version the computer doesn't tell
   const versionMissing = fields.deviceName !== '' && fields.platformVersion === ''
 
-  const pickDevice = (choice: string): void => {
+  const saveIphone = async (change: IphoneChange): Promise<boolean> => {
+    const saved = await changeIphone(change)
+    if (useProjectStore.getState().projectPath !== projectPath) return false
+    if (saved) toast.success(t('device.saved'), { id: 'device-saved' })
+    else toast.error(t('device.saveFailed'))
+    // What a run needs is something else now
+    if (saved) onAppChosen()
+    return saved
+  }
+
+  const pickDevice = async (choice: string): Promise<void> => {
+    if (choice.startsWith(IPHONE)) {
+      setTyping(false)
+      await saveIphone({ udid: choice.slice(IPHONE.length) })
+      return
+    }
+    // Not known yet counts as chosen: the tests would go on using the iPhone
+    if (os === 'ios' && (chosen || !iphone) && !(await saveIphone({ udid: null }))) return
     const device = devices?.find((entry) => entry.id === choice)
     setTyping(!device)
     if (!device) return
@@ -160,7 +185,13 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
     else await onSave({ app: result.path })
   }
 
-  const body = (
+  const options = devices?.map((device) => (
+    <option key={device.id} value={device.id}>
+      {[device.name, device.version].filter(Boolean).join(' · ')}
+    </option>
+  ))
+
+  const fieldsRow = (
     <div className="flex items-start gap-4 flex-wrap">
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-device`} className={labelClass}>
@@ -169,23 +200,37 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
         <Tooltip content={t('tooltips.files.device')} position="bottom">
           <select
             id={`${id}-device`}
-            value={showName ? TYPE_NAME : listed.id}
-            disabled={!devices || devices.length === 0}
-            onChange={(e) => pickDevice(e.target.value)}
+            value={chosen ? IPHONE + chosen.udid : showName || !listed ? TYPE_NAME : listed.id}
+            disabled={!chosen && phones.length === 0 && (!devices || devices.length === 0)}
+            onChange={(e) => void pickDevice(e.target.value)}
             className="border border-neutral-bdr rounded px-3 py-1 text-sm min-w-[14rem]"
             data-testid={`device-${os}-select`}
           >
-            {devices?.map((device) => (
-              <option key={device.id} value={device.id}>
-                {[device.name, device.version].filter(Boolean).join(' · ')}
-              </option>
-            ))}
+            {phones.length > 0 || chosen ? (
+              <>
+                <optgroup label={t('device.group.iphones')}>
+                  {chosen && !phones.some(({ udid }) => udid === chosen.udid) && (
+                    <option value={IPHONE + chosen.udid}>
+                      {t('device.iphone.notConnected', { name: chosen.name })}
+                    </option>
+                  )}
+                  {phones.map(({ udid, name, model, version }) => (
+                    <option key={udid} value={IPHONE + udid}>
+                      {[name, model, version].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label={t('device.group.simulators')}>{options}</optgroup>
+              </>
+            ) : (
+              options
+            )}
             <option value={TYPE_NAME}>
               {devices ? t('device.typeName') : t('device.looking')}
             </option>
           </select>
         </Tooltip>
-        {devices?.length === 0 && (
+        {devices?.length === 0 && !chosen && (
           <span className="text-xs text-neutral-md max-w-[16rem]">
             {t(`device.noneFound.${os}`)}
           </span>
@@ -217,26 +262,28 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
           </Tooltip>
         </div>
       )}
-      <div className="flex flex-col gap-1">
-        <label htmlFor={`${id}-version`} className={labelClass}>
-          {t('device.osVersion')}
-        </label>
-        <Tooltip content={t('tooltips.files.osVersion')} position="bottom">
-          <TextField
-            id={`${id}-version`}
-            value={fields.platformVersion}
-            onSave={(platformVersion) => onSave({ platformVersion })}
-            className={`${inputClass} w-20`}
-            errorId={versionMissing ? `${id}-version-missing` : undefined}
-            testId={`device-${os}-version`}
-          />
-        </Tooltip>
-        {versionMissing && (
-          <span id={`${id}-version-missing`} className="text-xs text-status-err max-w-[12rem]">
-            {t('device.enterVersion')}
-          </span>
-        )}
-      </div>
+      {!chosen && (
+        <div className="flex flex-col gap-1">
+          <label htmlFor={`${id}-version`} className={labelClass}>
+            {t('device.osVersion')}
+          </label>
+          <Tooltip content={t('tooltips.files.osVersion')} position="bottom">
+            <TextField
+              id={`${id}-version`}
+              value={fields.platformVersion}
+              onSave={(platformVersion) => onSave({ platformVersion })}
+              className={`${inputClass} w-20`}
+              errorId={versionMissing ? `${id}-version-missing` : undefined}
+              testId={`device-${os}-version`}
+            />
+          </Tooltip>
+          {versionMissing && (
+            <span id={`${id}-version-missing`} className="text-xs text-status-err max-w-[12rem]">
+              {t('device.enterVersion')}
+            </span>
+          )}
+        </div>
+      )}
       <div className="flex flex-col gap-1 flex-1 min-w-[16rem]">
         <label htmlFor={`${id}-app`} className={labelClass}>
           {t('device.appFile')}
@@ -272,6 +319,19 @@ const DeviceGroup: React.FC<DeviceGroupProps> = ({
           </span>
         )}
       </div>
+    </div>
+  )
+
+  const body = (
+    <div className="space-y-2">
+      {fieldsRow}
+      {iphone && chosen && (
+        <IphoneOptions
+          settings={iphone}
+          chosen={chosen}
+          onChange={(change) => void saveIphone(change)}
+        />
+      )}
     </div>
   )
 

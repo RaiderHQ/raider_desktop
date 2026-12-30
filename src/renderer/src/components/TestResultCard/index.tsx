@@ -209,6 +209,7 @@ const TestResultCard: React.FC<TestResultCardProps> = ({
               collapsed={!!stepLine}
               failure={shownFailure(failure, failedStep, recordedTest?.steps ?? knownSteps)}
               screenshot={screenshot}
+              otherAppOpen={result?.otherAppOpen}
               durationMs={durationMs}
               browser={browser}
               projectPath={projectPath}

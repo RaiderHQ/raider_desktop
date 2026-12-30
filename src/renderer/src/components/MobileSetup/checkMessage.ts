@@ -20,6 +20,13 @@ const MESSAGES: Record<ProblemKey, string> = {
   'device.notChosen': 'mobileSetup.problem.deviceNotChosen',
   'device.notFound': 'mobileSetup.problem.deviceNotFound',
   'device.noneFound': 'mobileSetup.problem.noDevices',
+  'device.notConnected': 'mobileSetup.problem.iphoneNotConnected',
+  'device.notPaired': 'mobileSetup.problem.iphoneNotPaired',
+  'device.developerModeOff': 'mobileSetup.problem.developerModeOff',
+  'signing.noCertificate': 'mobileSetup.problem.noCertificate',
+  'signing.chooseTeam': 'mobileSetup.problem.chooseTeam',
+  'app.forSimulator': 'mobileSetup.problem.appForSimulator',
+  'app.unreadable': 'mobileSetup.problem.appUnreadable',
   'app.notChosen': 'mobileSetup.problem.appNotChosen',
   'app.missing': 'mobileSetup.problem.appMissing'
 }
