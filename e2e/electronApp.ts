@@ -1,5 +1,6 @@
 import { test as base, type ElectronApplication, type Page } from '@playwright/test'
 import { _electron } from 'playwright'
+import { randomUUID } from 'crypto'
 import path from 'path'
 import fs from 'fs'
 import os from 'os'
@@ -34,6 +35,25 @@ async function getMainWindow(app: ElectronApplication): Promise<Page> {
   )
 }
 
+type FileCounts = { path: string; statementMap: object; s: Record<string, number> }
+
+/** Keeps the counts of lines that ran, in a build made with E2E_COVERAGE. See coveragePlugin.ts */
+async function saveCoverage(app: ElectronApplication): Promise<void> {
+  const folder = process.env.E2E_COVERAGE
+  if (!folder) return
+  const counts = (): unknown => (globalThis as { __coverage__?: unknown }).__coverage__
+  const all = [app.evaluate(counts), ...app.windows().map((window) => window.evaluate(counts))]
+  for (const result of await Promise.allSettled(all)) {
+    if (result.status === 'rejected' || !result.value) continue
+    // Only what lines need: a run of all tests would leave hundreds of megabytes
+    const files = Object.entries(result.value as Record<string, FileCounts>)
+      .filter(([, { s }]) => Object.values(s).some(Boolean))
+      .map(([file, { path, statementMap, s }]) => [file, { path, statementMap, s }])
+    const name = path.join(folder, `ran-${randomUUID()}.json`)
+    fs.writeFileSync(name, JSON.stringify(Object.fromEntries(files)))
+  }
+}
+
 /**
  * Custom Playwright fixture that launches the Electron app before each test
  * and closes it after. Every test gets a fresh app instance.
@@ -56,6 +76,7 @@ export const test = base.extend<ElectronFixtures>({
       try {
         await use(app)
       } finally {
+        await saveCoverage(app)
         // A test may leave an unsaved edit; destroy() skips the close guard's dialog, which would block quitting
         await app
           .evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.destroy()))
