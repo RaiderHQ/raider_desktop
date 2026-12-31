@@ -6,7 +6,38 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
+  checks:
+    name: Style & Types
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Fails on findings that aren't in .github/known. Formatting isn't checked
+      - name: ESLint
+        run: npm run lint:check
+
+      - name: Types of the app
+        run: npm run typecheck
+
+      - name: Types of the tests
+        if: ${{ !cancelled() }}
+        run: npm run typecheck:test
+
   test:
     name: Unit Tests
     runs-on: ubuntu-latest
@@ -25,4 +56,24 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test -- --reporter=verbose --run
+        run: npm run test:unit # without coverage: counting lines makes the tests that guard the speed too slow
+
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm run test:integration -- --coverage

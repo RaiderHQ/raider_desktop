@@ -711,7 +711,7 @@ const Overview: React.FC = () => {
       }
     }
     window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
+    return (): void => window.removeEventListener('keydown', handleKeyDown)
   }, [editingFile, activeTab, fileDirty, isSavingFile, handleSaveFile])
 
   // The menu bar's Run runs the project while the Files tab is showing (a test page takes it

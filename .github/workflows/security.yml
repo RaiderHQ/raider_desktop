@@ -7,6 +7,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   dependencies:
     name: Dependency Vulnerabilities
@@ -75,3 +78,36 @@ jobs:
 
       - name: Fail on blocking findings
         run: node .github/scripts/electronegativity-gate.mjs electronegativity/results.csv
+
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Look for passwords and keys in the code
+        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --no-banner --redact
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check the workflows for mistakes
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+
+      # Fails on findings that aren't in .github/known/workflows.txt
+      - name: Check the workflows for what others could misuse
+        run: |
+          pipx install zizmor==1.34.0
+          node .github/scripts/known-findings.mjs workflows
