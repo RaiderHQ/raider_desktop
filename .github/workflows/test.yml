@@ -56,7 +56,7 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm run test:unit -- --coverage
+        run: npm run test:unit # without coverage: counting lines makes the tests that guard the speed too slow
 
   integration:
     name: Integration Tests
