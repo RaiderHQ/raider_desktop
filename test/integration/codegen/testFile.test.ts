@@ -3,7 +3,11 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CODEGEN_VERSION, generateRspecFile } from '../../../src/main/codegen/testFile'
+import {
+  CODEGEN_VERSION,
+  generateProjectSpecFile,
+  generateRspecFile
+} from '../../../src/main/codegen/testFile'
 import { findRuby } from './rubyBin'
 import type { Step, AssertKind } from '../../../src/shared/types/step'
 
@@ -183,5 +187,36 @@ describe('generateRspecFile tags', () => {
     expect(generateRspecFile({ ...test, tags: [] }, settings)).toBe(
       generateRspecFile(test, settings)
     )
+  })
+
+  describe('constant-like test names (RSpec/DescribeClass)', () => {
+    const disables = (name: string): boolean =>
+      generateProjectSpecFile(
+        { name, steps },
+        { fileRelPath: 'spec/a_spec.rb', helperPath: 'spec' }
+      ).includes('RSpec/DescribeClass')
+
+    it('checks 10,000 capitals followed by a space in under 0.1 seconds', () => {
+      // 28 come first: a check that is slow again fails on those, instead of hanging on the long name
+      for (const capitals of [28, 10_000]) {
+        const name = 'A'.repeat(capitals) + ' '
+        const start = performance.now()
+        const result = disables(name)
+        expect(performance.now() - start, `${capitals} capitals`).toBeLessThan(100)
+        expect(result).toBe(true)
+      }
+    })
+
+    it('still treats constants as constants', () => {
+      for (const name of ['Login', 'LoginPage', 'Pages::Login', '::Login', 'A'.repeat(10000)]) {
+        expect(disables(name), name).toBe(false)
+      }
+    })
+
+    it('still treats other names as not constants', () => {
+      for (const name of ['login', 'Login page', '', 'Login::', 'Pages::login', 'Login:Page']) {
+        expect(disables(name), name).toBe(true)
+      }
+    })
   })
 })
