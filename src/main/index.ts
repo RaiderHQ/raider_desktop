@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
+import { autoUpdater } from 'electron-updater'
 import { existsSync } from 'fs'
 import { safeError } from './utils/safeLog'
 import { join } from 'path'
@@ -71,6 +72,7 @@ import {
   resetRecordingOnWindowLoss
 } from './handlers/recording/recordingState'
 import { killActiveRun } from './handlers/run/runner'
+import { installAppUpdates, type AppUpdates } from './handlers/updates/appUpdates'
 import exportTest from './handlers/io/exportTest'
 import exportProject from './handlers/io/exportProject'
 import importProject from './handlers/io/importProject'
@@ -160,6 +162,9 @@ const iconPath = join(
 // Set once the app is quitting, so a close held for saving a recording quits afterwards
 let quitting = false
 
+// Only in the installed app: a development build has no release to compare with
+let updates: AppUpdates | null = null
+
 // e2e mocks replace window.api, which needs the main window without context isolation.
 // Only a build made with `electron-vite build --mode e2e` allows that; any other build
 // keeps isolation on whatever NODE_ENV says at runtime.
@@ -212,6 +217,7 @@ function createWindow(): void {
     close: closeOrQuit,
     onCancel: () => {
       quitting = false
+      updates?.cancelRestart()
     }
   }).markClean
 
@@ -293,6 +299,16 @@ app.whenReady().then(() => {
     },
     { isPackaged: app.isPackaged, recentProjects: safeRecentProjects() }
   )
+
+  if (app.isPackaged && !E2E_BUILD) {
+    updates = installAppUpdates({
+      app,
+      dialog,
+      updater: autoUpdater,
+      getWindow: () => appState.mainWindow,
+      isRecording: () => appState.recording
+    })
+  }
 
   installRecordingState(ipcMain, (recording) => {
     appState.recording = recording
@@ -536,6 +552,7 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
+  if (updates?.installIfAsked()) return
   if (process.platform !== 'darwin') {
     app.quit()
   }

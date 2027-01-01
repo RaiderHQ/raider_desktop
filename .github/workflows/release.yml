@@ -23,6 +23,12 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+      # Installed apps compare themselves with the version in package.json, not with the tag
+      - name: Check that the release has the version of package.json
+        if: github.ref_type == 'tag' || inputs.version != ''
+        env:
+          TAG: ${{ inputs.version || github.ref_name }}
+        run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
       - run: npm ci
       - run: npm run typecheck
       - run: npm test -- --run
@@ -36,21 +42,30 @@ jobs:
         include:
           - os: macos-latest
             platform: macOS
-            build_cmd: npm run build:mac
+            build_cmd: npm run build:mac -- --publish never
             artifact: ruby-raider-mac
-            glob: 'dist/*.dmg'
+            # The .yml and .blockmap files are what installed apps read to update themselves
+            glob: |
+              dist/*.dmg
+              dist/*.zip
+              dist/*.blockmap
+              dist/latest-mac.yml
           - os: windows-latest
             platform: Windows
-            build_cmd: npm run build:win
+            build_cmd: npm run build:win -- --publish never
             artifact: ruby-raider-windows
-            glob: 'dist/*setup*.exe'
+            glob: |
+              dist/*setup*.exe
+              dist/*.blockmap
+              dist/latest.yml
           - os: ubuntu-latest
             platform: Linux
-            build_cmd: npm run build:linux
+            build_cmd: npm run build:linux -- --publish never
             artifact: ruby-raider-linux
             glob: |
               dist/*.AppImage
               dist/*.deb
+              dist/latest-linux.yml
     runs-on: ${{ matrix.os }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -64,12 +79,22 @@ jobs:
       - name: Build
         run: ${{ matrix.build_cmd }}
         env:
-          CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # Apple's certificate, so for macOS only. Windows doesn't trust it, and an app signed
+          # with it would refuse its own updates
+          CSC_LINK: ${{ matrix.platform == 'macOS' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_ID_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Check that macOS accepts the app
+        if: matrix.platform == 'macOS'
+        run: |
+          for app in dist/mac*/*.app; do
+            codesign --verify --deep --strict "$app"
+            spctl --assess --type execute --verbose "$app"
+            xcrun stapler validate "$app"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -124,7 +149,7 @@ jobs:
 
             | Platform | File |
             |----------|------|
-            | macOS | `Ruby.Raider-*.dmg` |
+            | macOS | `ruby-raider-*.dmg` |
             | Windows | `ruby-raider-*-setup.exe` |
             | Linux (AppImage) | `ruby-raider-*.AppImage` |
             | Linux (Debian) | `ruby-raider-*.deb` |

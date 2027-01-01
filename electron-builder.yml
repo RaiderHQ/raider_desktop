@@ -35,8 +35,12 @@ nsis:
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
+  # No spaces: GitHub renames files that have them, and then the update files point to nothing
+  artifactName: ${name}-${version}-${arch}.${ext}
   target:
     - dmg
+    # What an installed app updates itself from
+    - zip
   category: public.app-category.developer-tools
   icon: build/icon.icns
   hardenedRuntime: true

@@ -1669,6 +1669,18 @@
     "discard": "Don't save",
     "cancel": "Cancel"
   },
+  "updates": {
+    "available": "Ruby Raider {{version}} is available",
+    "availableDetail": "You can keep working while it downloads.",
+    "download": "Download",
+    "ready": "Ruby Raider {{version}} is ready",
+    "readyDetail": "Restarting stops tests that are running. If you choose Later, it is installed when you quit.",
+    "restart": "Restart now",
+    "later": "Later",
+    "failed": "The update could not be downloaded",
+    "failedDetail": "Ruby Raider asks again the next time you open it.",
+    "ok": "OK"
+  },
   "assertions": {
     "menu": {
       "header": "Add a validation",
