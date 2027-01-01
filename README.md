@@ -207,12 +207,14 @@ GitHub Actions runs automatically:
 - **On PRs to `main`**: Unit tests + typecheck + smoke builds (`test.yml`, `build-test.yml`)
 - **On tag push (`v*`)** or **manual dispatch**: Full cross-platform builds (macOS, Windows, Linux) → GitHub Release with downloadable artifacts (`release.yml`)
 
-To create a release, tag a commit and push:
+To create a release, set the version in `package.json`, then tag that commit with the same version and push:
 
 ```bash
 git tag v3.0.0
 git push origin v3.0.0
 ```
+
+An installed app looks on GitHub for a newer release when it starts, and asks before it downloads one.
 
 The pipeline will build all platforms and create a GitHub Release at `https://github.com/RaiderHQ/raider_desktop/releases/tag/v3.0.0` with direct download links for each artifact.
 
