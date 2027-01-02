@@ -5,7 +5,9 @@ import path from 'node:path'
 import yaml from 'js-yaml'
 
 const ROOT = path.resolve(__dirname, '..')
-const release = yaml.load(readFileSync(path.join(ROOT, '.github/workflows/release.yml'), 'utf8')) as {
+const release = yaml.load(
+  readFileSync(path.join(ROOT, '.github/workflows/release.yml'), 'utf8')
+) as {
   permissions?: Record<string, string>
   jobs: Record<string, { permissions?: Record<string, string>; steps: Step[] }>
 }
