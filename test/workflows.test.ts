@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { spawnSync } from 'node:child_process'
+import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
@@ -13,7 +13,7 @@ const release = yaml.load(
 }
 type Step = { name?: string; run?: string; env?: Record<string, string>; uses?: string }
 
-const checkVersion = (version: string | undefined) =>
+const checkVersion = (version: string | undefined): SpawnSyncReturns<string> =>
   spawnSync('node', ['.github/scripts/check-version.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
