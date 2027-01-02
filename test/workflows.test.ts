@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
 
@@ -78,5 +78,24 @@ describe('check-version', () => {
     expect(r.status).not.toBe(0)
     expect(r.stderr).toContain('v4.0.0')
     expect(r.stderr).toContain('v4.0.0-rc.1')
+  })
+})
+
+describe('every workflow', () => {
+  const dir = path.join(ROOT, '.github/workflows')
+  const files = readdirSync(dir).filter((f) => f.endsWith('.yml'))
+
+  it.each(files)('%s pins each action to a commit and names its version', (file) => {
+    const uses = [...readFileSync(path.join(dir, file), 'utf8').matchAll(/^\s*-?\s*uses: (.*)$/gm)]
+    expect(uses.length).toBeGreaterThan(0)
+    for (const [, value] of uses)
+      expect(value, file).toMatch(/^[\w./-]+@[0-9a-f]{40} # v\d+(\.\d+){0,2}$/)
+  })
+
+  it.each(files)('%s asks for no more than read rights at the top', (file) => {
+    const wf = yaml.load(readFileSync(path.join(dir, file), 'utf8')) as {
+      permissions?: Record<string, string>
+    }
+    expect(Object.values(wf.permissions ?? {})).not.toContain('write')
   })
 })
