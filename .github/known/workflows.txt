@@ -1,12 +1,6 @@
 2 .github/workflows/build-test.yml artipacked
-4 .github/workflows/build-test.yml unpinned-uses
 3 .github/workflows/release.yml artipacked
 2 .github/workflows/release.yml cache-poisoning
-1 .github/workflows/release.yml excessive-permissions
 1 .github/workflows/release.yml superfluous-actions
-4 .github/workflows/release.yml template-injection
-8 .github/workflows/release.yml unpinned-uses
 4 .github/workflows/security.yml artipacked
-9 .github/workflows/security.yml unpinned-uses
 3 .github/workflows/test.yml artipacked
-6 .github/workflows/test.yml unpinned-uses

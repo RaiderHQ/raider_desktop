@@ -11,18 +11,23 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   test:
     name: Run Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: 'npm'
+      - name: Check the version looks like v4.0.0 or v4.0.0-rc.1
+        if: github.ref_type == 'tag' || inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: node .github/scripts/check-version.mjs
       # Installed apps compare themselves with the version in package.json, not with the tag
       - name: Check that the release has the version of package.json
         if: github.ref_type == 'tag' || inputs.version != ''
@@ -42,7 +47,7 @@ jobs:
         include:
           - os: macos-latest
             platform: macOS
-            build_cmd: npm run build:mac -- --publish never
+            build_script: build:mac
             artifact: ruby-raider-mac
             # The .yml and .blockmap files are what installed apps read to update themselves
             glob: |
@@ -52,7 +57,7 @@ jobs:
               dist/latest-mac.yml
           - os: windows-latest
             platform: Windows
-            build_cmd: npm run build:win -- --publish never
+            build_script: build:win
             artifact: ruby-raider-windows
             glob: |
               dist/*setup*.exe
@@ -60,7 +65,7 @@ jobs:
               dist/latest.yml
           - os: ubuntu-latest
             platform: Linux
-            build_cmd: npm run build:linux -- --publish never
+            build_script: build:linux
             artifact: ruby-raider-linux
             glob: |
               dist/*.AppImage
@@ -70,15 +75,17 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
       - name: Build
-        run: ${{ matrix.build_cmd }}
+        shell: bash
+        run: npm run "$BUILD_SCRIPT" -- --publish never
         env:
+          BUILD_SCRIPT: ${{ matrix.build_script }}
           # Apple's certificate, so for macOS only. Windows doesn't trust it, and an app signed
           # with it would refuse its own updates
           CSC_LINK: ${{ matrix.platform == 'macOS' && secrets.CSC_LINK || '' }}
@@ -95,7 +102,7 @@ jobs:
             spctl --assess --type execute --verbose "$app"
             xcrun stapler validate "$app"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.glob }}
@@ -106,38 +113,43 @@ jobs:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.version != '')
     runs-on: ubuntu-latest
+    # The only job that writes to the repository: it tags and publishes
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: artifacts
           merge-multiple: true
 
       - name: Determine version
         id: version
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
-          fi
+          node .github/scripts/check-version.mjs
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create or update tag (manual dispatch only)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          git tag -f ${{ steps.version.outputs.tag }}
-          git push origin ${{ steps.version.outputs.tag }} --force
+          git tag -f "$TAG"
+          git push origin "$TAG" --force
 
       - name: Delete existing release
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.version != ''
         run: |
-          gh release delete ${{ steps.version.outputs.tag }} --cleanup-tag=false --yes 2>/dev/null || true
+          gh release delete "$TAG" --cleanup-tag=false --yes 2>/dev/null || true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
 
       - name: Create Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: Ruby Raider ${{ steps.version.outputs.tag }}
