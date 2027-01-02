@@ -120,7 +120,8 @@ export function generateRspecFile(
 const CONFIG_WAIT = "config.fetch('explicit_wait', config.fetch('timeout', 10))"
 
 // rubocop-rspec's DescribeClass accepts a describe string only when it reads like a constant
-const CONSTANT_LIKE = /^(?:(?:::)?[A-Z]\w*)+$/
+// (a repeated group around \w* backtracked exponentially on long runs of capitals)
+const CONSTANT_LIKE = /^(?:::)?[A-Z]\w*(?:::[A-Z]\w*)*$/
 const EXPECTATION = /\b(?:expect|is_expected|are_expected|expect_any_instance_of)\b/g
 
 /**
